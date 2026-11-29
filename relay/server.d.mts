@@ -7,4 +7,5 @@ export function createRelay(options?: {
   joinsPerAddress?: number;
   joinsPerDay?: number;
   trustProxy?: boolean;
+  log?: (line: string) => void;
 }): { handle: (req: any, res: any) => Promise<void>; db: any; sweep: () => void };

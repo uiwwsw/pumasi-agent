@@ -337,6 +337,20 @@ test("an open relay lets anyone join, but only so many new ids per address and p
   } finally {
     await new Promise((r) => server.close(r));
   }
+  // With no real address to go by (no proxy header: every caller is this machine), only the
+  // day's total limits joins.
+  const lines: string[] = [];
+  const near = createRelay({ file: ":memory:", grant: 1000, open: true, joinsPerAddress: 1, joinsPerDay: 3, log: (l) => lines.push(l) });
+  const nearServer = http.createServer(near.handle);
+  await new Promise<void>((r) => nearServer.listen(0, "127.0.0.1", () => r()));
+  try {
+    const nearUrl = `http://127.0.0.1:${(nearServer.address() as any).port}`;
+    for (let i = 0; i < 3; i++) await device(nearUrl).api("POST", "/v1/join", {});
+    await assert.rejects(device(nearUrl).api("POST", "/v1/join", {}), (e: any) => e.status === 429);
+    assert.deepEqual(lines, [1, 2, 3].map((n) => `join without invite from a local address (${n} today)`));
+  } finally {
+    await new Promise((r) => nearServer.close(r));
+  }
   // A relay that is not open still needs the invite.
   const closed = await startRelay();
   try {
