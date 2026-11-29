@@ -230,6 +230,8 @@ export type PumasiState = {
   usedToday: number;
   /** Take other users' requests without being asked, while the app is open. */
   auto: boolean;
+  /** Whether the system opens the app at login; null where the app cannot set that. */
+  openAtLogin: boolean | null;
   /** Which hosts have a saved key on this device. */
   keys: Record<PumasiHost, boolean>;
   /** Points from the relay, when it answered. */
@@ -326,6 +328,7 @@ export interface AIBridge {
       donate?: Partial<Record<PumasiHost, boolean>>;
       dailyCap?: number;
       auto?: boolean;
+      openAtLogin?: boolean;
     }): Promise<PumasiState>;
     join(invite: string): Promise<PumasiState>;
     open(): Promise<PumasiSlot[]>;
