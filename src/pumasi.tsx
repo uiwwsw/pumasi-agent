@@ -23,6 +23,8 @@ export function PumasiPanel() {
   const [message, setMessage] = useState("");
   const [dailyCapValue, setDailyCapValue] = useState("");
   const [serverValue, setServerValue] = useState("");
+  // Shown only after a relay refused to let this device join without one.
+  const [needInvite, setNeedInvite] = useState(false);
 
   const fail = (e: unknown) =>
     setMessage(
@@ -62,16 +64,51 @@ export function PumasiPanel() {
     );
   }
 
+  /** Join, with no invite unless the relay asked for one. Returns the new state, or null. */
+  const join = async (invite = ""): Promise<PumasiState | null> => {
+    try {
+      const res = await bridge.join(invite);
+      setState(res);
+      setNeedInvite(false);
+      return res;
+    } catch (e) {
+      if (/초대 코드|invite/i.test(String((e as Error)?.message ?? e)) && !invite) {
+        setNeedInvite(true);
+        setMessage(t("이 서버는 초대 코드가 있어야 가입할 수 있습니다."));
+      } else fail(e);
+      return null;
+    }
+  };
+
   const handleJoin = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const form = e.currentTarget;
     const code = form.elements.namedItem("invite") as HTMLInputElement;
     if (!code.value.trim()) return;
-    try {
-      const res = await bridge.join(code.value.trim());
-      setState(res);
+    if (await join(code.value.trim())) {
       setMessage(t("가입했습니다."));
       form.reset();
+    }
+  };
+
+  // Turning it on is the whole setup: join if needed, and lend the free keys already connected
+  // when none was picked yet.
+  const handleAuto = async (on: boolean) => {
+    setMessage("");
+    try {
+      if (!on) return setState(await bridge.update({ auto: false }));
+      const now = state?.joined ? state : await join();
+      if (!now) return;
+      const have = PUMASI_HOSTS.filter((h) => now.keys[h]);
+      if (!have.length)
+        return setMessage(t("빌려줄 무료 키가 없습니다. 먼저 위에서 무료 키를 연결하세요."));
+      const picked = have.some((h) => now.donate[h]);
+      setState(
+        await bridge.update({
+          auto: true,
+          ...(picked ? {} : { donate: Object.fromEntries(have.map((h) => [h, true])) }),
+        }),
+      );
     } catch (e) {
       fail(e);
     }
@@ -141,9 +178,25 @@ export function PumasiPanel() {
     <section className="secret-settings pumasi-panel" aria-label={t("Pitch in")}>
       <p className="small-copy">
         {t(
-          "Pitch in을 누르면 내 앱이 다른 사람 팀의 작업 모델 한 명이 되어, 내 키와 토큰으로 작업 하나를 처리하고 결과만 넘깁니다. 작업 글과 결과는 암호화되어 이 화면에도 보이지 않습니다.",
+          "다른 사용자가 Ask for help로 올린 질문을 내 앱이 내 무료 키로 풀어 답만 돌려줍니다. 질문과 답은 암호화되어 이 화면에도 보이지 않습니다. 도운 만큼 점수가 쌓이고, 그 점수로 나도 도움을 받습니다.",
         )}
       </p>
+
+      <label className="setting-row">
+        <span>
+          <strong>{t("자동으로 돕기")}</strong>
+          <small>
+            {t("켜 두면 앱이 열려 있는 동안 기다리는 요청을 알아서 풉니다. 무료 키만 쓰고, 아래 하루 한도를 넘지 않습니다.")}
+          </small>
+        </span>
+        <input
+          type="checkbox"
+          aria-label={t("자동으로 돕기")}
+          checked={state?.auto === true}
+          disabled={!state}
+          onChange={(e) => void handleAuto(e.target.checked)}
+        />
+      </label>
 
       {state?.error && (
         <p className="secret-warning" role="alert">
@@ -197,7 +250,19 @@ export function PumasiPanel() {
         </>
       )}
 
-      {!state?.joined && (
+      {state && !state.joined && !needInvite && (
+        <div className="secret-row">
+          <div className="secret-head">
+            <span>{t("직접 골라서 도우려면 먼저 가입합니다. 초대 코드는 필요 없습니다.")}</span>
+          </div>
+          <div className="secret-actions">
+            <button type="button" onClick={() => void join().then((r) => r && setMessage(t("가입했습니다.")))}>
+              {t("가입")}
+            </button>
+          </div>
+        </div>
+      )}
+      {state && !state.joined && needInvite && (
         <form className="secret-row" onSubmit={handleJoin}>
           <label className="secret-head" htmlFor="invite">
             <strong>{t("초대 코드")}</strong>

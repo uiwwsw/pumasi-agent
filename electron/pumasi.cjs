@@ -97,7 +97,8 @@ function loadIdentity(file, safeStorage) {
   return { privateKey, id };
 }
 
-const DEFAULTS = { server: DEFAULT_SERVER, joined: false, donate: {}, dailyCap: 50000, day: "", usedToday: 0 };
+// auto: take other users' requests without being asked, while the app is open.
+const DEFAULTS = { server: DEFAULT_SERVER, joined: false, auto: false, donate: {}, dailyCap: 50000, day: "", usedToday: 0 };
 
 function createSettings(file, now = () => Date.now()) {
   const read = () => {
@@ -138,6 +139,7 @@ function createSettings(file, now = () => Date.now()) {
         s.dailyCap = cap;
       }
       if ("joined" in patch) s.joined = patch.joined === true;
+      if ("auto" in patch) s.auto = patch.auto === true;
       return write(s);
     },
     addUsed(tokens) {
@@ -181,6 +183,7 @@ function createClient({ server, identity, fetchImpl = fetch, now = () => Date.no
 function relayMessage(code, status) {
   const known = {
     invite: tr("초대 코드가 맞지 않습니다."),
+    "too many joins": tr("오늘은 이 네트워크에서 더 가입할 수 없습니다. 내일 다시 해 보세요."),
     "join first": tr("먼저 Pitch in에 가입하세요."),
     "no points": tr("점수가 없습니다. 다른 사람을 도와 점수를 모으세요."),
     taken: tr("다른 사람이 먼저 맡았습니다."),
@@ -271,6 +274,23 @@ async function help(slotId, { api, env, settings, request, solve, onProgress = (
   return { tokens: r.tokens };
 }
 
+/**
+ * One round of helping automatically: take the request that has waited longest, if this device
+ * is set to and still may. Asking the relay with ready=1 is also what tells askers a helper is
+ * there, so it is only done when this device would really take the work.
+ */
+async function autoOnce({ api, env, settings, busy = () => false, helpOne }) {
+  const s = settings.get();
+  if (!s.auto || !s.joined) return { did: "off" };
+  if (busy()) return { did: "busy" };
+  if (!Object.keys(donatedEnv(env, s.donate)).length) return { did: "no keys" };
+  if (s.usedToday >= s.dailyCap) return { did: "cap" };
+  const { slots } = await api("GET", "/v1/open?ready=1");
+  if (!slots.length) return { did: "none" };
+  const r = await helpOne(slots[0].slotId);
+  return { did: "helped", tokens: r.tokens };
+}
+
 // ---------- asking: one question, one helper ----------
 
 /**
@@ -354,6 +374,7 @@ module.exports = {
   privateReason,
   donatedEnv,
   help,
+  autoOnce,
   ask,
   runRemote,
 };

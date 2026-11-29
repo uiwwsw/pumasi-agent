@@ -128,5 +128,6 @@
   "출력이 없습니다.": "It printed nothing.",
   "이전 프로그램:": "Previous program:",
   "실행 결과:": "Result of running it:",
-  "다른 모델의 프로그램은 다른 값을 냈습니다. 이 답은 확인되지 않았습니다.": "Other models' programs gave different values. This answer is not confirmed."
+  "다른 모델의 프로그램은 다른 값을 냈습니다. 이 답은 확인되지 않았습니다.": "Other models' programs gave different values. This answer is not confirmed.",
+  "오늘은 이 네트워크에서 더 가입할 수 없습니다. 내일 다시 해 보세요.": "No more sign-ups from this network today. Try again tomorrow."
 }

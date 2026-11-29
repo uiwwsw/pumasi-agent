@@ -231,6 +231,7 @@ else
         donate: s.donate,
         dailyCap: s.dailyCap,
         usedToday: s.usedToday,
+        auto: s.auto,
         keys,
       };
       if (!s.joined) return out;
@@ -415,6 +416,7 @@ else
         if (patch.donate && typeof patch.donate === "object")
           clean.donate = patch.donate;
         if (patch.dailyCap !== undefined) clean.dailyCap = patch.dailyCap;
+        if (typeof patch.auto === "boolean") clean.auto = patch.auto;
       }
       pumasi().settings.update(clean);
       return pumasiState();
@@ -433,8 +435,9 @@ else
       return (await pumasi().api("GET", "/v1/open")).slots;
     });
     let helping = false;
-    ipcMain.handle("aurora:pumasi-help", async (event, slotId) => {
-      if (!authorized(event)) throw forbiddenError();
+    // Answer one waiting request. `sender` is the window that runs programs and shows progress.
+    const helpSlot = async (slotId, sender) => {
+      const event = { sender };
       if (typeof slotId !== "string" || !/^[\w-]{1,64}$/.test(slotId))
         throw new Error(tr("알 수 없는 작업입니다."));
       if (helping) throw new Error(tr("한 번에 하나씩만 도울 수 있습니다."));
@@ -470,6 +473,7 @@ else
             },
             sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
             onProgress: (e) =>
+              event.sender.isDestroyed() ||
               event.sender.send("aurora:pumasi-progress", {
                 slotId: e.slotId,
                 state: e.state,
@@ -480,7 +484,39 @@ else
       } finally {
         helping = false;
       }
+    };
+    ipcMain.handle("aurora:pumasi-help", (event, slotId) => {
+      if (!authorized(event)) throw forbiddenError();
+      return helpSlot(slotId, event.sender);
     });
+    // Helping automatically: while a window is open and the user turned it on, look for a waiting
+    // request every twenty seconds and answer it with the donated free keys.
+    const AUTO_EVERY_MS = 20_000;
+    const autoHelp = async () => {
+      let wait = AUTO_EVERY_MS;
+      try {
+        const sender = BrowserWindow.getAllWindows().find((w) => !w.isDestroyed())?.webContents;
+        // Read the switch first: a device that never turned this on gets no identity made for it.
+        const on = require("./pumasi.cjs")
+          .createSettings(path.join(app.getPath("userData"), "pumasi.json"))
+          .get().auto;
+        if (sender && on) {
+          const { mod, settings, api } = pumasi();
+          await mod.autoOnce({
+            api,
+            env: secrets.env(),
+            settings,
+            busy: () => helping || !!asking,
+            helpOne: (slotId) => helpSlot(slotId, sender),
+          });
+        }
+      } catch {
+        // Someone else took it, the asker left, or the relay is unreachable: try again later.
+        wait = AUTO_EVERY_MS * 3;
+      }
+      setTimeout(autoHelp, wait).unref();
+    };
+    setTimeout(autoHelp, 5000).unref();
     // "Ask for help": share one question with other users and wait for one of their apps to
     // answer. The answer is for this user, so unlike a helper's task text it goes to the window.
     let asking = null;
@@ -488,10 +524,14 @@ else
       if (!authorized(event)) throw forbiddenError();
       if (asking) throw new Error(tr("이미 도움을 요청하는 중입니다."));
       const { mod, settings, api } = pumasi();
-      if (!settings.get().joined) throw new Error(tr("먼저 Pitch in에 가입하세요."));
       asking = new AbortController();
       const env = secrets.env();
       try {
+        // The first request joins by itself; a relay that still wants an invite says so.
+        if (!settings.get().joined) {
+          await api("POST", "/v1/join", {});
+          settings.update({ joined: true });
+        }
         const r = await mod.ask(text, {
           api,
           signal: asking.signal,

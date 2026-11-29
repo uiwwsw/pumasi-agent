@@ -9,7 +9,7 @@ import path from "node:path";
 import { tmpdir } from "node:os";
 import { createRelay } from "../relay/server.mjs";
 
-const relay = createRelay({ file: ":memory:", invites: ["e2e-invite"], grant: 20000 });
+const relay = createRelay({ file: ":memory:", open: true, grant: 20000 });
 const server = http.createServer(relay.handle);
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const relayUrl = `http://127.0.0.1:${server.address().port}`;
@@ -64,15 +64,12 @@ async function launch(answer) {
 const asker = await launch("처음 답: 381");
 const helper = await launch("도운 답: 17 × 23 = 391");
 try {
-  // Both join the same relay; the helper lends its free key.
-  for (const { page } of [asker, helper]) {
+  // Both use the same relay. Only the helper joins, with no invite, and lends its free key.
+  for (const { page } of [asker, helper])
     await page.evaluate((url) => window.auroraAI.pumasi.update({ server: url }), relayUrl);
-    const joined = await page.evaluate(() => window.auroraAI.pumasi.join("e2e-invite"));
-    assert.equal(joined.joined, true);
-  }
+  assert.equal((await helper.page.evaluate(() => window.auroraAI.pumasi.join(""))).joined, true);
   await helper.page.evaluate(() => window.auroraAI.pumasi.update({ donate: { nvidia: true } }));
   const before = {
-    asker: (await asker.page.evaluate(() => window.auroraAI.pumasi.state())).me,
     helper: (await helper.page.evaluate(() => window.auroraAI.pumasi.state())).me,
   };
 
@@ -86,8 +83,8 @@ try {
   await asker.page.getByRole("button", { name: "Ask for help" }).click();
   await expect(asker.page.getByText("이 문제를 다른 사람과 공유하게 됩니다.")).toBeVisible();
   await expect(asker.page.getByLabel("공유할 질문")).toHaveValue("17 곱하기 23은?");
-  // The asker sees what they have to spend.
-  await expect(asker.page.locator(".help-points")).toContainText("내 점수 20,000");
+  // The asker never joined: the first request does it.
+  await expect(asker.page.locator(".help-points")).toContainText("처음 요청하면 바로 가입됩니다.");
   assert.equal((await helper.page.evaluate(() => window.auroraAI.pumasi.open())).length, 0);
   await asker.page.getByRole("button", { name: "공유하고 도움 요청" }).click();
   await expect(asker.page.locator(".help-waiting")).toContainText("도와줄 사람을 기다리는 중입니다.");
@@ -125,12 +122,31 @@ try {
   };
   assert.equal(after.helper.credits, before.helper.credits + 100);
   assert.equal(after.helper.helped, before.helper.helped + 1);
-  assert.equal(after.asker.credits, before.asker.credits - 100);
+  assert.equal(after.asker.credits, 20000 - 100);
   // The relay held only sealed text.
   const rows = relay.db.prepare("SELECT sealed_task, sealed_result FROM slots").all();
   assert.ok(rows.every((r) => !JSON.stringify(r).includes("곱하기") && !JSON.stringify(r).includes("391")));
 
-  // Withdrawing: a second request is taken back and leaves nothing on the relay.
+  // Helping automatically: the helper turns the switch on in settings and touches nothing else.
+  await helper.page.locator(".account").click();
+  await helper.page.locator("summary", { hasText: "다른 사용자 돕기" }).click();
+  await helper.page.getByLabel("자동으로 돕기").click();
+  await expect(helper.page.getByLabel("자동으로 돕기")).toBeChecked();
+  // Within a round or two the asker is told a helper is there, and sees their points.
+  await expect
+    .poll(async () => (await asker.page.evaluate(() => window.auroraAI.pumasi.state())).me.helpers, { timeout: 40000 })
+    .toBe(1);
+  await asker.page.getByRole("button", { name: "Ask for help" }).first().click();
+  await expect(asker.page.locator(".help-points")).toContainText("내 점수 19,900");
+  await expect(asker.page.locator(".help-helpers")).toContainText("지금 자동으로 돕는 앱이 1개 있습니다.");
+  await asker.page.getByRole("button", { name: "공유하고 도움 요청" }).click();
+  await expect(asker.page.locator(".message.assistant")).toHaveCount(3, { timeout: 60000 });
+  await expect(asker.page.locator(".message.assistant").last()).toContainText("도운 답: 17 × 23 = 391");
+  assert.equal((await helper.page.evaluate(() => window.auroraAI.pumasi.state())).me.helped, before.helper.helped + 2);
+  await helper.page.getByLabel("자동으로 돕기").click();
+  await expect(helper.page.getByLabel("자동으로 돕기")).not.toBeChecked();
+
+  // Withdrawing: a request is taken back and leaves nothing on the relay.
   await asker.page.getByRole("button", { name: "Ask for help" }).first().click();
   await asker.page.getByRole("button", { name: "공유하고 도움 요청" }).click();
   await expect(asker.page.locator(".help-waiting")).toBeVisible();
@@ -139,7 +155,7 @@ try {
   assert.equal((await helper.page.evaluate(() => window.auroraAI.pumasi.open())).length, 0);
 
   assert.deepEqual([...asker.errors, ...helper.errors], []);
-  console.log("Ask for help passed: two apps, one relay, the answer came back, points moved, withdrawing works.");
+  console.log("Ask for help passed: two apps, one relay, joining without an invite, the answer came back, points moved, helping automatically, withdrawing.");
 } finally {
   await asker.app.close().catch(() => {});
   await helper.app.close().catch(() => {});

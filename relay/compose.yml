@@ -8,6 +8,11 @@ services:
     container_name: pumasi-relay
     restart: unless-stopped
     env_file: .env
+    environment:
+      # Anyone may join without an invite; new ids are limited per address and per day.
+      PUMASI_OPEN: "1"
+      # Only the shared Caddy can reach this port, so its X-Forwarded-For is the caller.
+      PUMASI_TRUST_PROXY: "1"
     mem_limit: 128m
     cpus: "0.5"
     pids_limit: 64

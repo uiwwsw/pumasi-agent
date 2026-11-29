@@ -296,7 +296,7 @@ function App() {
     };
   }, []);
   // What the user has to spend on help: earned by helping others, spent by asking.
-  const [points, setPoints] = useState<{ joined: boolean; credits?: number } | null>(null);
+  const [points, setPoints] = useState<{ joined: boolean; credits?: number; helpers?: number } | null>(null);
   const openHelp = (question: string) => {
     if (help?.waiting) return setNotice(t("이미 도움을 요청하는 중입니다."));
     setHelp({ question, waiting: false });
@@ -304,7 +304,7 @@ function App() {
     setPoints(null);
     window.auroraAI?.pumasi
       ?.state()
-      .then((st) => setPoints({ joined: st.joined, credits: st.me?.credits }))
+      .then((st) => setPoints({ joined: st.joined, credits: st.me?.credits, helpers: st.me?.helpers }))
       .catch(() => setPoints(null));
   };
   // Chat: questions and answers. Code: work on files in one folder (beta).
@@ -1434,10 +1434,17 @@ function App() {
                   {points && (
                     <p className="small-copy help-points">
                       {!points.joined
-                        ? t("먼저 설정의 \"다른 사용자 돕기\"에서 가입해야 요청할 수 있습니다.")
+                        ? t("처음 요청하면 바로 가입됩니다. 가입할 때 받는 점수로 도움을 요청하고, 다른 사람을 도우면 점수가 쌓입니다.")
                         : (points.credits ?? 0) > 0
                           ? t("내 점수 {n}. 도움을 받으면 쓴 만큼 줄고, 다른 사람을 도우면 그만큼 쌓입니다.", { n: (points.credits ?? 0).toLocaleString() })
                           : t("점수가 없습니다. 다른 사람을 도우면 점수가 쌓이고, 그만큼 도움을 요청할 수 있습니다.")}
+                    </p>
+                  )}
+                  {points?.joined && points.helpers !== undefined && (
+                    <p className="small-copy help-helpers">
+                      {points.helpers > 0
+                        ? t("지금 자동으로 돕는 앱이 {n}개 있습니다.", { n: points.helpers })
+                        : t("지금 자동으로 돕는 앱이 없습니다. 요청은 올라가지만 답이 오지 않을 수 있습니다.")}
                     </p>
                   )}
                   <div className="help-confirm-actions">
@@ -1447,7 +1454,7 @@ function App() {
                     <button
                       type="button"
                       className="primary-button"
-                      disabled={!help?.question.trim() || points?.joined === false || points?.credits === 0}
+                      disabled={!help?.question.trim() || (points?.joined === true && points.credits === 0)}
                       onClick={() => void sendHelp()}
                     >
                       {t("공유하고 도움 요청")}
@@ -1502,7 +1509,7 @@ function App() {
                       <small>
                         {waitingRequests > 0
                           ? t("도움을 기다리는 요청 {n}개", { n: waitingRequests })
-                          : t("도움 요청을 주고받으려면 여기서 가입합니다. 도울 때는 내가 고른 무료 키만 씁니다.")}
+                          : t("자동으로 돕기를 켜면 다른 사용자의 요청을 내 무료 키로 풀고 점수를 모읍니다.")}
                       </small>
                     </summary>
                     <PumasiPanel />

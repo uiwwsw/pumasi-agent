@@ -3,4 +3,8 @@ export function createRelay(options?: {
   invites?: string[];
   grant?: number;
   now?: () => number;
+  open?: boolean;
+  joinsPerAddress?: number;
+  joinsPerDay?: number;
+  trustProxy?: boolean;
 }): { handle: (req: any, res: any) => Promise<void>; db: any; sweep: () => void };

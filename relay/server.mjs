@@ -17,6 +17,8 @@ const MAX_BODY = 512 * 1024;
 const MAX_SEALED = 400_000;
 const MAX_TOKENS = 32_000;
 const RATE_PER_MIN = 240;
+const READY_MS = 60_000; // an app that helps by itself asks for work at least this often
+const DAY_MS = 86_400_000;
 
 const b64 = /^[A-Za-z0-9_-]+$/;
 const fail = (status, message) => Object.assign(new Error(message), { status });
@@ -37,7 +39,20 @@ function sealedOk(s) {
   );
 }
 
-export function createRelay({ file = ":memory:", invites = [], grant = 20_000, now = Date.now } = {}) {
+/**
+ * open: anyone may join without an invite. Each new id gets the starting points, so new ids are
+ * limited per network address and in total per day (an invite is not counted).
+ */
+export function createRelay({
+  file = ":memory:",
+  invites = [],
+  grant = 20_000,
+  now = Date.now,
+  open = false,
+  joinsPerAddress = 5,
+  joinsPerDay = 500,
+  trustProxy = false,
+} = {}) {
   const db = new DatabaseSync(file);
   db.exec(`
     PRAGMA journal_mode = WAL;
@@ -51,6 +66,16 @@ export function createRelay({ file = ":memory:", invites = [], grant = 20_000, n
   const q = (sql) => db.prepare(sql);
   const seen = new Map(); // recent signatures, to refuse replays inside the clock window
   const hits = new Map(); // requests per id per minute
+  const ready = new Map(); // id -> when it last asked for work to do by itself
+  const joins = { day: 0, total: 0, by: new Map() }; // joins without an invite, today
+  function countJoin(address) {
+    const day = Math.floor(now() / DAY_MS);
+    if (joins.day !== day) Object.assign(joins, { day, total: 0, by: new Map() });
+    const n = joins.by.get(address) ?? 0;
+    if (n >= joinsPerAddress || joins.total >= joinsPerDay) throw fail(429, "too many joins");
+    joins.by.set(address, n + 1);
+    joins.total++;
+  }
 
   function sweep() {
     const t = now();
@@ -59,6 +84,7 @@ export function createRelay({ file = ":memory:", invites = [], grant = 20_000, n
     for (const { id } of q(`SELECT id FROM jobs WHERE created<? OR seen<?`).all(t - JOB_TTL_MS, t - POSTER_DEAD_MS)) dropJob(id);
     for (const [sig, at] of seen) if (at < t - CLOCK_SKEW_MS * 2) seen.delete(sig);
     for (const [id, h] of hits) if (h.minute !== Math.floor(t / 60000)) hits.delete(id);
+    for (const [id, at] of ready) if (at < t - READY_MS) ready.delete(id);
   }
   function dropJob(id) {
     q(`DELETE FROM slots WHERE job=?`).run(id);
@@ -98,13 +124,22 @@ export function createRelay({ file = ":memory:", invites = [], grant = 20_000, n
     if (!job || job.owner !== owner) throw fail(404, "no job");
     return job;
   };
-  const me = (u) => ({ credits: u.credits, helped: u.helped, used: u.used });
+  // helpers: other apps that are taking requests by themselves right now.
+  const me = (u) => ({
+    credits: u.credits,
+    helped: u.helped,
+    used: u.used,
+    helpers: [...ready].filter(([id, at]) => id !== u.id && at >= now() - READY_MS).length,
+  });
 
   const routes = [
-    ["POST", /^\/v1\/join$/, (id, body) => {
+    ["POST", /^\/v1\/join$/, (id, body, _m, address) => {
       const existing = user(id);
       if (existing) return me(existing);
-      if (!invites.includes(body.invite)) throw fail(403, "invite");
+      if (!invites.includes(body.invite)) {
+        if (!open) throw fail(403, "invite");
+        countJoin(address);
+      }
       q(`INSERT INTO users (id, credits, created) VALUES (?, ?, ?)`).run(id, grant, now());
       return me(user(id));
     }],
@@ -158,8 +193,10 @@ export function createRelay({ file = ":memory:", invites = [], grant = 20_000, n
       if (s.state !== "done") return { state: s.state };
       return { state: "done", sealed: JSON.parse(s.sealed_result), tokens: s.tokens };
     }],
-    ["GET", /^\/v1\/open$/, (id) => {
+    // ?ready=1: this app takes requests by itself, so askers can be told someone is there.
+    ["GET", /^\/v1\/open(\?ready=1)?$/, (id, _b, [auto]) => {
       member(id);
+      if (auto) ready.set(id, now());
       // Never offer your own work, or a second copy of a task you already took.
       return {
         slots: q(`SELECT slots.id, slots.size, slots.updated FROM slots JOIN jobs ON jobs.id=slots.job
@@ -211,6 +248,12 @@ export function createRelay({ file = ":memory:", invites = [], grant = 20_000, n
     }],
   ];
 
+  // Behind our own proxy the caller's address is the last one the proxy appended.
+  const addressOf = (req) =>
+    (trustProxy && String(req.headers["x-forwarded-for"] ?? "").split(",").pop().trim()) ||
+    req.socket?.remoteAddress ||
+    "unknown";
+
   async function handle(req, res) {
     const send = (status, value) => {
       res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" });
@@ -235,7 +278,7 @@ export function createRelay({ file = ":memory:", invites = [], grant = 20_000, n
       }
       for (const [method, pattern, fn] of routes) {
         const m = req.method === method && req.url.match(pattern);
-        if (m) return send(200, fn(id, body, m.slice(1)));
+        if (m) return send(200, fn(id, body, m.slice(1), addressOf(req)));
       }
       throw fail(404, "not found");
     } catch (error) {
@@ -247,6 +290,12 @@ export function createRelay({ file = ":memory:", invites = [], grant = 20_000, n
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const invites = (process.env.PUMASI_INVITES ?? "").split(",").map((s) => s.trim()).filter(Boolean);
-  const relay = createRelay({ file: process.env.PUMASI_DB ?? "pumasi.db", invites, grant: Number(process.env.PUMASI_GRANT ?? 20000) });
+  const relay = createRelay({
+    file: process.env.PUMASI_DB ?? "pumasi.db",
+    invites,
+    grant: Number(process.env.PUMASI_GRANT ?? 20000),
+    open: process.env.PUMASI_OPEN === "1",
+    trustProxy: process.env.PUMASI_TRUST_PROXY === "1",
+  });
   http.createServer(relay.handle).listen(Number(process.env.PORT ?? 8787), () => console.log("pumasi relay ready"));
 }

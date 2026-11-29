@@ -60,7 +60,7 @@ Today's app has the first piece: another user's app runs one of your team's task
 
 - Code mode is a beta: one folder at a time, each command limited to two minutes, and Pitch in doesn't work there yet.
 - The lead ranking comes from one measurement today, the reasoning exam. Separate rankings for code and writing will come once those are measured.
-- Pitch in is invite-only while in preview.
+- Ask for help and helping others need no invite code. New sign-ups are limited per network address and per day.
 
 ## Roadmap
 
