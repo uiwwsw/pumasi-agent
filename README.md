@@ -4,7 +4,7 @@
 
 <h1>Pumasi Agent</h1>
 
-<p><b>Free AI models, working as a team.</b><br>A lead model splits the job, free models do the work, and when you need more hands, other users lend theirs.</p>
+<p><b>Free AI that keeps going. Help when you are stuck.</b><br>Connect free models from several providers, and when one hits its limit the next carries on. When a problem will not come out, another user's AI works on it.</p>
 
 <p>
 <a href="https://github.com/uiwwsw/pumasi-agent/releases"><img alt="release" src="https://img.shields.io/github/v/release/uiwwsw/pumasi-agent?include_prereleases&style=flat-square&label=release"></a>
@@ -16,7 +16,7 @@
 <a href="LICENSE"><img alt="license" src="https://img.shields.io/github/license/uiwwsw/pumasi-agent?style=flat-square"></a>
 </p>
 
-<p><a href="https://pumasi-agent.vercel.app/">Web demo</a> · <a href="#install">Download</a> · <a href="docs/guide.en.md">Guide</a> · <a href="docs/components.md">Components</a> · <a href="bench/README.md">Measurements</a> · <a href="CHANGELOG.md">Changelog</a> · <a href="README.ko.md">한국어</a></p>
+<p><a href="https://pumasi-agent.vercel.app/app/">Use it on the web</a> · <a href="#install">Download</a> · <a href="docs/guide.en.md">Guide</a> · <a href="docs/components.md">Components</a> · <a href="bench/README.md">Measurements</a> · <a href="CHANGELOG.md">Changelog</a> · <a href="README.ko.md">한국어</a></p>
 
 </div>
 
@@ -25,27 +25,35 @@
 <img src="https://raw.githubusercontent.com/uiwwsw/pumasi-agent/main/docs/images/workspace.en.png" alt="Pumasi Agent workspace">
 
 
-## Why it's different
+## What it does
 
-**Two modes: Chat and Code.** Chat is for questions. Code works the way Claude Code or Codex does: open a project folder and describe the task. The agent looks around, reads and searches files on its own, then proposes changes as diffs and asks before it runs a command. Nothing is saved or run until you approve it. Code mode is in beta.
+**Free models that keep going.** The first screen has a Start with OpenRouter button: sign in, allow it, and a key of your own comes back to the app. Or put keys for NVIDIA, OpenRouter, Groq or Google (free) and OpenAI or Anthropic (paid) in Settings. Press Enter and the best-scoring free model you can reach answers; when it hits its limit or stalls, the next one takes over. A paid key is used only after every free one is out. Each extra key means fewer stops.
 
-**Split the work, not the bill.** Team mode turns one request into up to six tasks. A lead model plans them and signs off; free models do the tasks and merge the result. By default the lead is the free model with the best measured score. If it hits its limit, the next one in the ranking takes over, and you can reorder the ranking in settings. When the lead isn't sure a result is right, the runner-up checks it once; otherwise there is no extra call. You can also pick a paid lead such as Claude Opus, which then spends its tokens on planning and approval only.
+**A program does the computing.** When a problem needs exact computation, the model writes a JavaScript program and the app runs it in a sandbox with no network and no files; what it prints is the answer. The program is shown under the answer. On nine hard computation problems this got 9 right where the earlier way, without programs, got 6, with 224k output tokens against 409k. Each was measured once; the problems and answers are in [bench/](bench/README.md).
 
-**Share the problem.** Turn on Pitch in and your team hands tasks to other users. Their app takes one task, runs it on their own free key, and sends back the result. The task and the result are sealed between the two devices: the relay only moves ciphertext, and the helper's screen shows a token count and nothing else. No one's key ever leaves their machine. Helping earns points; posting spends them.
+**Three modes**, picked under the message box:
 
-**Free models that hold their own.** Nemotron 3.5 Super, a free model you can run here, took three program-graded exams and scored 30/30, 28/30 and 23/25. ChatGPT's free tier scored 23, 24 and 13.4. Questions, answers and graders are in [bench/](bench/README.md).
+- Light: one fast model answers straight away.
+- Pumasi mode (the default): the app looks at the question and decides. Several separate problems are split and solved at the same time, and a program is used where computing is needed.
+- Team (Beta): an answer computed by a program is worked out again by a different model with a program of its own, and the two are compared. The answer is marked as agreed, or as not confirmed when they differ. It uses many tokens and takes longer. It has not been measured to be more accurate than Pumasi mode.
 
-**Start with OpenRouter, or add your keys, then just ask.** The first screen has a Start with OpenRouter button: sign in, allow it, and a key of your own comes back to the app, no copying. Or put keys for NVIDIA, OpenRouter, Groq or Google (free) and OpenAI or Anthropic (paid) in Settings once. Press Enter and Auto answers: it starts with the best-scoring free model you can reach, moves to the next when one hits its limit or stalls, and uses a paid key only after every free one is out. There is no model to pick and no confirmation step; you can still choose a model under Settings → Advanced.
+**Help when you are stuck (Ask for help).** If an answer is not good enough or takes too long, press Ask for help under it. You see what will be sent first, and only that question goes. Another user's Pumasi Agent solves it with their own free key and returns the answer. The question and the answer are sealed between the two devices, so the relay in the middle cannot read them. No invite code is needed; your first request joins you.
+
+**Helping earns points.** Turn on Help automatically in Settings and, while the app is open, it takes waiting requests with your free keys. Paid keys are never used, and it stays under the daily limit you set. You get points when you join, earn the tokens you spend helping, and spend them when you are helped.
+
+**Code mode (beta).** It works the way Claude Code or Codex does: open a project folder and describe the task. The agent looks around, reads and searches files on its own, then proposes changes as diffs and asks before it runs a command. Nothing is saved or run until you approve it.
+
+**How the free models score.** Nemotron 3.5 Super, a free model you can run here, took three program-graded exams and scored 30/30, 28/30 and 23/25. ChatGPT's free tier scored 23, 24 and 13.4. Questions, answers and graders are in [bench/](bench/README.md).
 
 **Your keys stay yours.** API keys are encrypted with the OS keychain, never shown again, and masked out of model answers and error messages.
 
-## The idea behind Pitch in
+## How helping works
 
 Most token-sharing projects collect keys or credits in one place and hand them out. Whoever runs that pool sits in the middle of every request, and a shared key is easy to abuse.
 
-Pitch in works the other way round. You share the problem. Someone who wants to help picks it up, solves it with their own tools, and sends back the result. Keys and credits stay with the people who own them, and nothing sits in the middle that could be abused.
+Pumasi Agent shares the problem instead of the tokens. The helper's app takes the problem, solves it with the helper's own key, and sends back only the result. Keys and credits stay on their owners' devices, and the relay only moves ciphertext.
 
-Today's app has the first piece: another user's app runs one of your team's tasks on their own free key, sealed between the two devices. The full version, where a person takes a role the lead hands out and works on it until the answer is right, is still an idea. It isn't built yet, and we're looking for contributors to build it. [docs/pitch-in.md](docs/pitch-in.md) lists what's built and the open problems; pick one and open an issue.
+What the app has today: another user's app answers one whole question. Not built yet: a person taking a role and working on the answer, and sending a request first to people who have models you lack. [docs/pitch-in.md](docs/pitch-in.md) lists what is built and the open problems; pick one and open an issue.
 
 ## Also in the box
 
@@ -55,32 +63,37 @@ Today's app has the first piece: another user's app runs one of your team's task
 - Conversations you can group, archive and restore; saving stays on your device and is off by default
 - English and Korean interface; signed and notarized for macOS, installer for Windows, automatic updates
 - Update channels: Stable, Beta and Alpha (Help → Update channel)
+- The version you are running is at the bottom of Settings
 
-## Limits, honestly
+## Limits
 
-- Code mode is a beta: one folder at a time, each command limited to two minutes, and Pitch in doesn't work there yet.
-- The lead ranking comes from one measurement today, the reasoning exam. Separate rankings for code and writing will come once those are measured.
-- Ask for help and helping others need no invite code. New sign-ups are limited per network address and per day.
+- Even a short question is looked at by the app before it is answered, so it is slower than a service that answers at once.
+- Ask for help gets an answer only when another user is helping. There are few users today, so an answer may not come; the request dialog says how many apps are helping automatically right now. A helper running the same free model as you may give a similar answer.
+- Joining without an invite and Help automatically arrive in 0.2.5. New sign-ups are limited per network address and per day.
+- Team (Beta) adds an agreed or not-confirmed mark to an answer; it has not been shown to be more accurate. Two models that misread a problem the same way will agree on a wrong answer.
+- Code mode is a beta: one folder at a time, each command limited to two minutes, and Ask for help does not work there.
+- The model order comes from one measurement, the reasoning exam. Code and writing have not been ranked separately.
+- Most measurements were taken once and cover the published exams only. This is a developer preview built by one person.
 
 ## Roadmap
 
-Built and shipped one at a time, in this order.
+Only what a measurement supports goes in. Taken out so far: a team mode where a lead plans, reviews and merges; a bundle vote among several models; and a step where another model checks the answer. None of them scored higher than one model simply answering, and each cost more tokens.
 
-1. **The app decides how to work, without wasting tokens.** The app looks at a question first: a lot of separate work is split word for word and answered at the same time; one piece of work is answered by one model and checked by another; easy questions are just answered. On six hard problems, asking each problem as written got 5 right with 102k tokens, where the old lead-review-merge team got 4 to 5 with 470k to 490k. Next: measure the new router on more sets and on writing and code tasks before it goes to the stable channel.
-2. **Streaming answers.** Done for chat and code mode.
-3. **Code mode, closer to Claude Code and Codex.** Undo for saved changes, a git changes view and "save all" for one request are in. Next: native tool calls, kept only if they beat today's text protocol on the free models.
-4. **Pitch in with people.** A person takes a role the lead hands out and works on it until the answer is right. Also: report and block bad results, and open sign-up.
-5. **Pitch in for code mode.** Text file attachments are in. Bundle vote (several models answer, then vote) is gone: it never scored higher than Nemotron Super alone and cost several times the tokens.
+1. **A fast first answer.** A short question should be answered within ten seconds.
+2. **Ask for help that always answers.** A helper that is always on, and requests sent first to people who have models you lack.
+3. **A public comparison with ChatGPT's free tier.** The same problems, run regularly, with the results published.
+4. **Code mode.** Native tool calls, kept only if they beat today's text protocol on the free models.
+5. **Helping with people in the loop.** A person takes a role and works on the answer before handing it back. Also: report and block bad results.
 
 ## Use it
 
-**On the web:** [pumasi-agent.vercel.app/app](https://pumasi-agent.vercel.app/app/). Chat and team mode, with your own keys. Keys are stored in that browser only and your questions go from the browser straight to each provider, never through our server. NVIDIA blocks calls from web pages, so on the web the Nemotron models run through an OpenRouter key. Code mode and Pitch in need the desktop app.
+**On the web:** [pumasi-agent.vercel.app/app](https://pumasi-agent.vercel.app/app/). Chat and the three modes, with your own keys. Keys are stored in that browser only and your questions go from the browser straight to each provider, never through our server. NVIDIA blocks calls from web pages, so on the web the Nemotron models run through an OpenRouter key. Code mode and Ask for help need the desktop app.
 
 **Desktop (macOS, Windows):** [yatko.app/uiwwsw/pumasi-agent](https://yatko.app/uiwwsw/pumasi-agent) picks the installer for your computer from the latest release. Every version and file is on the [releases page](https://github.com/uiwwsw/pumasi-agent/releases).
 
 Beta builds, with new features first, are on the [releases page](https://github.com/uiwwsw/pumasi-agent/releases). An installed app can switch under Help → Update channel.
 
-The Windows installer is not signed with a developer certificate, so SmartScreen may warn. Setting up keys, team mode, Pumasi, data handling and running from source: see the [guide](docs/guide.en.md).
+The Windows installer is not signed with a developer certificate, so SmartScreen may warn. Setting up keys, the modes, giving and getting help, data handling and running from source: see the [guide](docs/guide.en.md).
 
 ## License
 

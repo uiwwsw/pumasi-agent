@@ -1,12 +1,12 @@
 # 구성 요소와 빌려 쓴 것들
 
-Pumasi Agent 저장소에 들어 있는 파일, 의존하는 라이브러리와 외부 서비스, 그리고 아이디어를 빌려 온 기존 프로젝트를 정리했다. 기준은 0.1.4 공개 버전과 main 브랜치다.
+Pumasi Agent 저장소에 들어 있는 파일, 의존하는 라이브러리와 외부 서비스, 그리고 아이디어를 빌려 온 기존 프로젝트를 정리했다. 기준은 main 브랜치(0.2.x)다.
 
 먼저 범위를 분명히 해 둔다.
 
-- Pumasi Agent는 새로운 라우팅 알고리즘을 만들지 않았다. 앱 안의 "추천"은 분석용 모델에게 어떤 모델이 좋을지 물어보는 프롬프트 한 번이고, 실행 모델은 사람이 고른다.
-- 팀 모드의 총괄 모델 기본값은 Claude Opus 5.5(OpenAI 프리셋에서는 GPT-6 Astra)로, 유료 API 키가 필요하다. 무료로 돌아가는 쪽은 작업 모델(Gemini Flash 무료 한도, Ollama 로컬)뿐이다. 총괄 모델에 무료 모델을 고를 수는 있지만 그 조합은 측정하지 않았다.
-- `bench/`는 측정 기록이다. 묶음 투표는 0.1.6~0.2.0-beta.2에 있었고, Super 혼자보다 낫지 않아 이후 없앴다. 측정한 모델 점수(`src/ensemble-weights.json`)는 자동 모델과 리더 순위에 계속 쓴다.
+- Pumasi Agent는 라우터를 학습하지 않았다. 긴 질문은 빠른 모델에게 "한 번에 풀지, 나눠 풀지"를 한 번 묻고, 답할 모델은 측정한 성적 순서대로 쓴다.
+- 리더가 계획·검토·합치기를 하는 팀 모드, 묶음 투표, 다른 모델의 검수는 측정에서 한 모델이 그냥 푸는 것보다 낫지 않아 화면에서 뺐다. `electron/team.cjs`는 코드로 남아 있지만 지금 화면에서는 쓰지 않는다.
+- `bench/`는 측정 기록이다. 측정한 모델 점수(`src/ensemble-weights.json`)는 모델 순서에 쓴다. `src/model-levels.json`은 공개 지수로 만든 모델 수준표이고 아직 어디에서도 읽지 않는다.
 
 ## 파일 구조
 
@@ -15,40 +15,47 @@ pumasi-agent/
 ├── electron/                  # 데스크톱 앱의 메인 프로세스 (Node.js 쪽)
 │   ├── main.cjs               # 창 생성, aurora:// 프로토콜, IPC 처리, 메뉴
 │   ├── preload.cjs            # 화면(renderer)에 window.auroraAI만 노출하는 다리
-│   ├── providers.cjs          # 제공자 4곳(OpenAI·Anthropic·Gemini·Ollama) 호출 어댑터
-│   ├── team.cjs               # 팀 모드: 총괄 모델이 나누고 작업 모델이 처리, 총괄 모델이 판정
+│   ├── providers.cjs          # 제공자 호출 어댑터, 무료 모델 순서, 프롬프트
+│   ├── smart.cjs              # 답 만들기: 살펴보기, 나눠 풀기, 프로그램으로 계산, Team 비교
+│   ├── pumasi.cjs             # 도움 주고받기: 암호화, 중계 서버 호출, 자동으로 돕기
+│   ├── agent.cjs, workspace.cjs  # 코드 모드: 폴더 하나 안에서 읽기·고치기·명령 실행
+│   ├── secrets.cjs            # 키를 OS 키체인으로 암호화해 저장, 답과 오류에서 키 가리기
+│   ├── openrouter-login.cjs   # OpenRouter 로그인으로 키 받기
+│   ├── worker-stats.cjs       # 모델별 성공률·응답 시간 (모델 이름과 숫자만)
+│   ├── team.cjs, router.cjs   # 예전 팀 모드와 라우터 (지금 화면에서는 쓰지 않음)
 │   └── updates.cjs            # electron-updater 연결, 업데이트 확인·재시작 안내
 ├── src/                       # 화면 (React)
-│   ├── main.tsx               # 대화·작업 정리·설정 화면 전체 (약 1,450줄 단일 파일)
-│   ├── domain.ts              # 토큰 범위 추정, 작업 묶기 규칙, 예산 비율 계산
-│   ├── routing.ts             # 모델 역할 설정(분석·실행·총괄·작업 모델)과 타입 정의
-│   ├── catalog.json           # 앱이 아는 모델 8개 목록과 등급(경량·표준·고급)
-│   └── style.css
+│   ├── main.tsx               # 대화·설정 화면
+│   ├── modes.tsx              # 모드 세 가지 고르기
+│   ├── ask-progress.tsx       # 답을 기다리는 동안의 진행 표시
+│   ├── code-sandbox.ts        # 모델이 쓴 프로그램을 격리된 프레임에서 실행
+│   ├── pumasi.tsx             # 다른 사용자 돕기 설정
+│   ├── code-view.tsx, code.ts # 코드 모드 화면
+│   ├── web-bridge.ts          # 웹에서 메인 프로세스 역할을 대신하는 다리
+│   ├── routing.ts             # 설정과 타입 정의
+│   ├── catalog.json           # 앱이 아는 모델 목록
+│   └── i18n/                  # 영어 문구
+├── public/sandbox.html        # 프로그램을 돌리는 격리 페이지 (scripts/build-sandbox.mjs가 생성)
+├── relay/                     # 도움 요청을 나르는 중계 서버 (server.mjs, Docker 설정)
 ├── scripts/                   # 빌드·배포 도구
-│   ├── build-web.mjs          # 웹 데모와 한/영 소개 페이지, sitemap 생성
+│   ├── build-web.mjs          # 웹 앱과 한/영 소개 페이지, sitemap 생성
 │   ├── package.mjs            # electron-builder로 DMG·ZIP·EXE 생성
-│   ├── package-store.mjs      # Microsoft Store용 패키지
-│   ├── mac-signing.mjs        # Developer ID 서명 설정 확인
-│   ├── prepare-release.mjs    # 버전·태그 점검
 │   ├── publish-release.mjs    # 체크섬 계산과 GitHub Release 게시
 │   ├── desktop-smoke.mjs      # Playwright로 Electron 화면 점검
-│   ├── package-smoke.mjs      # 설치 파일을 풀어 실행 점검
-│   ├── check-packaged-notice.mjs  # 패키지 안 고지 파일 확인
-│   └── icons.mjs              # SVG 아이콘을 PNG로 변환
+│   ├── help-e2e.mjs           # 앱 두 대와 중계 서버로 도움 주고받기 점검
+│   └── package-smoke.mjs      # 설치 파일을 풀어 실행 점검
 ├── tests/                     # node:test 단위 테스트 (모델 API는 모의 응답)
 ├── bench/                     # 측정 기록: 문항, 시험 생성기, 채점기, 원자료
-├── docs/                      # 설정·릴리스·설계 문서
-└── .workspace/                # 개인 작업 공간 도구용 메타데이터 (showcase.json 등)
+└── docs/                      # 설정·릴리스·설계 문서
 ```
 
 ## 앱 안에서 요청이 지나가는 길
 
-1. 화면(`src/main.tsx`)이 `window.auroraAI.request()`를 부른다. 이 함수는 `preload.cjs`가 만든 것이고, 화면은 API 키를 보지 못한다.
-2. 메인 프로세스(`main.cjs`)가 IPC로 받아 `providers.cjs`의 `request()`로 넘긴다.
-3. `providers.cjs`는 모델 목록(`catalog.json`)에서 제공자를 찾아 환경 변수의 키(`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`)를 붙여 한 번 호출한다. 오류가 나도 자동으로 다시 보내지 않고, 제공자의 오류 본문은 화면에 넘기지 않는다.
-4. 팀 모드이면 `team.cjs`의 `orchestrate()`가 같은 `request()`를 여러 번 부른다: 총괄 모델 계획 1번 → 작업 1~6번 → 총괄 모델 판정 → 필요한 작업만 재시도(최대 2회차) → 작업 모델이 결과 합치기.
-
-토큰 "예상"은 `domain.ts`에서 문자 수와 모델 등급만으로 계산한다. 실제 토크나이저를 쓰지 않으므로 같은 등급의 모델은 같은 범위가 나온다.
+1. 화면(`src/main.tsx`)이 `window.auroraAI`의 함수를 부른다. 이 다리는 `preload.cjs`가 만든 것이고, 화면은 API 키를 보지 못한다. 웹에서는 `web-bridge.ts`가 같은 모양의 다리를 브라우저 안에서 만든다.
+2. 메인 프로세스(`main.cjs`)가 IPC로 받아 `smart.cjs`의 `run()`으로 넘긴다.
+3. `smart.cjs`가 질문을 살펴보고 한 번에 풀지 나눠 풀지를 정한 뒤, `providers.cjs`로 모델을 부른다. 한도에 걸리거나 멈추면 다음 모델로 넘긴다.
+4. 모델이 프로그램으로 답하면 메인 프로세스가 그 프로그램을 화면으로 보내고, 화면이 `public/sandbox.html` 프레임 안의 워커에서 실행해 출력만 돌려준다. 메인 프로세스는 프로그램을 실행하지 않는다.
+5. Ask for help는 `pumasi.cjs`가 질문을 돕는 기기의 키로 암호화해 중계 서버(`relay/server.mjs`)에 올리고, 돕는 쪽 앱이 받아 자기 `smart.cjs`로 풀어 암호화한 답을 돌려준다.
 
 ## 의존하는 라이브러리
 
@@ -79,21 +86,23 @@ pumasi-agent/
 
 | 서비스 | 쓰는 곳 | 비용 |
 | --- | --- | --- |
-| OpenAI Responses API | 분석·실행·총괄 모델 | 유료 API 키 |
-| Anthropic Messages API | 분석·실행·총괄 모델 (팀 모드 총괄 모델 기본값) | 유료 API 키 |
-| Google Gemini (OpenAI 호환 주소) | 작업 모델 기본값 | 무료 한도 안에서 무료 |
-| [Ollama](https://ollama.com) | 작업 모델 (내 컴퓨터에서 실행, 기본 `qwen3`) | 무료, 대신 내 컴퓨터 자원 사용 |
-| OpenAI 호환 서버 (OpenRouter, NVIDIA 등) | `.env`에 주소를 넣은 경우 자동 모델·팀 모드 | 제공자마다 다름 |
-| GitHub Releases, Vercel | 설치 파일 배포, 웹 데모 | — |
+| NVIDIA, OpenRouter, Groq | 무료 모델 (Nemotron, GPT-OSS 등) | 무료 한도 안에서 무료 |
+| Google Gemini (OpenAI 호환 주소) | 무료 모델 (Flash, Flash-Lite) | 무료 한도 안에서 무료 |
+| OpenAI Responses API, Anthropic Messages API | 유료 모델. 무료가 모두 막혔을 때나 직접 골랐을 때 | 유료 API 키 |
+| [Ollama](https://ollama.com) | 내 컴퓨터에서 도는 모델 (기본 `qwen3`) | 무료, 대신 내 컴퓨터 자원 사용 |
+| OpenAI 호환 서버 | 주소를 직접 넣은 경우 | 제공자마다 다름 |
+| 중계 서버 (`relay/`) | 도움 요청의 암호문과 점수 | 직접 운영 |
+| GitHub Releases, Vercel | 설치 파일 배포, 웹 앱 | — |
 
 ## 빌려 온 아이디어
 
 Pumasi Agent의 구조는 이미 알려진 방식들을 가져와 작게 붙인 것이다.
 
-- **팀 모드 (총괄 모델이 나누고 작업 모델이 처리, 총괄 모델이 판정):** Anthropic의 [Building effective agents](https://www.anthropic.com/engineering/building-effective-agents)에 정리된 orchestrator-workers와 evaluator-optimizer 패턴 그대로다.
+- **계산은 프로그램으로:** 모델이 답 대신 프로그램을 쓰고 실행 결과를 답으로 쓰는 방식은 Program of Thoughts, PAL 같은 연구와 여러 서비스의 코드 실행 기능에서 이미 쓰는 방식이다.
+- **예전 팀 모드 (지금은 뺌):** Anthropic의 [Building effective agents](https://www.anthropic.com/engineering/building-effective-agents)에 정리된 orchestrator-workers와 evaluator-optimizer 패턴을 옮긴 것이었다.
 - **`bench/`의 "여러 모델이 답하고 하나가 합치기":** Together AI의 [Mixture-of-Agents](https://github.com/togethercomputer/MoA)(2024)와 같은 구조다. 여러 답을 모아 합치는 연구로는 [LLM-Blender](https://github.com/yuchenlin/LLM-Blender)(2023)도 있다.
-- **질문마다 모델 고르기:** 학습된 라우터는 LMSYS의 [RouteLLM](https://github.com/lm-sys/RouteLLM), 서비스로는 [OpenRouter](https://openrouter.ai)의 `openrouter/auto`가 있다. Pumasi Agent는 라우터를 학습하지 않았고, 분석 모델에게 묻는 방식이라 이것들보다 단순하다.
-- **여러 제공자를 하나의 주소로:** [LiteLLM](https://github.com/BerriAI/litellm) 같은 게이트웨이가 하는 일이다. Pumasi Agent의 `providers.cjs`는 네 제공자만 직접 연결한 작은 어댑터다.
+- **질문마다 모델 고르기:** 학습된 라우터는 LMSYS의 [RouteLLM](https://github.com/lm-sys/RouteLLM), 서비스로는 [OpenRouter](https://openrouter.ai)의 `openrouter/auto`가 있다. Pumasi Agent는 라우터를 학습하지 않았고, 측정한 성적 순서대로 쓰는 방식이라 이것들보다 단순하다.
+- **여러 제공자를 하나의 주소로:** [LiteLLM](https://github.com/BerriAI/litellm) 같은 게이트웨이가 하는 일이다. Pumasi Agent의 `providers.cjs`는 몇 제공자만 직접 연결한 작은 어댑터다.
 - **검색 결과를 붙여 답하기, 다른 모델로 사실 대조:** 일반적인 RAG와 자기 검증(self-verification) 방식이다.
 
 문서 구성은 [nanochat](https://github.com/karpathy/nanochat) README의 파일 구조 설명과 감사의 말 형식을 참고했다.
