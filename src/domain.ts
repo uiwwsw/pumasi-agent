@@ -56,6 +56,8 @@ export type Chat = {
   title: string;
   messages: Message[];
   tier: Tier;
+  /** Another user's Pumasi mode request that this app answered, kept as a conversation of its own. */
+  pumasi?: boolean;
 };
 export type Bundle = Chat & {
   status: "active" | "grouped" | "archived" | "trashed";

@@ -17,14 +17,17 @@ contextBridge.exposeInMainWorld("auroraAI", {
     setCompatUrl: (url) => ipcRenderer.invoke("aurora:secrets-compat-url", url),
     openSignup: (host) => ipcRenderer.invoke("aurora:open-signup", host),
   },
-  // Pumasi: states and token counts only. Task and result text never comes to the window.
+  // Pumasi: a sealed task and its result never come to the window. A public request does: it is
+  // shown to the user who may accept it, with the answer their app sent back.
   pumasi: {
     state: () => ipcRenderer.invoke("aurora:pumasi-state"),
     update: (patch) => ipcRenderer.invoke("aurora:pumasi-update", patch),
     join: (invite) => ipcRenderer.invoke("aurora:pumasi-join", invite),
     open: () => ipcRenderer.invoke("aurora:pumasi-open"),
     help: (slotId) => ipcRenderer.invoke("aurora:pumasi-help", slotId),
-    // Share one question with other users; the answer comes back to the asker.
+    // Pumasi mode: the user's model writes a public request from the question, other users see
+    // it, and the answer comes back to the asker after this app looked it over.
+    prepare: (payload) => ipcRenderer.invoke("aurora:pumasi-prepare", payload),
     ask: (text) => ipcRenderer.invoke("aurora:pumasi-ask", text),
     askCancel: () => ipcRenderer.invoke("aurora:pumasi-ask-cancel"),
     onAskProgress: (fn) => {

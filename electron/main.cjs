@@ -133,7 +133,7 @@ else
       try {
         return scrub(await fn(), env);
       } catch (error) {
-        throw new Error(redact(error?.message ?? String(error), env));
+        throw Object.assign(new Error(redact(error?.message ?? String(error), env)), { blocked: error?.blocked === true });
       }
     };
     ipcMain.handle("aurora:secrets-list", (event) => {
@@ -250,6 +250,7 @@ else
         dailyCap: s.dailyCap,
         usedToday: s.usedToday,
         auto: s.auto,
+        notify: s.notify,
         // Whether the system opens the app at login; null where the app cannot set that.
         openAtLogin: loginItem ? app.getLoginItemSettings().openAtLogin : null,
         keys,
@@ -437,6 +438,7 @@ else
           clean.donate = patch.donate;
         if (patch.dailyCap !== undefined) clean.dailyCap = patch.dailyCap;
         if (typeof patch.auto === "boolean") clean.auto = patch.auto;
+        if (typeof patch.notify === "boolean") clean.notify = patch.notify;
         if (typeof patch.openAtLogin === "boolean" && loginItem)
           app.setLoginItemSettings({ openAtLogin: patch.openAtLogin });
       }
@@ -454,11 +456,32 @@ else
     });
     ipcMain.handle("aurora:pumasi-open", async (event) => {
       if (!authorized(event)) throw forbiddenError();
-      return (await pumasi().api("GET", "/v1/open")).slots;
+      const { mod, api } = pumasi();
+      const { slots } = await api("GET", "/v1/open");
+      // A public request that looks private is not shown to anyone here, whatever sent it.
+      const shown = slots.filter((slot) => typeof slot.preview !== "string" || !mod.privateReason(slot.preview));
+      for (const slot of shown) if (typeof slot.preview === "string") previews.set(slot.slotId, slot.preview);
+      return shown;
     });
+    // Public request texts as the relay listed them. A request the user accepts is solved from
+    // this copy, never from text the window hands back.
+    const previews = new Map();
+    // Requests this device took and could not send an answer for: not taken again by itself.
+    const gaveUp = new Set();
+    const thisDevice = () => {
+      const os = require("node:os");
+      let user = "";
+      try {
+        user = os.userInfo().username;
+      } catch {
+        // No account name to look for.
+      }
+      return { home: os.homedir(), user, host: os.hostname() };
+    };
     let helping = false;
     // Answer one waiting request. `sender` is the window that runs programs and shows progress.
-    const helpSlot = async (slotId, sender) => {
+    // byHand: the user accepted this request, so every free key they connected may be used for it.
+    const helpSlot = async (slotId, sender, { byHand = false, preview = previews.get(slotId) } = {}) => {
       const event = { sender };
       if (typeof slotId !== "string" || !/^[\w-]{1,64}$/.test(slotId))
         throw new Error(tr("알 수 없는 작업입니다."));
@@ -467,11 +490,25 @@ else
       const env = secrets.env();
       try {
         const { mod, settings, api } = pumasi();
+        const picked = Object.values(settings.get().donate).some(Boolean);
         return await guarded(env, () =>
           mod.help(slotId, {
             api,
             env,
             settings,
+            preview: typeof preview === "string" ? preview : undefined,
+            lend: byHand && !picked ? Object.fromEntries(Object.keys(mod.DONATABLE).map((h) => [h, true])) : undefined,
+            device: thisDevice(),
+            screenRequest: (text, { env: donated }) =>
+              mod.screen(text, {
+                call: async (prompt) =>
+                  (
+                    await providers.request(
+                      { action: "work", model: "auto-free", text: prompt, context: [], maxOutputTokens: 2000 },
+                      { env: donated, allowPaid: false, timeoutMs: 60_000 },
+                    )
+                  ).text,
+              }),
             request: providers.request,
             // The helper's whole app answers, with the donated free keys and no paid fallback.
             solve: async (text, { env: donated }) => {
@@ -503,13 +540,16 @@ else
               }),
           }),
         );
+      } catch (error) {
+        if (error?.blocked) gaveUp.add(slotId);
+        throw error;
       } finally {
         helping = false;
       }
     };
     ipcMain.handle("aurora:pumasi-help", (event, slotId) => {
       if (!authorized(event)) throw forbiddenError();
-      return helpSlot(slotId, event.sender);
+      return helpSlot(slotId, event.sender, { byHand: true });
     });
     // Helping automatically: while a window is open and the user turned it on, look for a waiting
     // request every twenty seconds and answer it with the donated free keys.
@@ -533,7 +573,8 @@ else
             env: secrets.env(),
             settings,
             busy: () => helping || !!asking,
-            helpOne: (slotId) => helpSlot(slotId, sender),
+            skip: (slotId) => gaveUp.has(slotId),
+            helpOne: (slotId, preview) => helpSlot(slotId, sender, { preview }),
           });
         }
       } catch {
@@ -543,8 +584,32 @@ else
       setTimeout(autoHelp, wait).unref();
     };
     setTimeout(autoHelp, 5000).unref();
-    // "Ask for help": share one question with other users and wait for one of their apps to
-    // answer. The answer is for this user, so unlike a helper's task text it goes to the window.
+    // Pumasi mode: one public request to other users. The user's own model writes the request
+    // from their question and refuses sensitive ones; the answer that comes back is looked over
+    // here before the window gets it.
+    const ownModel = (env, signal) => async (prompt) =>
+      (
+        await providers.request(
+          { action: "work", model: "auto-free", text: prompt, context: [], maxOutputTokens: 2000 },
+          { env, allowPaid: true, timeoutMs: 60_000, signal },
+        )
+      ).text;
+    let prepared = "";
+    ipcMain.handle("aurora:pumasi-prepare", async (event, payload) => {
+      if (!authorized(event)) throw forbiddenError();
+      const env = secrets.env();
+      try {
+        const r = await require("./pumasi.cjs").prepare(String(payload?.question ?? ""), {
+          call: ownModel(env),
+          context: typeof payload?.context === "string" ? payload.context : "",
+        });
+        prepared = r.text;
+        return { text: scrub(r.text, env) };
+      } catch (error) {
+        if (error?.blocked) return { blocked: redact(String(error.why ?? ""), env) };
+        throw new Error(redact(error?.message ?? String(error), env));
+      }
+    });
     let asking = null;
     ipcMain.handle("aurora:pumasi-ask", async (event, text) => {
       if (!authorized(event)) throw forbiddenError();
@@ -552,7 +617,10 @@ else
       const { mod, settings, api } = pumasi();
       asking = new AbortController();
       const env = secrets.env();
+      const signal = asking.signal;
       try {
+        // A request the user edited is looked at again before it goes out.
+        if (String(text ?? "").trim() !== prepared.trim()) await mod.screen(String(text ?? ""), { call: ownModel(env, signal) });
         // The first request joins by itself; a relay that still wants an invite says so.
         if (!settings.get().joined) {
           await api("POST", "/v1/join", {});
@@ -560,17 +628,25 @@ else
         }
         const r = await mod.ask(text, {
           api,
-          signal: asking.signal,
+          signal,
           sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+          review: (request, answer) =>
+            mod.review(request, answer, {
+              call: ownModel(env, signal),
+              recompute: async (request) => {
+                const done = await require("./smart.cjs").run(
+                  { text: request, context: [], model: "auto-free" },
+                  { env, stats: stats(), allowPaid: true, signal: AbortSignal.any([signal, AbortSignal.timeout(120_000)]), runCode: runCodeIn(event.sender) },
+                );
+                // Only what a program printed counts as a second calculation.
+                return done.computed ? String(done.text).split("\n\n")[0] : null;
+              },
+            }),
           onProgress: (e) =>
             event.sender.isDestroyed() ||
-            event.sender.send("aurora:pumasi-ask-progress", {
-              open: e.open,
-              working: e.working,
-              done: e.done,
-            }),
+            event.sender.send("aurora:pumasi-ask-progress", { state: e.state, tries: e.tries }),
         });
-        return { text: scrub(r.text, env) };
+        return { text: scrub(r.text, env), checked: r.review.checked === true, recomputed: r.review.recomputed === true, tries: r.tries };
       } catch (error) {
         throw new Error(redact(error?.message ?? String(error), env));
       } finally {

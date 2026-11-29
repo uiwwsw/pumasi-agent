@@ -17,7 +17,7 @@ pumasi-agent/
 │   ├── preload.cjs            # 화면(renderer)에 window.auroraAI만 노출하는 다리
 │   ├── providers.cjs          # 제공자 호출 어댑터, 무료 모델 순서, 프롬프트
 │   ├── smart.cjs              # 답 만들기: 살펴보기, 나눠 풀기, 프로그램으로 계산, Team 비교
-│   ├── pumasi.cjs             # 도움 주고받기: 암호화, 중계 서버 호출, 자동으로 돕기
+│   ├── pumasi.cjs             # Pumasi mode: 암호화, 중계 서버 호출, 자동으로 돕기
 │   ├── agent.cjs, workspace.cjs  # 코드 모드: 폴더 하나 안에서 읽기·고치기·명령 실행
 │   ├── secrets.cjs            # 키를 OS 키체인으로 암호화해 저장, 답과 오류에서 키 가리기
 │   ├── openrouter-login.cjs   # OpenRouter 로그인으로 키 받기
@@ -26,7 +26,7 @@ pumasi-agent/
 │   └── updates.cjs            # electron-updater 연결, 업데이트 확인·재시작 안내
 ├── src/                       # 화면 (React)
 │   ├── main.tsx               # 대화·설정 화면
-│   ├── modes.tsx              # 모드 세 가지 고르기
+│   ├── modes.tsx              # 모드 고르기 (얕게/깊게/Team)
 │   ├── ask-progress.tsx       # 답을 기다리는 동안의 진행 표시
 │   ├── code-sandbox.ts        # 모델이 쓴 프로그램을 격리된 프레임에서 실행
 │   ├── pumasi.tsx             # 다른 사용자 돕기 설정
@@ -55,7 +55,7 @@ pumasi-agent/
 2. 메인 프로세스(`main.cjs`)가 IPC로 받아 `smart.cjs`의 `run()`으로 넘긴다.
 3. `smart.cjs`가 질문을 살펴보고 한 번에 풀지 나눠 풀지를 정한 뒤, `providers.cjs`로 모델을 부른다. 한도에 걸리거나 멈추면 다음 모델로 넘긴다.
 4. 모델이 프로그램으로 답하면 메인 프로세스가 그 프로그램을 화면으로 보내고, 화면이 `public/sandbox.html` 프레임 안의 워커에서 실행해 출력만 돌려준다. 메인 프로세스는 프로그램을 실행하지 않는다.
-5. Ask for help는 `pumasi.cjs`가 질문을 돕는 기기의 키로 암호화해 중계 서버(`relay/server.mjs`)에 올리고, 돕는 쪽 앱이 받아 자기 `smart.cjs`로 풀어 암호화한 답을 돌려준다.
+5. Pumasi mode는 `pumasi.cjs`가 요청자의 모델이 요약한 공개 요청문을 중계 서버(`relay/server.mjs`)에 올리고, 돕는 쪽 앱이 받아 자기 `smart.cjs`로 풀어 암호화한 답을 돌려준다. 요청문은 공개되고, 답은 요청자의 기기에서만 풀리게 암호화된다.
 
 ## 의존하는 라이브러리
 
@@ -91,7 +91,7 @@ pumasi-agent/
 | OpenAI Responses API, Anthropic Messages API | 유료 모델. 무료가 모두 막혔을 때나 직접 골랐을 때 | 유료 API 키 |
 | [Ollama](https://ollama.com) | 내 컴퓨터에서 도는 모델 (기본 `qwen3`) | 무료, 대신 내 컴퓨터 자원 사용 |
 | OpenAI 호환 서버 | 주소를 직접 넣은 경우 | 제공자마다 다름 |
-| 중계 서버 (`relay/`) | 도움 요청의 암호문과 점수 | 직접 운영 |
+| 중계 서버 (`relay/`) | 공개 요청문, 답의 암호문, 점수 | 직접 운영 |
 | GitHub Releases, Vercel | 설치 파일 배포, 웹 앱 | — |
 
 ## 빌려 온 아이디어

@@ -1,5 +1,6 @@
-// Pumasi relay: passes sealed tasks and results between apps and keeps the points ledger.
-// It never sees keys, prompts or answers: every task and result arrives encrypted for one device.
+// Pumasi relay: passes tasks and results between apps and keeps the points ledger.
+// It never sees keys or answers: every task and result arrives encrypted for one device. The one
+// thing it can read is the short public request an asker chose to show everyone (`preview`).
 import http from "node:http";
 import { createHash, createPublicKey, randomUUID, verify } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
@@ -19,6 +20,17 @@ const MAX_TOKENS = 32_000;
 const RATE_PER_MIN = 240;
 const READY_MS = 60_000; // an app that helps by itself asks for work at least this often
 const DAY_MS = 86_400_000;
+const MAX_PREVIEW = 1500; // a public request is a short summary, not the whole conversation
+const REJECTS_PER_DAY = 5; // how often one asker may turn an answer down and get the points back
+
+// A public request is shown to every member, so text that looks like a contact, an id number or a
+// key is refused here too, whatever the asker's app let through.
+const PRIVATE = [
+  /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/,
+  /(?<!\d)(?:\+?82[- ]?)?0?1[016789][- ]?\d{3,4}[- ]?\d{4}(?!\d)/,
+  /(?<!\d)\d{6}[- ]?[1-4]\d{6}(?!\d)/,
+  /\b(?:sk|rk|pk)-[A-Za-z0-9_-]{8,}|\bAIza[0-9A-Za-z_-]{20,}|\bnvapi-[A-Za-z0-9_-]{8,}|\b(?:gsk|xai)_[A-Za-z0-9]{8,}/,
+];
 
 const b64 = /^[A-Za-z0-9_-]+$/;
 /** An address that names no one: this machine, a private network, or none at all. */
@@ -67,11 +79,17 @@ export function createRelay({
     CREATE INDEX IF NOT EXISTS slots_state ON slots(state);
     CREATE INDEX IF NOT EXISTS slots_job ON slots(job);
   `);
+  // Added after 0.2.5. preview: the public request text. avoid: helpers whose answer the asker
+  // turned down, as a JSON list; they are not offered the same request again.
+  const columns = db.prepare(`PRAGMA table_info(jobs)`).all().map((c) => c.name);
+  if (!columns.includes("preview")) db.exec(`ALTER TABLE jobs ADD COLUMN preview TEXT`);
+  if (!columns.includes("avoid")) db.exec(`ALTER TABLE jobs ADD COLUMN avoid TEXT`);
   const q = (sql) => db.prepare(sql);
   const seen = new Map(); // recent signatures, to refuse replays inside the clock window
   const hits = new Map(); // requests per id per minute
   const ready = new Map(); // id -> when it last asked for work to do by itself
   const joins = { day: 0, total: 0, by: new Map() }; // joins without an invite, today
+  const rejects = { day: 0, by: new Map() }; // answers turned down per asker, today
   function countJoin(address) {
     const day = Math.floor(now() / DAY_MS);
     if (joins.day !== day) Object.assign(joins, { day, total: 0, by: new Map() });
@@ -126,7 +144,14 @@ export function createRelay({
   const member = (id) => user(id) ?? (() => { throw fail(403, "join first"); })();
   const slotOf = (id) => {
     if (typeof id !== "string" || !b64.test(id)) throw fail(404, "no slot");
-    return q(`SELECT slots.*, jobs.owner, jobs.job_key FROM slots JOIN jobs ON jobs.id=slots.job WHERE slots.id=?`).get(id) ?? (() => { throw fail(404, "no slot"); })();
+    return q(`SELECT slots.*, jobs.owner, jobs.job_key, jobs.avoid FROM slots JOIN jobs ON jobs.id=slots.job WHERE slots.id=?`).get(id) ?? (() => { throw fail(404, "no slot"); })();
+  };
+  const avoided = (s) => {
+    try {
+      return JSON.parse(s.avoid ?? "[]");
+    } catch {
+      return [];
+    }
   };
   const jobOf = (id, owner) => {
     const job = typeof id === "string" && q(`SELECT * FROM jobs WHERE id=?`).get(id);
@@ -161,9 +186,17 @@ export function createRelay({
       if (!Number.isInteger(copies) || copies < 1 || copies > 3) throw fail(400, "copies");
       if (!Array.isArray(tasks) || tasks.length < 1 || tasks.length > 6 || tasks.some((s) => !Number.isInteger(s) || s < 1 || s > 200_000)) throw fail(400, "tasks");
       const jobKey = rawKey(body.jobKey, SPKI_X25519, "jobKey");
+      // A public request: one question for one helper, shown to every member who could take it.
+      let preview = null;
+      if (body.preview !== undefined) {
+        if (typeof body.preview !== "string" || !body.preview.trim() || body.preview.length > MAX_PREVIEW) throw fail(400, "preview");
+        if (copies !== 1 || tasks.length !== 1) throw fail(400, "preview");
+        if (PRIVATE.some((p) => p.test(body.preview))) throw fail(400, "private");
+        preview = body.preview;
+      }
       if (q(`SELECT COUNT(*) AS n FROM jobs WHERE owner=?`).get(id).n >= 3) throw fail(429, "too many jobs");
       const job = randomUUID();
-      q(`INSERT INTO jobs (id, owner, job_key, created, seen) VALUES (?, ?, ?, ?, ?)`).run(job, id, jobKey, now(), now());
+      q(`INSERT INTO jobs (id, owner, job_key, created, seen, preview) VALUES (?, ?, ?, ?, ?, ?)`).run(job, id, jobKey, now(), now(), preview);
       const slots = [];
       tasks.forEach((size, task) => {
         for (let copy = 0; copy < copies; copy++) {
@@ -208,10 +241,12 @@ export function createRelay({
       if (auto) ready.set(id, now());
       // Never offer your own work, or a second copy of a task you already took.
       return {
-        slots: q(`SELECT slots.id, slots.size, slots.updated FROM slots JOIN jobs ON jobs.id=slots.job
+        slots: q(`SELECT slots.id, slots.size, slots.updated, jobs.preview, jobs.avoid FROM slots JOIN jobs ON jobs.id=slots.job
           WHERE slots.state='open' AND jobs.owner<>? AND jobs.seen>=?
           AND NOT EXISTS (SELECT 1 FROM slots o WHERE o.job=slots.job AND o.task=slots.task AND o.helper=?)
-          ORDER BY slots.updated LIMIT 50`).all(id, now() - POSTER_GONE_MS, id).map((s) => ({ slotId: s.id, size: s.size, postedAt: s.updated })),
+          ORDER BY slots.updated LIMIT 50`).all(id, now() - POSTER_GONE_MS, id)
+          .filter((s) => !avoided(s).includes(id))
+          .map((s) => ({ slotId: s.id, size: s.size, postedAt: s.updated, preview: s.preview ?? undefined })),
       };
     }],
     ["POST", /^\/v1\/slots\/([\w-]+)\/claim$/, (id, body, [slot]) => {
@@ -219,7 +254,7 @@ export function createRelay({
       const helperKey = rawKey(body.helperKey, SPKI_X25519, "helperKey");
       const s = slotOf(slot);
       if (s.owner === id) throw fail(409, "own job");
-      if (s.state !== "open") throw fail(409, "taken");
+      if (s.state !== "open" || avoided(s).includes(id)) throw fail(409, "taken");
       if (q(`SELECT COUNT(*) AS n FROM slots WHERE helper=? AND state IN ('claimed','sent')`).get(id).n) throw fail(409, "one at a time");
       if (q(`SELECT 1 FROM slots WHERE job=? AND task=? AND helper=?`).get(s.job, s.task, id)) throw fail(409, "taken");
       const r = q(`UPDATE slots SET state='claimed', helper=?, helper_key=?, updated=? WHERE id=? AND state='open'`).run(id, helperKey, now(), slot);
@@ -242,6 +277,31 @@ export function createRelay({
         q(`UPDATE slots SET state='done', sealed_result=?, sealed_task=NULL, tokens=?, updated=? WHERE id=?`).run(JSON.stringify(body.sealed), tokens, now(), slot);
         q(`UPDATE users SET credits=credits+?, helped=helped+1 WHERE id=?`).run(tokens, id);
         q(`UPDATE users SET credits=credits-?, used=used+? WHERE id=?`).run(tokens, tokens, s.owner);
+        db.exec("COMMIT");
+      } catch (e) {
+        db.exec("ROLLBACK");
+        throw e;
+      }
+      return { ok: true, tokens };
+    }],
+    // The asker's app checked the answer and turned it down: the points go back, the helper is
+    // not offered this request again, and the request waits for someone else.
+    ["POST", /^\/v1\/slots\/([\w-]+)\/reject$/, (id, _b, [slot]) => {
+      const s = slotOf(slot);
+      if (s.owner !== id) throw fail(404, "no slot");
+      if (s.state !== "done") throw fail(409, "not done");
+      const day = Math.floor(now() / DAY_MS);
+      if (rejects.day !== day) Object.assign(rejects, { day, by: new Map() });
+      const n = rejects.by.get(id) ?? 0;
+      if (n >= REJECTS_PER_DAY) throw fail(429, "too many rejects");
+      rejects.by.set(id, n + 1);
+      const tokens = s.tokens ?? 0;
+      db.exec("BEGIN");
+      try {
+        q(`UPDATE users SET credits=credits-?, helped=MAX(0, helped-1) WHERE id=?`).run(tokens, s.helper);
+        q(`UPDATE users SET credits=credits+?, used=MAX(0, used-?) WHERE id=?`).run(tokens, tokens, id);
+        q(`UPDATE jobs SET avoid=? WHERE id=?`).run(JSON.stringify([...avoided(s), s.helper].slice(-20)), s.job);
+        q(`UPDATE slots SET state='open', helper=NULL, helper_key=NULL, sealed_result=NULL, tokens=NULL, updated=? WHERE id=?`).run(now(), slot);
         db.exec("COMMIT");
       } catch (e) {
         db.exec("ROLLBACK");

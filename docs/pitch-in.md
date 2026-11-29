@@ -10,13 +10,15 @@ Pitch in turns this around. Nobody shares tokens. You share the **problem**. Som
 
 ## What is built (0.2)
 
-- **Relay** (`relay/server.mjs`): a small HTTP server that only moves sealed blobs. Members are known by an anonymous Ed25519 public key. Every request is signed; replays are rejected. With `PUMASI_OPEN=1` anyone joins without an invite, and new ids are limited per network address and per day.
-- **Jobs and slots:** a question is posted as a job with one slot. A helper claims the slot, fetches the task, posts the result. Routes: `POST /v1/jobs`, `GET /v1/open`, `POST /v1/slots/:id/claim`, `GET|POST /v1/slots/:id/task|result`.
-- **Sealing** (`electron/pumasi.cjs`): questions and answers are encrypted with X25519 + AES-256-GCM for one device. The relay sees ciphertext only.
-- **Asking (Ask for help):** under an answer the user shares one question after seeing exactly what will be sent. Text that looks like an email address, a phone number or a key is refused (`privateReason`). The first request joins the relay.
-- **Helping:** the helper's whole app answers the question, the same way it answers its owner (`electron/smart.cjs`), with the free keys the helper chose to lend and never a paid one. The helper's window sees a token count and nothing else.
-- **Helping automatically:** a switch that takes waiting requests while the app is running, also after its window is closed, under a daily token limit. Apps doing this are counted, so an asker is told whether a helper is there.
-- **Points:** joining grants points, helping earns the tokens spent, asking spends them. At zero you cannot ask.
+- **Relay** (`relay/server.mjs`): a small HTTP server that routes public request summaries and encrypted answers. Members are known by an anonymous Ed25519 public key. Every request is signed; replays are rejected. With `PUMASI_OPEN=1` anyone joins without an invite, and new ids are limited per network address and per day. Routes: `POST /v1/jobs` (optional `preview` returned by `GET /v1/open`), `GET /v1/open`, `POST /v1/slots/:id/claim`, `POST /v1/slots/:id/reject`, `GET|POST /v1/slots/:id/task|result`.
+- **Sealing** (`electron/pumasi.cjs`): answers are encrypted with X25519 + AES-256-GCM for one device. The relay sees ciphertext only.
+- **Asking (Pumasi mode):** under an answer or after 45 seconds on the progress view, the asker presses the Pumasi mode button. The asker's model writes a short public request summary from the question. The asker sees and approves it. The original question, attachments and earlier conversation are not sent. Personal data and keys are blocked by rules and by the asker's model; the relay rejects contacts and keys again.
+- **Public request:** the request summary appears as a small card at the top right of other users' apps for 30 seconds; several can stack. The relay and other members can read this text. Answers are still encrypted for the asker's device only.
+- **Helping:** if someone presses Accept within that time, their app solves it with their own free keys (never a paid key). Accepting opens a new chat marked Pumasi in the helper's app, showing the request and the answer their app sent. If nobody accepts within about 45 seconds, the asker is told nobody is available. Apps with "help automatically" turned on still take requests by themselves, as before.
+- **Helper check:** the helper's app runs the same personal-data/key check on the request before solving it and refuses a sensitive one.
+- **Answer check:** the answer is not sent if it contains the helper's keys, contact details, card or id numbers, home folder path, account name or computer name. The helper is told why.
+- **Review on return:** the asker's app checks the answer before showing it: does it answer the request, is it empty or nonsense, is it harmful, and for a calculation the app works the value out again with a program and compares. If the review fails, the helper gets no points, the asker loses none, and the request is offered once more to a different person. If that also fails, the asker is told why and no answer is shown. If no model was available to do the review, the answer is shown and labelled as not reviewed.
+- **Points:** joining grants points, helping earns the tokens spent, asking spends them. At zero you cannot ask. An asker can turn down a good answer to keep points (limited to 5 a day per asker on the relay).
 
 ## What is not built
 
@@ -26,7 +28,7 @@ Pitch in turns this around. Nobody shares tokens. You share the **problem**. Som
 
 Open problems, roughly in the order they block each other:
 
-1. **Consent and privacy.** Today the helper never sees the question. With a person in the loop, a stranger reads it. The asker has to agree to that per question, and the app should keep refusing text that looks like personal data or keys.
+1. **Consent and privacy (partly built).** The asker now sees and approves a public request summary before it is posted. The request is a summary, not the full question. Rules and a model judgement block personal data and keys at send time and again on the relay; the helper's app also checks before solving. What remains: the checks are rules plus a model's judgement and can miss things. An asker can turn down a good answer to keep points (limited to 5 a day per asker on the relay).
 2. **A role the person can work on.** It needs a short title, what "done" means, and the context they need. No more than that.
 3. **A helper's workspace.** A screen where the helper sees the role, chats with their own model about it, edits the answer, and submits. It can reuse chat mode.
 4. **Matching and timeouts.** Who sees which open requests, how long a claim lasts, and what happens when a helper walks away.
