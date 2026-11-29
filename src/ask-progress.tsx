@@ -183,7 +183,7 @@ export function AskProgressView({
         <p className="ask-slow">
           {t("오래 걸리고 있습니다.")}
           <button type="button" onClick={onHelp}>
-            Pumasi mode
+            {t("푸마시 하기")}
           </button>
         </p>
       )}

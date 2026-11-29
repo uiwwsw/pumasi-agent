@@ -85,9 +85,9 @@ const PROGRAM = "```js\n// RUN\nconsole.log(17 * 23)\n```";
 const state = (who) => who.page.evaluate(() => window.auroraAI.pumasi.state());
 const openSlots = (who) => who.page.evaluate(() => window.auroraAI.pumasi.open());
 const jobsOnRelay = () => relay.db.prepare("SELECT COUNT(*) AS n FROM jobs").get().n;
-/** Press Pumasi mode on the asker's latest answer and wait for the request its model wrote. */
+/** Press 푸마시 하기 (Ask Pumasi) on the asker's latest answer and wait for the request its model wrote. */
 async function openRequest() {
-  await asker.page.getByRole("button", { name: "Pumasi mode" }).first().click();
+  await asker.page.getByRole("button", { name: "푸마시 하기" }).first().click();
   await expect(asker.page.getByLabel("공개할 요청")).toHaveValue("17 × 23을 계산해 주세요.");
 }
 const post = () => asker.page.getByRole("button", { name: "공개하고 요청" }).click();
@@ -119,7 +119,7 @@ try {
 
   // 1. A sensitive question cannot be posted, and the reason is shown.
   await asker.app.evaluate(() => (globalThis.requestReply = { sensitive: true, why: "특정인의 건강 정보", request: "" }));
-  await asker.page.getByRole("button", { name: "Pumasi mode" }).first().click();
+  await asker.page.getByRole("button", { name: "푸마시 하기" }).first().click();
   await expect(asker.page.getByText("이 질문은 Pumasi mode로 올릴 수 없습니다.")).toBeVisible();
   await expect(asker.page.locator(".help-blocked")).toContainText("특정인의 건강 정보");
   await expect(asker.page.getByRole("button", { name: "공개하고 요청" })).toBeDisabled();

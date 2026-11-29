@@ -52,7 +52,7 @@ try {
   // The usage panel starts closed.
   await page.getByRole("button", { name: "사용량 패널 전환", exact: true }).click();
   await page
-    .getByRole("button", { name: "모드 설정", exact: true })
+    .getByRole("button", { name: "설정", exact: true })
     .click();
   await page.locator("summary", { hasText: "고급: 모델" }).click();
   await expect(page.getByLabel("답할 모델", { exact: true })).toHaveValue(
