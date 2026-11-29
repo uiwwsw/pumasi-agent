@@ -1664,6 +1664,7 @@ function App() {
                     }
                   />
                 </label>
+                <p className="app-version">Pumasi Agent {__APP_VERSION__}</p>
               </>
             )}
           </section>

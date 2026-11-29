@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { _electron as electron, expect } from "@playwright/test";
-import { mkdtemp, mkdir, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { tmpdir } from "node:os";
 const profile = await mkdtemp(path.join(tmpdir(), "aurora-qa-"));
@@ -64,6 +64,8 @@ try {
   await page.screenshot({ path: "artifacts/aurora-key-setup.png" });
   // Settings: keys first, models folded under Advanced with Auto as the default.
   await settings();
+  // The running version is shown, and it is the one in package.json.
+  await expect(page.locator(".app-version")).toHaveText(`Pumasi Agent ${JSON.parse(await readFile("package.json", "utf8")).version}`);
   await page.locator("summary", { hasText: "고급: 모델" }).click();
   await expect(page.getByLabel("답할 모델", { exact: true })).toHaveValue("auto-free");
   await expect(page.getByText("실제 API 사용", { exact: true })).toHaveCount(0);
