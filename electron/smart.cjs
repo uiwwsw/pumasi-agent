@@ -1,5 +1,5 @@
 // How a question gets answered, decided by the app instead of the user:
-//   direct - one model answers.
+//   direct - one model answers. It starts at once, even while a longer request is being looked at.
 //   split  - independent parts are answered at the same time, each from the original text, word
 //            for word, and the answers are shown in order.
 // Either way, work that is exact computation is done by a program: the model writes it, the app
@@ -133,6 +133,12 @@ function runnable(text) {
 const partPrompt = (shared, part) =>
   [shared, part.text, part.note ? `(${part.note})` : ""].filter(Boolean).join("\n\n");
 
+/** One signal that fires when any of the given ones does; undefined when none is given. */
+const anySignal = (...signals) => {
+  const real = signals.filter(Boolean);
+  return real.length > 1 ? AbortSignal.any(real) : real[0];
+};
+
 async function pool(items, limit, fn) {
   let next = 0;
   const lane = async () => {
@@ -188,25 +194,13 @@ async function run(p, io = {}) {
   else if (byHeadings) plan = { mode: "split", effort: "high", ...byHeadings, routedBy: "rules" };
   else if (p.text.length < DIRECT_BELOW_CHARS && !p.text.trim().includes("\n"))
     plan = { mode: "direct", effort: "mid", routedBy: "rules" };
-  else {
-    onProgress({ stage: "route" });
-    try {
-      const r = await request(
-        { action: "triage", model: "auto-free", text: numbered(p.text), context: [], maxOutputTokens: TRIAGE_OUTPUT },
-        { autoOrder: TRIAGE_ORDER, timeoutMs: 60000, allowPaid: false },
-      );
-      add("route", r);
-      plan = { ...readTriage(r.text, p.text), routedBy: r.modelId ?? "auto-free" };
-    } catch (error) {
-      if (error?.stopped) throw error;
-      // No routing answer: answering directly is always a valid way to work.
-      plan = { mode: "direct", effort: "mid", routedBy: "fallback" };
-    }
-  }
+  // Anything else is looked at by a fast model, but nobody waits for that: see "2b" below.
+  else plan = { mode: "direct", effort: "mid", routedBy: "pending" };
   // Deep: every part gets the most room to think, whatever the routing said.
   if (depth === "deep") plan.effort = "high";
-  const cap = EFFORT_OUTPUT[plan.effort];
-  onProgress({ stage: "plan", mode: plan.mode, effort: plan.effort, parts: plan.parts?.map((x) => x.title) });
+  const announce = () =>
+    onProgress({ stage: "plan", mode: plan.mode, effort: plan.effort, parts: plan.parts?.map((x) => x.title) });
+  announce();
 
   const chain = team.workerChain(
     p.model,
@@ -215,7 +209,7 @@ async function run(p, io = {}) {
     stats,
   );
   /** One piece of work with retries and the next model on failure. Returns the reply or throws. */
-  const solve = async (id, title, prompt, { ctx = [], onDelta, models = chain } = {}) => {
+  const solve = async (id, title, prompt, { ctx = [], onDelta, models = chain, signal } = {}) => {
     const report = (state, extra = {}) => onProgress({ stage: "part", id, title, state, ...extra });
     // The model's own reasoning while it works: the last stretch only, a few times a second.
     let thoughtAt = 0;
@@ -240,14 +234,14 @@ async function run(p, io = {}) {
               onDelta: m === 0 ? onDelta : undefined,
               onThinking,
               // Skipping one part stops only that part's request.
-              signal: io.signalFor?.(id) ?? io.signal,
+              signal: anySignal(io.signalFor?.(id) ?? io.signal, signal),
             },
           ),
         action: "execute",
         context: ctx,
         // A short answer to a long question can be right ("서울"); only an empty one is redone.
         minChars: 1,
-        maxOutputTokens: cap,
+        maxOutputTokens: EFFORT_OUTPUT[plan.effort],
         stats,
         sleep,
         now,
@@ -324,7 +318,7 @@ async function run(p, io = {}) {
       let next;
       try {
         // Nothing streams from here on: the first answer is already on screen.
-        next = await answer(id, title, prompt, { ctx: opts.ctx, models: [model] });
+        next = await answer(id, title, prompt, { ctx: opts.ctx, models: [model], signal: opts.signal });
       } catch (error) {
         if (error?.stopped) throw error;
         continue;
@@ -347,6 +341,51 @@ async function run(p, io = {}) {
       of: votes.length,
     };
   };
+
+  // 2b comes first when the request still has to be looked at: answering starts at once, and a
+  // fast model reads the request at the same time. Measured on six everyday multi-line questions,
+  // the look took 12 to 16 seconds and said "answer it directly" every time, while the answer
+  // itself took 2 to 6: waiting for the look tripled the time to an answer. If the look says the
+  // request is really several separate jobs, the answer under way is dropped and the parts start.
+  let answered = null;
+  if (plan.routedBy === "pending") {
+    const early = new AbortController();
+    const looking = new AbortController();
+    const first = together("answer", "", p.text, { ctx: context, onDelta: io.onDelta, signal: early.signal }).then(
+      (done) => ({ who: "answer", done }),
+      (error) => ({ who: "answer", error }),
+    );
+    const look = request(
+      { action: "triage", model: "auto-free", text: numbered(p.text), context: [], maxOutputTokens: TRIAGE_OUTPUT },
+      { autoOrder: TRIAGE_ORDER, timeoutMs: 60000, allowPaid: false, signal: anySignal(io.signal, looking.signal) },
+    ).then(
+      (r) => ({ who: "look", r }),
+      (error) => ({ who: "look", error }),
+    );
+    let won = await Promise.race([first, look]);
+    if (won.who === "answer") {
+      // Answered before the look came back: there is nothing left to decide.
+      looking.abort();
+      plan.routedBy = "answered";
+    } else {
+      const routed = won.r ? readTriage(won.r.text, p.text) : null;
+      if (won.r) add("route", won.r);
+      plan.routedBy = won.r ? (won.r.modelId ?? "auto-free") : "fallback";
+      if (routed?.mode === "split" && !io.signal?.aborted) {
+        early.abort();
+        await first;
+        // Clear what was streamed so far; the parts take its place.
+        io.onDelta?.("");
+        plan = { ...routed, routedBy: plan.routedBy };
+        if (depth === "deep") plan.effort = "high";
+        announce();
+      } else won = await first;
+    }
+    if (plan.mode === "direct") {
+      if (won.error) throw won.error;
+      answered = won.done;
+    }
+  }
 
   // 2a. Independent parts, at the same time. Each finished part is reported at once.
   if (plan.mode === "split") {
@@ -418,7 +457,7 @@ async function run(p, io = {}) {
   }
 
   // 2b. One answer.
-  const answered = await together("answer", "", p.text, { ctx: context, onDelta: io.onDelta });
+  answered ??= await together("answer", "", p.text, { ctx: context, onDelta: io.onDelta });
   onProgress({ stage: "done" });
   return {
     text: answered.text,

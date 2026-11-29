@@ -12,7 +12,8 @@ const reply = (text: string, usage = { prompt_tokens: 5, completion_tokens: 7 })
   json: async () => ({ choices: [{ message: { content: text }, finish_reason: "stop" }], usage }),
 });
 /** A fake provider: `answer(kind, userText, model)` decides each reply; every call is recorded. */
-function world(answer: (kind: string, user: string, model: string) => string) {
+// slow: how many milliseconds a reply of that kind takes. A call stopped meanwhile never replies.
+function world(answer: (kind: string, user: string, model: string) => string, slow: (kind: string) => number = () => 0) {
   const calls: { kind: string; user: string; model: string; max: number }[] = [];
   const fetchImpl = async (_url: string, init: any) => {
     const body = JSON.parse(init.body);
@@ -24,6 +25,9 @@ function world(answer: (kind: string, user: string, model: string) => string) {
         ? "check"
         : "answer";
     calls.push({ kind, user, model: body.model, max: body.max_tokens });
+    const ms = slow(kind);
+    if (ms) await new Promise((r) => setTimeout(r, ms));
+    if (init.signal?.aborted) throw Object.assign(new Error("aborted"), { name: "AbortError" });
     return reply(answer(kind, user, body.model));
   };
   const io = { env, fetchImpl, stats: createStatsStore(), sleep: async () => {} };
@@ -95,21 +99,55 @@ test("a short question is answered directly with no routing call, and streams", 
   assert.equal(r.text, "서울입니다.");
 });
 
-test("a long request is routed once by a fast model; a skipped part costs nothing", async () => {
+test("a long request is looked at by a fast model while the answer is already under way", async () => {
   const text = [long("다음 두 문서를 각각 요약해 주세요."), "", long("문서 가: 봄에 대한 글"), "", long("문서 나: 겨울에 대한 글")].join("\n");
-  const w = world((kind, user) =>
-    kind === "triage"
-      ? JSON.stringify({ mode: "split", effort: "low", shared: [[1, 1]], parts: [{ title: "가", lines: [3, 3], note: "요약" }, { title: "나", lines: [5, 5], note: "요약" }] })
-      : user.includes("봄") ? "봄 요약입니다. ".repeat(4) : "겨울 요약입니다. ".repeat(4),
+  const split = JSON.stringify({ mode: "split", effort: "low", shared: [[1, 1]], parts: [{ title: "가", lines: [3, 3], note: "요약" }, { title: "나", lines: [5, 5], note: "요약" }] });
+  const answers = (kind: string, user: string) =>
+    kind === "triage" ? split : user.includes("문서 가") && user.includes("문서 나") ? "둘 다 요약입니다. ".repeat(4) : user.includes("봄") ? "봄 요약입니다. ".repeat(4) : "겨울 요약입니다. ".repeat(4);
+
+  // The look comes back first and says "several separate jobs": the answer under way is dropped,
+  // what it streamed is cleared, and the parts start. A skipped part costs nothing.
+  const w = world(answers, (kind) => (kind === "answer" ? 40 : 5));
+  const deltas: string[] = [];
+  const events: any[] = [];
+  const r = await run(
+    { text, context: [], model: "auto-free" },
+    { ...w.io, skipped: (id: string) => id === "p2", onDelta: (t: string) => deltas.push(t), onProgress: (e: any) => events.push(e) },
   );
-  const r = await run({ text, context: [], model: "auto-free" }, { ...w.io, skipped: (id: string) => id === "p2" });
-  assert.equal(w.calls[0].kind, "triage");
-  assert.equal(w.calls[0].model, "nvidia/nemotron-3.5-lightning-30b-a3b");
-  assert.ok(w.calls[0].user.startsWith("1| 다음 두 문서를"));
-  assert.equal(w.calls.filter((c) => c.kind === "answer").length, 1);
-  assert.equal(w.calls.find((c) => c.kind === "answer")!.max, 4096);
+  // The first call is the answer itself, to the request as written: nobody waited for the look.
+  assert.deepEqual(w.calls.slice(0, 2).map((c) => c.kind), ["answer", "triage"]);
+  assert.equal(w.calls[0].user, text);
+  assert.equal(w.calls[1].model, "nvidia/nemotron-3.5-lightning-30b-a3b");
+  assert.ok(w.calls[1].user.startsWith("1| 다음 두 문서를"));
+  // After the look: one call for the part that was not skipped, with the room its effort gives.
+  assert.equal(w.calls.length, 3);
+  assert.equal(w.calls[2].max, 4096);
+  assert.ok(!w.calls[2].user.includes("문서 나"));
+  assert.equal(r.mode, "split");
   assert.deepEqual(r.parts.map((p: any) => p.skipped), [false, true]);
   assert.match(r.text, /### 나\n\n\(건너뜀\)/);
+  assert.ok(!r.text.includes("둘 다 요약"));
+  assert.equal(deltas.at(-1), "");
+  assert.deepEqual(events.filter((e) => e.stage === "plan").map((e) => e.mode), ["direct", "split"]);
+  // A call the app stopped says nothing about the model: it is not counted as a failure.
+  const record = Object.values(w.io.stats.snapshot()) as any[];
+  assert.ok(record.length > 0 && record.every((m) => !m.fail));
+
+  // The answer comes back before the look: it is the answer, and the look is stopped.
+  const quick = world(answers, (kind) => (kind === "triage" ? 60 : 0));
+  const q = await run({ text, context: [], model: "auto-free" }, quick.io);
+  assert.equal(q.mode, "direct");
+  assert.equal(q.routedBy, "answered");
+  assert.ok(q.text.startsWith("둘 다 요약입니다."));
+  assert.equal(quick.calls.filter((c) => c.kind === "answer").length, 1);
+  assert.equal(q.usage.route.out, 0);
+
+  // The look says "answer it directly": the answer under way simply carries on, asked once.
+  const direct = world((kind, user) => (kind === "triage" ? JSON.stringify({ mode: "direct", effort: "low" }) : answers(kind, user)), (kind) => (kind === "answer" ? 40 : 5));
+  const d = await run({ text, context: [], model: "auto-free" }, direct.io);
+  assert.equal(d.mode, "direct");
+  assert.equal(direct.calls.filter((c) => c.kind === "answer").length, 1);
+  assert.equal(d.routedBy, "nvidia/nemotron-3.5-lightning-30b-a3b");
 });
 
 test("computation: the model hands back a program, the app runs it, and what it prints is the answer", async () => {
@@ -131,9 +169,10 @@ test("computation: the model hands back a program, the app runs it, and what it 
       },
     },
   );
-  // No second model looks at the answer: one routing call, one answer.
-  assert.deepEqual(w.calls.map((c) => c.kind), ["triage", "answer"]);
-  assert.ok(w.calls[1].user.startsWith(text) && w.calls[1].user.includes("// RUN"));
+  // No second model looks at the answer: one answer, and one look at the request beside it.
+  assert.deepEqual(w.calls.map((c) => c.kind).sort(), ["answer", "triage"]);
+  const asked = w.calls.find((c) => c.kind === "answer")!;
+  assert.ok(asked.user.startsWith(text) && asked.user.includes("// RUN"));
   assert.deepEqual(ran, ["console.log('정답: ' + 17 * 23)"]);
   assert.ok(r.text.startsWith("정답: 391\n\n"));
   assert.ok(r.text.includes("```js\nconsole.log('정답: ' + 17 * 23)\n```"));
@@ -181,13 +220,13 @@ test("computation is offered only where a program can run, and code the user ask
   // Nowhere to run a program: the request goes out as written.
   const plain = world((kind) => (kind === "triage" ? JSON.stringify({ mode: "direct", effort: "mid" }) : "391"));
   await run({ text, context: [], model: "auto-free" }, plain.io);
-  assert.equal(plain.calls[1].user, text);
-  // An easy request is not offered it either.
-  const easy = world((kind) => (kind === "triage" ? JSON.stringify({ mode: "direct", effort: "low" }) : "안녕하세요"));
+  assert.equal(plain.calls.find((c) => c.kind === "answer")!.user, text);
+  // Light is not offered it either.
+  const easy = world(() => "안녕하세요");
   let ran = 0;
   const runCode = async () => (ran++, { ok: true, out: "x" });
-  await run({ text, context: [], model: "auto-free" }, { ...easy.io, runCode });
-  assert.equal(easy.calls[1].user, text);
+  await run({ text, context: [], model: "auto-free", depth: "light" }, { ...easy.io, runCode });
+  assert.equal(easy.calls.find((c) => c.kind === "answer")!.user, text);
   // A code block without the marker, or with words around it, is an answer to read.
   for (const reply of ["```js\nfunction add(a, b) { return a + b }\n```", "이렇게 하면 됩니다.\n```js\n// RUN\nconsole.log(1)\n```"]) {
     const w = world((kind) => (kind === "triage" ? JSON.stringify({ mode: "direct", effort: "mid" }) : reply));

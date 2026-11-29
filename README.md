@@ -67,7 +67,7 @@ What the app has today: another user's app answers one whole question. Not built
 
 ## Limits
 
-- Even a short question is looked at by the app before it is answered, so it is slower than a service that answers at once.
+- How fast an answer comes depends on the free model in use and its provider, and takes longer when a limit pushes the work to the next model. Speed has not been measured against ChatGPT's free tier.
 - Ask for help gets an answer only when another user is helping. There are few users today, so an answer may not come; the request dialog says how many apps are helping automatically right now. A helper running the same free model as you may give a similar answer.
 - Joining without an invite and Help automatically arrive in 0.2.5. New sign-ups are limited per network address and per day.
 - Team (Beta) adds an agreed or not-confirmed mark to an answer; it has not been shown to be more accurate. Two models that misread a problem the same way will agree on a wrong answer.
@@ -79,11 +79,10 @@ What the app has today: another user's app answers one whole question. Not built
 
 Only what a measurement supports goes in. Taken out so far: a team mode where a lead plans, reviews and merges; a bundle vote among several models; and a step where another model checks the answer. None of them scored higher than one model simply answering, and each cost more tokens.
 
-1. **A fast first answer.** A short question should be answered within ten seconds.
-2. **Ask for help that always answers.** A helper that is always on, and requests sent first to people who have models you lack.
-3. **A public comparison with ChatGPT's free tier.** The same problems, run regularly, with the results published.
-4. **Code mode.** Native tool calls, kept only if they beat today's text protocol on the free models.
-5. **Helping with people in the loop.** A person takes a role and works on the answer before handing it back. Also: report and block bad results.
+1. **Ask for help that always answers.** A helper that is always on, and requests sent first to people who have models you lack.
+2. **A public comparison with ChatGPT's free tier.** Accuracy and speed, on the same problems, run regularly, with the results published.
+3. **Code mode.** Native tool calls, kept only if they beat today's text protocol on the free models.
+4. **Helping with people in the loop.** A person takes a role and works on the answer before handing it back. Also: report and block bad results.
 
 ## Use it
 

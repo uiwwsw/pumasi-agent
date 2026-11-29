@@ -227,11 +227,13 @@ async function superviseModel(
       last = error;
       const reason = failureReason(error);
       const elapsedMs = now() - startedAt;
-      stats.record(model, {
-        ok: false,
-        ms: elapsedMs,
-        reason: reason === "timeout" ? "timeout" : "error",
-      });
+      // A call the user or the app stopped says nothing about the model.
+      if (!error?.stopped)
+        stats.record(model, {
+          ok: false,
+          ms: elapsedMs,
+          reason: reason === "timeout" ? "timeout" : "error",
+        });
       const transient =
         error?.transient || error?.status === 429 || error?.status >= 500;
       if (!transient || attempt >= 2) break;
