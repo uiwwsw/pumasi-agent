@@ -228,10 +228,12 @@ export type PumasiState = {
   donate: Partial<Record<PumasiHost, boolean>>;
   dailyCap: number;
   usedToday: number;
+  /** Take other users' requests without being asked, while the app is open. */
+  auto: boolean;
   /** Which hosts have a saved key on this device. */
   keys: Record<PumasiHost, boolean>;
   /** Points from the relay, when it answered. */
-  me?: { credits: number; helped: number; used: number };
+  me?: { credits: number; helped: number; used: number; /** Other apps helping by themselves right now. */ helpers?: number };
   /** Why the relay could not be reached, if it could not. */
   error?: string;
 };
@@ -323,6 +325,7 @@ export interface AIBridge {
       server?: string;
       donate?: Partial<Record<PumasiHost, boolean>>;
       dailyCap?: number;
+      auto?: boolean;
     }): Promise<PumasiState>;
     join(invite: string): Promise<PumasiState>;
     open(): Promise<PumasiSlot[]>;

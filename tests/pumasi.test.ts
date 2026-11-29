@@ -299,3 +299,95 @@ test("ask for help: nobody takes it, private details are refused, and it can be 
     await r.close();
   }
 });
+
+test("an open relay lets anyone join, but only so many new ids per address and per day", async () => {
+  const dir = tmp();
+  let clock = Date.now();
+  const relay = createRelay({ file: path.join(dir, "relay.db"), invites: ["hello"], grant: 1000, open: true, joinsPerAddress: 2, joinsPerDay: 3, trustProxy: true, now: () => clock });
+  const server = http.createServer(relay.handle);
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => r()));
+  const url = `http://127.0.0.1:${(server.address() as any).port}`;
+  // A device whose requests arrive through the proxy from one address.
+  const from = (address: string) => {
+    const d = device(url);
+    const api = pumasi.createClient({
+      server: url,
+      identity: d.identity,
+      // Each request a millisecond later, so the same request sent twice is not a replay.
+      now: () => ++clock,
+      // A caller can add its own header in front; the proxy's entry is the last one.
+      fetchImpl: (u: string, init: any) => fetch(u, { ...init, headers: { ...init.headers, "x-forwarded-for": `9.9.9.9, ${address}` } }),
+    });
+    return { ...d, api };
+  };
+  try {
+    const a = from("1.1.1.1");
+    assert.equal((await a.api("POST", "/v1/join", {})).credits, 1000);
+    // Joining again is the same member, not a new one.
+    assert.equal((await a.api("POST", "/v1/join", {})).credits, 1000);
+    await from("1.1.1.1").api("POST", "/v1/join", {});
+    await assert.rejects(from("1.1.1.1").api("POST", "/v1/join", {}), (e: any) => e.status === 429 && e.code === "too many joins");
+    // Another address still can, until the day's total is used up. An invite is never counted.
+    await from("2.2.2.2").api("POST", "/v1/join", {});
+    await assert.rejects(from("3.3.3.3").api("POST", "/v1/join", {}), (e: any) => e.status === 429);
+    await from("3.3.3.3").api("POST", "/v1/join", { invite: "hello" });
+    // The next day the counts start again.
+    clock += 86_400_000;
+    await from("1.1.1.1").api("POST", "/v1/join", {});
+  } finally {
+    await new Promise((r) => server.close(r));
+  }
+  // A relay that is not open still needs the invite.
+  const closed = await startRelay();
+  try {
+    await assert.rejects(device(closed.url).api("POST", "/v1/join", {}), (e: any) => e.status === 403 && e.code === "invite");
+  } finally {
+    await closed.close();
+  }
+});
+
+test("helping automatically: takes the oldest request by itself, and askers see that someone is there", async () => {
+  const r = await startRelay();
+  try {
+    const asker = device(r.url);
+    const helper = device(r.url);
+    await asker.api("POST", "/v1/join", { invite: "hello" });
+    await helper.api("POST", "/v1/join", { invite: "hello" });
+    const env = { NVIDIA_API_KEY: FAKE_KEY, OPENAI_API_KEY: "paid-key-should-not-be-used" };
+    const solve = async (text: string) => ({ text: `도운 답: ${text}`, inputTokens: 40, outputTokens: 60 });
+    const never = async () => {
+      throw new Error("not used");
+    };
+    const calls: string[] = [];
+    const api = (method: string, route: string, body?: any) => (calls.push(route), helper.api(method, route, body));
+    const helpOne = (slotId: string) => pumasi.help(slotId, { api: helper.api, env, settings: helper.settings, request: never, solve, sleep });
+    const once = (busy = false) => pumasi.autoOnce({ api, env, settings: helper.settings, busy: () => busy, helpOne });
+    // Off, not joined, no key lent: nothing is asked of the relay, so nobody is told a helper is there.
+    helper.settings.update({ joined: true });
+    assert.deepEqual(await once(), { did: "off" });
+    helper.settings.update({ auto: true });
+    assert.deepEqual(await once(), { did: "no keys" });
+    helper.settings.update({ donate: { nvidia: true } });
+    assert.deepEqual(await once(true), { did: "busy" });
+    assert.deepEqual(calls, []);
+    assert.equal((await asker.api("GET", "/v1/me")).helpers, 0);
+    // On and able: it asks, finds nothing, and from then on counts as a helper for others only.
+    assert.deepEqual(await once(), { did: "none" });
+    assert.equal((await asker.api("GET", "/v1/me")).helpers, 1);
+    assert.equal((await helper.api("GET", "/v1/me")).helpers, 0);
+    // A request arrives: the next round answers it without anyone choosing it.
+    const asking = pumasi.ask("17 곱하기 23은?", { api: asker.api, sleep: (ms: number) => sleep(Math.min(ms, 50)) });
+    let did: any = { did: "none" };
+    for (let i = 0; i < 40 && did.did === "none"; i++) {
+      await sleep(50);
+      did = await once();
+    }
+    assert.deepEqual(did, { did: "helped", tokens: 100 });
+    assert.equal((await asking).text, "도운 답: 17 곱하기 23은?");
+    // Past the day's limit it stops asking.
+    helper.settings.update({ dailyCap: 100 });
+    assert.deepEqual(await once(), { did: "cap" });
+  } finally {
+    await r.close();
+  }
+});
