@@ -4,69 +4,77 @@
 
 ## Quick start
 
-1. Put the keys for the providers you use in a `.env` file. The installed app reads `~/Library/Application Support/Pumasi Agent/.env` on macOS and `%APPDATA%/Pumasi Agent/.env` on Windows, and also accepts environment variables.
+1. On the first screen press **Start with OpenRouter**, sign in and allow it. A key of your own comes back to the app and you can start.
+2. To be cut off less often, add more free keys in Settings: NVIDIA, Groq, Google (Gemini). Paid keys (OpenAI, Anthropic) can be added too and are used only after every free one is out.
+3. Write a question and press Enter. There is no model to pick and no confirmation step.
 
-   ```bash
-   OPENAI_API_KEY=...        # OpenAI models
-   ANTHROPIC_API_KEY=...     # Claude models, default team-mode lead
-   GEMINI_API_KEY=...        # Gemini Flash (has a free tier)
-   OLLAMA_MODEL=qwen3        # model name in your local Ollama (default qwen3)
-   ```
+Keys are encrypted with the OS keychain and never shown again. A `.env` file and environment variables are read too (a key saved in Settings wins); names and file locations are in the [configuration guide](configuration.md). Ollama needs no key; it connects when it is running at `http://127.0.0.1:11434`.
 
-   Ollama needs no key; it connects when it is running at `http://127.0.0.1:11434`.
+## Modes
 
-2. Restart the app and turn on **실제 API 사용** (real API use) in Settings. The switch alone sends nothing.
-3. Write a request. Optionally use **내부 모델로 분석** (analyze) for a suggestion, then pick a model and use **선택한 모델로 API 실행** (run).
-4. For team mode, turn it on in Settings and choose the lead and worker models.
+Pick one with the button under the message box.
 
-Failed requests are not retried or sent to another model. Usage may already have been billed when a request times out or returns a malformed response. See the [configuration guide](configuration.md).
+| Mode | What it does |
+| --- | --- |
+| Light | One fast model answers straight away. Nothing is split and no program is used. |
+| Pumasi mode (default) | The app looks at the question and decides, in the order described below. |
+| Team (Beta) | An answer computed by a program is worked out again by a different model with its own program, and the two are compared. Uses many tokens and takes longer. |
 
-## How team mode works
+The same button has "Choose a model yourself" for using one model only.
 
-It follows the orchestrator-workers pattern Anthropic describes in [Building effective agents](https://www.anthropic.com/engineering/building-effective-agents). The code is one file, `electron/team.cjs`.
+## How an answer is made
 
-1. **Plan:** the lead splits the request into 1–6 tasks a worker model could finish alone and returns them as JSON.
-2. **Work:** a worker receives one task instruction, never the whole conversation. On a 429 or server error it retries once, then falls through to another free model that has a key (Gemini, or Ollama if running).
-3. **Review:** the lead approves or returns the tasks to fix with feedback. It does not rewrite the answer.
-4. **Redo:** only the flagged tasks run again, for at most two rounds.
-5. **Merge:** with several tasks a worker merges the results. If the merge would be cut off, the results are shown joined as they are.
+The code is `electron/smart.cjs`.
 
-The lead is called once to plan and once per review round, billed to the lead provider's account. Lead and worker token usage is shown separately under the answer.
+1. **Look:** a short one-line question goes straight to one model. Anything longer is read by a fast model, which decides whether to answer in one go or to split. Text divided by headings like `## 문제 1` is split along the headings without calling a model.
+2. **Solve:** up to six parts are solved at the same time. The best-scoring free model you can reach goes first; when it hits a limit or stalls, the next takes over.
+3. **Compute:** when exact computation is needed the model answers with a JavaScript program. The app runs it for up to 15 seconds in a sandbox with no network and no files, and what it prints is the answer. A failing program gets one fix; after that the question is solved without a program.
+4. **Compare (Team only):** up to two other models each write their own program for the same question. Two equal results are taken; if all differ, the first answer is kept and marked as not confirmed.
 
-## Measurements outside the app
+Under each answer one line says which mode and model answered and whether a program computed it.
 
-`bench/` holds the measurement records. Free models were called through each provider's free API; the bundle vote was in the app from 0.1.6 to 0.2.0-beta.2 and was then removed.
+## Giving and getting help
 
-| Measurement | Free-model bundle | ChatGPT free | Note |
-| --- | --- | --- | --- |
-| Hard reasoning exam, 30 items (auto-graded) | 29 (majority vote of 4 models) | 23 | Nemotron 3.5 Super alone scored **30** |
-| 31 everyday questions (out of 10) | 8.23 (3 answer, 1 merges, with search and number check) | 8.19 | within error |
-| 6 code and 3 document tasks | tied | tied | |
-| Response time | median about 38 s for everyday questions, about 10 min per reasoning item | about 10 s | |
+**Asking:** **Ask for help** under an answer shows the question that will be shared. You can edit it, and only that question goes: no attachments, no earlier conversation. Text that looks like an email address, a phone number or a key is not sent, and you are told. When another user's app takes it and solves it, the answer is added to the conversation as its own message. It can take about ten minutes, and you are told if nobody takes it. Your first request joins you; no invite code is needed.
 
-What these results support is that the free bundle did no worse than ChatGPT's free tier on these items. On the reasoning exam the strongest single free model beat the bundle, so there is no evidence yet that bundling itself made the answers better. The item counts are small, everyday answers were graded by one grader (Claude) blind to the source, and ChatGPT's answers were collected once on one day. Methods and raw data are in the [measurement notes](../bench/README.md) (Korean).
+**Helping:** turn on **Help automatically** under Settings → Help other users. While the app is open it looks for waiting requests and solves them with your free keys. Paid keys are never used and it stays under the daily limit (50,000 tokens by default). You choose which keys to lend on the same screen; check that the provider's terms allow handling other people's requests before turning one on. You can also pick requests yourself there.
 
-Several models answering and one merging, or a majority vote, is the approach used by [Mixture-of-Agents](https://github.com/togethercomputer/MoA) and self-consistency voting.
+**Points:** you get 20,000 points when you join. Helping earns the tokens you spent, and being helped spends the same. At zero you cannot ask.
+
+**What is and is not visible:** the question and the answer are sealed between the asking device and the helping device. The relay handles ciphertext and points only, and the helper's screen shows a token count. No one's key leaves their device. Joining without an invite and Help automatically arrive in 0.2.5.
+
+## Measured outside the app
+
+`bench/` holds the problems, answers, graders and results. Methods and limits are in the [measurement record](../bench/README.md).
+
+| Measurement | Result |
+| --- | --- |
+| Three hard reasoning exams (program-graded) | Nemotron 3.5 Super (free) 30/30, 28/30, 23/25. ChatGPT free 23, 24, 13.4 |
+| Nine hard computation problems | 9 right computing with a program, 6 without. 224k output tokens against 409k |
+| The same nine, Team (Beta) | 8 right. The 6 marked as agreed were all right; of the 2 marked not confirmed, 1 was wrong |
+
+The computation results were measured once each; the gap between 9 and 8 means nothing. A step where another model checks the answer, a team where a lead plans, reviews and merges, and a bundle vote among models were measured too. None scored higher than one model simply answering, each cost more tokens, and all three were removed.
 
 ## Layout
 
 ```
-electron/   main process: window, IPC, provider adapter (providers.cjs), team mode (team.cjs), updates
-src/        React UI (main.tsx), token estimates and rules (domain.ts), model roles (routing.ts), model list (catalog.json)
-scripts/    web demo build, packaging, signing checks, release publishing, Playwright checks
+electron/   main process: window, IPC, provider adapters (providers.cjs), making an answer (smart.cjs), giving and getting help (pumasi.cjs), updates
+src/        React UI (main.tsx), modes (modes.tsx), running programs (code-sandbox.ts), model list (catalog.json)
+relay/      the relay that carries help requests (server.mjs)
+scripts/    web build, packaging, signing checks, release publishing, Playwright checks
 tests/      node:test unit tests (provider calls are mocked)
-bench/      measurement records: items, exam generators, graders, raw data
-docs/       configuration, release and design notes
+bench/      measurement record: problems, exam generators, graders, raw results
+docs/       configuration, release and design documents
 ```
 
-API keys stay in Electron's main process and are never passed to the renderer. All four providers are called with plain `fetch`; no provider SDK is used. File-by-file notes and the dependency list are in [Components and borrowed ideas](components.md) (Korean).
+API keys are handled only in Electron's main process and never passed to the window. A program a model wrote runs in a sandboxed frame inside the window, not in the main process. Providers are called directly with `fetch`, with no provider SDK.
 
 ## Data
 
-- The web demo sends conversations nowhere.
-- In the desktop app, a run sends the request and the selected context to the chosen provider. Team-mode workers receive only their task instruction.
-- Saving conversations is off by default. When on, data is stored unencrypted on the current device. Turning it off deletes the stored copy.
-- Per-call output caps are 2,048 tokens for analysis and 4,096 for execution and team tasks. Answers can be cut off at the cap.
+- Your question and the context you chose are sent to the provider that answers. On the web they go from the browser straight to the provider, never through our server.
+- A question sent with Ask for help travels sealed to the helper's app, which sends it to the helper's own provider.
+- Saving conversations is off by default; when on, they are stored unencrypted on this device. Turning it off deletes the stored copy.
+- Keys added on the web stay in that browser's storage.
 
 ## Updates
 
@@ -87,9 +95,10 @@ npm start
 | Command | What it does |
 | --- | --- |
 | `npm run build` | Type-check and build the UI |
-| `npm test` | Domain, provider adapter, team mode, updater and web build tests |
+| `npm test` | Unit tests (provider calls are mocked) |
+| `npm run test:help` | Two apps and a relay: giving and getting help |
 | `npm run test:desktop` | Check the Electron UI with Playwright |
-| `npm run build:web` | Build the web demo and Korean/English overview pages |
+| `npm run build:web` | Build the web app and Korean/English overview pages |
 | `npm run package:mac` / `package:win` | Build installers |
 
 Release and signing steps are in the [release notes](releases.md) (Korean); contribution steps are in [CONTRIBUTING.md](../CONTRIBUTING.md).

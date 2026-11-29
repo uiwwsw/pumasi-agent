@@ -1,36 +1,36 @@
-# Desktop provider configuration · 제공자 구성
+# Provider configuration · 제공자 구성
 
 [English README](../README.md) · [한국어 README](../README.ko.md)
 
-The web demo is local-only. Use the installed desktop application for provider-backed text responses. The following inputs are contributor and user configuration contracts; never commit real values.
+Most people never need this page: **Start with OpenRouter** on the first screen, or the key fields in Settings, are enough. Keys saved in Settings are encrypted with the OS keychain. This page is for supplying keys through a file or environment variables instead. Never commit real values.
 
 ## Configuration inputs
 
 | Variable | Purpose |
 | --- | --- |
-| `OPENAI_API_KEY` | Credential for the OpenAI adapter |
-| `ANTHROPIC_API_KEY` | Credential for the Anthropic adapter (default team-mode lead) |
-| `GEMINI_API_KEY` | Credential for the Gemini adapter (default team-mode worker) |
+| `NVIDIA_API_KEY` | Nemotron Super, Ultra and Lightning (free) |
+| `OPENROUTER_API_KEY` | Free models through OpenRouter, including Nemotron |
+| `GROQ_API_KEY` | GPT-OSS 120B (free) |
+| `GEMINI_API_KEY` | Gemini Flash and Flash-Lite (has a free tier) |
+| `OPENAI_API_KEY` | OpenAI models (paid) |
+| `ANTHROPIC_API_KEY` | Claude models (paid) |
 | `OLLAMA_MODEL` | Model name for a local Ollama at `127.0.0.1:11434` (default `qwen3`); no key needed |
 
-For source execution, copy `.env.example` to a Git-ignored `.env`. For an installed app, place `.env` in its standard application-data directory: `~/Library/Application Support/Pumasi Agent` on macOS or `%APPDATA%/Pumasi Agent` on Windows. Environment variables are also accepted. Restart the app after changing configuration.
+For source execution, copy `.env.example` to a Git-ignored `.env`. For an installed app, place `.env` in its application-data directory: `~/Library/Application Support/Pumasi Agent` on macOS or `%APPDATA%/Pumasi Agent` on Windows. Environment variables are also accepted. A key saved in Settings wins over both. Restart the app after changing the file.
 
-Use only your own credentials, keep them out of screenshots and issues, and apply the provider's access and spending controls. A detected input does not prove connectivity, model access or available quota. Credentials are handled in Electron's main process rather than conversation storage or renderer state.
+Use only your own credentials, keep them out of screenshots and issues, and apply the provider's access and spending controls. A detected key does not prove connectivity, model access or available quota. Keys are handled in Electron's main process, never in conversation storage or the window.
 
-## Request flow in 0.1.4
+## How keys are used
 
-1. Open settings and configure the internal analysis and default execution roles.
-2. Enable **실제 API 사용** (real API use). This switch alone does not send a request.
-3. Review a draft. **내부 모델로 분석** sends the request and selected context to the analyzer, with separate usage.
-4. Select an execution model and use **선택한 모델로 API 실행** to request a text response. Analysis can be skipped in this release.
-5. Team mode (Settings → 팀 모드) sends the request to the chosen lead model, which plans and reviews, and sends one task at a time to the worker model.
+- Free keys answer first, in the measured order of the models you can reach. When one hits a limit or stalls, the next takes over.
+- Paid keys are used only after every free one is out, or when you choose a paid model yourself.
+- When you help another user, only the free keys you chose to lend are used. Paid keys are never used for others.
+- On the web the keys live in that browser's storage, and requests go from the browser straight to the provider.
 
-The public preview does not automatically apply the analyzer's recommendation. A failed request is not automatically retried or switched to another model. Usage may still have occurred before a timeout or malformed response.
-
-The analyzer generation cap is 2,048 tokens and the executor cap is 4,096. Input usage is separate; these limits do not enforce a whole-task cost budget. Provider-reported usage and incomplete responses are shown separately from planning estimates.
+How an answer is made, the modes, and giving and getting help are described in the [guide](guide.en.md).
 
 ## 한국어 요약
 
-웹 데모에서는 외부 AI 호출을 하지 않습니다. 설치 앱에서 사용할 제공자의 구성 값을 환경변수 또는 기기 내 `.env`로 전달하고 앱을 재시작합니다. 실제 값을 Git·이슈·스크린샷에 포함하지 마세요.
+대부분은 이 문서가 필요 없습니다. 첫 화면의 **OpenRouter로 시작하기**나 설정의 키 입력으로 충분합니다. 파일이나 환경 변수로 키를 주고 싶을 때만 위 표의 이름을 씁니다. 설치 앱은 macOS `~/Library/Application Support/Pumasi Agent/.env`, Windows `%APPDATA%/Pumasi Agent/.env`를 읽고, 설정에 저장한 키가 우선입니다. 실제 값을 Git·이슈·스크린샷에 넣지 마세요.
 
-0.1.4에서는 내부 분석과 실행을 별도로 요청하고 실행 모델을 직접 선택합니다. 분석도 사용량이 발생하며, 오류 시 자동 재시도·모델 변경은 하지 않습니다. 입력 값 감지는 연결 성공이나 계정 잔여량의 확인이 아닙니다.
+무료 키가 먼저 답하고, 무료가 모두 막혔을 때만 유료 키를 씁니다. 다른 사용자를 도울 때는 내가 고른 무료 키만 씁니다. 자세한 동작은 [사용 안내](guide.md)에 있습니다.
