@@ -186,7 +186,7 @@ export function PumasiPanel() {
         <span>
           <strong>{t("자동으로 돕기")}</strong>
           <small>
-            {t("켜 두면 앱이 열려 있는 동안 기다리는 요청을 알아서 풉니다. 무료 키만 쓰고, 아래 하루 한도를 넘지 않습니다.")}
+            {t("켜 두면 기다리는 요청을 알아서 풉니다. 창을 닫아도 앱을 끝내지 않으면 계속 돕습니다. 무료 키만 쓰고, 아래 하루 한도를 넘지 않습니다.")}
           </small>
         </span>
         <input
@@ -197,6 +197,22 @@ export function PumasiPanel() {
           onChange={(e) => void handleAuto(e.target.checked)}
         />
       </label>
+      {state && state.openAtLogin !== null && (
+        <label className="setting-row">
+          <span>
+            <strong>{t("로그인할 때 앱 열기")}</strong>
+            <small>{t("컴퓨터를 켜면 앱이 함께 열려, 따로 열지 않아도 돕기가 이어집니다.")}</small>
+          </span>
+          <input
+            type="checkbox"
+            aria-label={t("로그인할 때 앱 열기")}
+            checked={state.openAtLogin}
+            onChange={(e) => {
+              bridge.update({ openAtLogin: e.target.checked }).then(setState).catch(fail);
+            }}
+          />
+        </label>
+      )}
 
       {state?.error && (
         <p className="secret-warning" role="alert">

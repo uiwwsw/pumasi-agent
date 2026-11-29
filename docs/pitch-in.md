@@ -15,7 +15,7 @@ Pitch in turns this around. Nobody shares tokens. You share the **problem**. Som
 - **Sealing** (`electron/pumasi.cjs`): questions and answers are encrypted with X25519 + AES-256-GCM for one device. The relay sees ciphertext only.
 - **Asking (Ask for help):** under an answer the user shares one question after seeing exactly what will be sent. Text that looks like an email address, a phone number or a key is refused (`privateReason`). The first request joins the relay.
 - **Helping:** the helper's whole app answers the question, the same way it answers its owner (`electron/smart.cjs`), with the free keys the helper chose to lend and never a paid one. The helper's window sees a token count and nothing else.
-- **Helping automatically:** a switch that takes waiting requests while the app is open, under a daily token limit. Apps doing this are counted, so an asker is told whether a helper is there.
+- **Helping automatically:** a switch that takes waiting requests while the app is running, also after its window is closed, under a daily token limit. Apps doing this are counted, so an asker is told whether a helper is there.
 - **Points:** joining grants points, helping earns the tokens spent, asking spends them. At zero you cannot ask.
 
 ## What is not built

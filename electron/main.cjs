@@ -44,8 +44,11 @@ if (process.env.AURORA_QA_DATA) {
   app.setPath("userData", process.env.AURORA_QA_DATA);
   app.setPath("sessionData", path.join(process.env.AURORA_QA_DATA, "session"));
 }
-function createWindow() {
+// show: false makes a window nobody sees. Helping automatically needs one to run programs in
+// after the user has closed theirs.
+function createWindow({ show = true } = {}) {
   const win = new BrowserWindow({
+    show,
     title: "Pumasi Agent",
     width: 1440,
     height: 940,
@@ -60,6 +63,8 @@ function createWindow() {
       nodeIntegration: false,
       contextIsolation: true,
       sandbox: true,
+      // A program run for someone else must not slow to a crawl because the window is hidden.
+      backgroundThrottling: false,
     },
   });
   // Links in an answer open in the user's browser, never inside the app window.
@@ -69,6 +74,16 @@ function createWindow() {
   });
   win.webContents.on("will-navigate", (event) => event.preventDefault());
   win.loadURL("aurora://app/index.html");
+  return win;
+}
+/** Bring the app in front of the user: the window they had, the hidden one, or a new one. */
+function showWindow() {
+  const current = BrowserWindow.getAllWindows().find((w) => !w.isDestroyed());
+  if (!current) return createWindow();
+  if (current.isMinimized()) current.restore();
+  current.show();
+  current.focus();
+  return current;
 }
 // pumasi-agent:// links open this app; the OpenRouter sign-in comes back through one.
 const LINK_SCHEME = require("./openrouter-login.cjs").SCHEME;
@@ -91,12 +106,7 @@ else
     app.on("second-instance", (_event, argv) => {
       const link = argv.find((a) => a.startsWith(`${LINK_SCHEME}://`));
       if (link) takeLink(link);
-      const current = BrowserWindow.getAllWindows()[0];
-      if (current) {
-        if (current.isMinimized()) current.restore();
-        current.show();
-        current.focus();
-      } else createWindow();
+      showWindow();
     });
     const authorized = (event) =>
       event.senderFrame?.url === "aurora://app/index.html" &&
@@ -218,6 +228,14 @@ else
       const api = mod.createClient({ server: settings.get().server, identity });
       return { mod, settings, api };
     };
+    // Opening at login is the system's setting, kept by the system. Only an installed app that
+    // is not a store package can change it.
+    const loginItem =
+      app.isPackaged &&
+      !process.env.AURORA_QA_DATA &&
+      process.windowsStore !== true &&
+      process.mas !== true &&
+      require("../package.json").auroraDistribution !== "store";
     const pumasiState = async () => {
       const { mod, settings, api } = pumasi();
       const s = settings.get();
@@ -232,6 +250,8 @@ else
         dailyCap: s.dailyCap,
         usedToday: s.usedToday,
         auto: s.auto,
+        // Whether the system opens the app at login; null where the app cannot set that.
+        openAtLogin: loginItem ? app.getLoginItemSettings().openAtLogin : null,
         keys,
       };
       if (!s.joined) return out;
@@ -417,6 +437,8 @@ else
           clean.donate = patch.donate;
         if (patch.dailyCap !== undefined) clean.dailyCap = patch.dailyCap;
         if (typeof patch.auto === "boolean") clean.auto = patch.auto;
+        if (typeof patch.openAtLogin === "boolean" && loginItem)
+          app.setLoginItemSettings({ openAtLogin: patch.openAtLogin });
       }
       pumasi().settings.update(clean);
       return pumasiState();
@@ -495,11 +517,15 @@ else
     const autoHelp = async () => {
       let wait = AUTO_EVERY_MS;
       try {
-        const sender = BrowserWindow.getAllWindows().find((w) => !w.isDestroyed())?.webContents;
         // Read the switch first: a device that never turned this on gets no identity made for it.
         const on = require("./pumasi.cjs")
           .createSettings(path.join(app.getPath("userData"), "pumasi.json"))
           .get().auto;
+        let sender = BrowserWindow.getAllWindows().find((w) => !w.isDestroyed())?.webContents;
+        // The user closed the window but left the app running: keep helping from a hidden one.
+        // It is used from the next round on, once its page has loaded.
+        if (!sender && on) createWindow({ show: false });
+        if (sender?.isLoading()) sender = null;
         if (sender && on) {
           const { mod, settings, api } = pumasi();
           await mod.autoOnce({
@@ -774,7 +800,8 @@ else
         require("../package.json").auroraDistribution === "store",
     });
     app.on("activate", () => {
-      if (BrowserWindow.getAllWindows().length === 0) createWindow();
+      // The only window may be the hidden one that helping automatically keeps.
+      if (!BrowserWindow.getAllWindows().some((w) => !w.isDestroyed() && w.isVisible())) showWindow();
     });
   });
 app.on("window-all-closed", () => {

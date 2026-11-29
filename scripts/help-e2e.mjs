@@ -39,6 +39,8 @@ async function launch(answer) {
   await app.evaluate((_electron, text) => {
     const real = globalThis.fetch;
     globalThis.modelCalls = [];
+    // What the model says next; a test may change it.
+    globalThis.modelReply = text;
     globalThis.fetch = async (url, init) => {
       if (String(url).startsWith("http://127.0.0.1:")) return real(url, init);
       const body = JSON.parse(init?.body ?? "{}");
@@ -48,7 +50,7 @@ async function launch(answer) {
         status: 200,
         headers: new Headers(),
         json: async () => ({
-          choices: [{ message: { content: text }, finish_reason: "stop" }],
+          choices: [{ message: { content: globalThis.modelReply }, finish_reason: "stop" }],
           usage: { prompt_tokens: 40, completion_tokens: 60 },
         }),
       };
@@ -154,8 +156,31 @@ try {
   await expect(asker.page.locator(".help-waiting")).toHaveCount(0);
   assert.equal((await helper.page.evaluate(() => window.auroraAI.pumasi.open())).length, 0);
 
+  // The helper closes the window but leaves the app running (macOS keeps it in the Dock): it goes
+  // on helping from a window nobody sees, and a program is run there like anywhere else.
+  if (process.platform === "darwin") {
+    await helper.page.getByLabel("자동으로 돕기").click();
+    await expect(helper.page.getByLabel("자동으로 돕기")).toBeChecked();
+    await helper.app.evaluate(() => {
+      globalThis.modelReply = "```js\n// RUN\nconsole.log('숨은 창에서 도운 답: ' + 17 * 23)\n```";
+    });
+    await helper.page.close();
+    assert.equal(await helper.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length), 0);
+    const before = await asker.page.locator(".message.assistant").count();
+    await asker.page.getByRole("button", { name: "Ask for help" }).first().click();
+    await asker.page.getByRole("button", { name: "공유하고 도움 요청" }).click();
+    await expect(asker.page.locator(".message.assistant")).toHaveCount(before + 1, { timeout: 120000 });
+    const hidden = asker.page.locator(".message.assistant").last();
+    await expect(hidden).toContainText("숨은 창에서 도운 답: 391");
+    await expect(hidden).toContainText("console.log('숨은 창에서 도운 답: ' + 17 * 23)");
+    assert.deepEqual(
+      await helper.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map((w) => w.isVisible())),
+      [false],
+    );
+  }
+
   assert.deepEqual([...asker.errors, ...helper.errors], []);
-  console.log("Ask for help passed: two apps, one relay, joining without an invite, the answer came back, points moved, helping automatically, withdrawing.");
+  console.log("Ask for help passed: two apps, one relay, joining without an invite, the answer came back, points moved, helping automatically (also with the window closed), withdrawing.");
 } finally {
   await asker.app.close().catch(() => {});
   await helper.app.close().catch(() => {});

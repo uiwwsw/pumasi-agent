@@ -39,7 +39,7 @@
 
 **Help when you are stuck (Ask for help).** If an answer is not good enough or takes too long, press Ask for help under it. You see what will be sent first, and only that question goes. Another user's Pumasi Agent solves it with their own free key and returns the answer. The question and the answer are sealed between the two devices, so the relay in the middle cannot read them. No invite code is needed; your first request joins you.
 
-**Helping earns points.** Turn on Help automatically in Settings and, while the app is open, it takes waiting requests with your free keys. Paid keys are never used, and it stays under the daily limit you set. You get points when you join, earn the tokens you spend helping, and spend them when you are helped.
+**Helping earns points.** Turn on Help automatically in Settings and it takes waiting requests with your free keys. It keeps helping after you close the window as long as the app is not quit, and the app can be set to open at login. Paid keys are never used, and it stays under the daily limit you set. You get points when you join, earn the tokens you spend helping, and spend them when you are helped.
 
 **Code mode (beta).** It works the way Claude Code or Codex does: open a project folder and describe the task. The agent looks around, reads and searches files on its own, then proposes changes as diffs and asks before it runs a command. Nothing is saved or run until you approve it.
 
