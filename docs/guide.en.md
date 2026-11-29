@@ -35,7 +35,7 @@ Under each answer one line says which depth and model answered and whether a pro
 
 ## Giving and getting help (Pumasi mode)
 
-**Asking:** press **Pumasi mode** under an answer that is not good enough, or on the progress view once an answer has taken more than 45 seconds. Your model writes a short request from the question. The original question, attachments and earlier conversation are not sent. You can read and edit the request, and it is posted when you approve it. Your first request joins you under an anonymous device id; there is no sign-up and no invite code.
+**Asking:** press **Ask Pumasi** under an answer that is not good enough, or on the progress view once an answer has taken more than 45 seconds. Your model writes a short request from the question. The original question, attachments and earlier conversation are not sent. You can read and edit the request, and it is posted when you approve it. Your first request joins you under an anonymous device id; there is no sign-up and no invite code.
 
 **Requests that cannot be posted:** any other user can read a posted request. So it is not posted if it contains an email address, a phone number, a resident registration number, a card number, an account number, a written-out password, a street address or a key-shaped string. Your model also judges whether the subject is sensitive (a particular person's health, money or legal trouble, sign-in details, an organisation's internal material). When a request is blocked the app says why. The relay refuses contact details and keys once more. These are rules and a model's judgement and can miss things, so read the request yourself before posting.
 

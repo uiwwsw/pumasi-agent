@@ -360,7 +360,16 @@ function App() {
   const [filter, setFilter] = useState<"current" | "archived" | "trashed">(
     "current",
   );
-  const [theme, setTheme] = useState("light");
+  // The theme is remembered on this device; with nothing saved it follows the system.
+  const [theme, setTheme] = useState(() => {
+    try {
+      const saved = localStorage.getItem("aurora.theme");
+      if (saved === "light" || saved === "dark") return saved;
+    } catch {
+      // Storage is blocked: fall through to the system setting.
+    }
+    return window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  });
   const [storageError, setStorageError] = useState(false);
   const [notice, setNotice] = useState("");
   const [workers, setWorkers] = useState<Record<string, WorkerRow>>({});
@@ -412,10 +421,23 @@ function App() {
   const messages = auto
     ? visible.flatMap((b) => b.messages)
     : (legacyChat?.messages ?? []);
-  const shareTitle = auto ? t("하나의 대화") : (legacyChat?.title ?? t("새 세션"));
+  const shareTitle = auto ? t("대화") : (legacyChat?.title ?? t("새 대화"));
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
+    try {
+      localStorage.setItem("aurora.theme", theme);
+    } catch {
+      // Not saved: the theme still applies to this window.
+    }
   }, [theme]);
+  // A dialog takes the keyboard focus when it opens and gives it back when it closes.
+  const modal = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!dialog) return;
+    const before = document.activeElement as HTMLElement | null;
+    modal.current?.focus();
+    return () => before?.focus?.();
+  }, [dialog]);
   useEffect(() => {
     try {
       if (workspace.save)
@@ -886,8 +908,8 @@ function App() {
     setFilter("current");
     setNotice(
       mode === "legacy"
-        ? t("세션 모드: 대화를 세션으로 나눠 직접 관리합니다.")
-        : t("하나의 대화 모드: 대화 하나를 계속 이어갑니다."),
+        ? t("나눠 쓰기: 새 대화를 직접 만들어 나눠 씁니다.")
+        : t("이어 쓰기: 대화 하나를 계속 이어 갑니다."),
     );
   }
   function jump(id: string) {
@@ -959,7 +981,7 @@ function App() {
               }}
             >
               <MessageSquare size={17} />
-              <span>{t("하나의 대화")}</span>
+              <span>{t("대화")}</span>
             </button>
           ) : (
             <button
@@ -970,7 +992,7 @@ function App() {
               }}
             >
               <Plus size={17} />
-              <span>{t("새 세션")}</span>
+              <span>{t("새 대화")}</span>
             </button>
           )}
         </nav>
@@ -993,7 +1015,7 @@ function App() {
         </label>
         {!auto && (
           <div className="section-label">
-            <span>{t("세션")}</span>
+            <span>{t("대화 목록")}</span>
             <span>{sideItems.length}</span>
           </div>
         )}
@@ -1038,9 +1060,7 @@ function App() {
             <div className="empty-history">
               {query
                 ? t("찾는 대화가 없습니다.")
-                : auto
-                  ? t("아직 대화가 없습니다.")
-                  : t("아직 세션이 없습니다.")}
+                : t("아직 대화가 없습니다.")}
             </div>
           )}
         </div>
@@ -1049,8 +1069,8 @@ function App() {
         <div className="sidebar-bottom">
           <button className="account" onClick={() => setDialog("settings")}>
             <span>
-              <strong>{auto ? t("하나의 대화") : t("세션 모드")}</strong>
-              <small>{t("모드 및 데이터 설정")}</small>
+              <strong>{t("설정")}</strong>
+              <small>{auto ? t("대화 방식: 이어 쓰기") : t("대화 방식: 나눠 쓰기")}</small>
             </span>
             {waitingRequests > 0 && (
               <span className="nav-count" title={t("수락을 기다리는 요청 {n}개", { n: waitingRequests })}>
@@ -1079,8 +1099,8 @@ function App() {
               {appMode === "code"
                 ? t("코드")
                 : auto
-                  ? t("하나의 대화")
-                  : (legacyChat?.title ?? t("새 세션"))}
+                  ? t("대화")
+                  : (legacyChat?.title ?? t("새 대화"))}
             </strong>
           </div>
           <div className="mode-switch" role="tablist" aria-label={t("모드")}>
@@ -1190,7 +1210,7 @@ function App() {
                         )}
                       </div>
                       {b.messages.map((m, i) => (
-                        <MessageView key={m.id} message={m} onHelp={helpFor(b.messages, i)} />
+                        <MessageView key={m.id} message={m} onHelp={b.pumasi ? undefined : helpFor(b.messages, i)} />
                       ))}
                     </section>
                   ))
@@ -1409,7 +1429,7 @@ function App() {
               onClick={() => setDialog("settings")}
             >
               <Settings2 size={14} />
-              {t("모드 설정")}
+              {t("설정")}
               <ChevronRight size={14} />
             </button>
           </div>
@@ -1432,6 +1452,8 @@ function App() {
         >
           <section
             className="modal"
+            ref={modal}
+            tabIndex={-1}
             role="dialog"
             aria-modal="true"
             aria-labelledby="dialog-title"
@@ -1479,7 +1501,7 @@ function App() {
                         value={help?.request ?? ""}
                         maxLength={1500}
                         onChange={(e) => setHelp((h) => (h ? { ...h, request: e.target.value } : h))}
-                        rows={6}
+                        rows={4}
                       />
                       <p className="small-copy">
                         {t("내 모델이 질문을 줄여 쓴 글입니다. 원래 질문, 첨부 파일, 앞선 대화는 나가지 않습니다. 고쳐 쓰면 올리기 전에 다시 확인합니다. 다른 사용자 화면에 30초 동안 뜨고, 받은 답은 검수한 뒤에 보여 드립니다.")}
@@ -1681,26 +1703,26 @@ function App() {
                 </label>
                 <label className="setting-row">
                   <span>
-                    <strong>{t("대화 관리 모드")}</strong>
+                    <strong>{t("대화 방식")}</strong>
                     <small>
-                      {t("모드별 대화는 각각 유지됩니다. 전환해도 삭제되지 않습니다.")}
+                      {t("이어 쓰기는 대화 하나를 계속 이어 갑니다. 나눠 쓰기는 새 대화를 직접 만들어 나눕니다. 바꿔도 대화는 지워지지 않습니다.")}
                     </small>
                   </span>
                   <select
-                    aria-label={t("대화 관리 모드")}
+                    aria-label={t("대화 방식")}
                     value={workspace.mode}
                     onChange={(e) =>
                       switchMode(e.target.value as Workspace["mode"])
                     }
                   >
-                    <option value="auto">{t("하나의 대화")}</option>
-                    <option value="legacy">{t("세션 모드")}</option>
+                    <option value="auto">{t("이어 쓰기")}</option>
+                    <option value="legacy">{t("나눠 쓰기")}</option>
                   </select>
                 </label>
                 <label className="setting-row">
                   <span>
                     <strong>{t("화면 테마")}</strong>
-                    <small>{t("현재 창에 적용합니다.")}</small>
+                    <small>{t("이 기기에 기억합니다.")}</small>
                   </span>
                   <select
                     aria-label={t("화면 테마")}
@@ -1818,7 +1840,7 @@ function MessageView({
             onClick={onHelp}
           >
             <Users size={14} />
-            Pumasi mode
+            {t("푸마시 하기")}
           </button>
         )}
       </div>

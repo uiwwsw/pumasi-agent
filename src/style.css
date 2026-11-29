@@ -345,9 +345,6 @@ button:hover {
   font: 13px Georgia;
   color: #596954;
 }
-.account > span:nth-child(2) {
-  flex: 1;
-}
 .account strong {
   display: block;
   font-size: 12.5px;
@@ -998,26 +995,33 @@ button:hover {
   position: fixed;
   inset: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   place-items: center;
   background: #171d1848;
-  backdrop-filter: blur(3px);
   z-index: 10;
   padding: 20px;
 }
 .modal {
   width: 520px;
   max-width: 100%;
+  min-width: 0;
+  justify-self: center;
   border: 1px solid var(--line);
   border-radius: 15px;
   background: var(--bg);
-  box-shadow: 0 20px 90px #0002;
+  box-shadow: 0 8px 30px #0002;
   padding: 22px;
 }
-.modal header {
+.modal > header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 19px;
+  position: sticky;
+  top: -22px;
+  z-index: 2;
+  margin: -22px -22px 12px;
+  padding: 22px 22px 10px;
+  background: var(--bg);
 }
 .modal h2 {
   font-size: 16px;
@@ -1398,6 +1402,12 @@ html[data-theme="dark"] .next-icon {
     z-index: 4;
     box-shadow: -8px 0 30px #0002;
   }
+  .modal-backdrop { padding: 10px; }
+  .modal { max-height: calc(100dvh - 20px); }
+  .topbar { padding: 0 12px; gap: 8px; }
+  .top-actions { gap: 4px; }
+  .breadcrumb > span, .breadcrumb > svg { display: none; }
+  .breadcrumb strong { max-width: 34vw; }
 }
 .worker-board {
   list-style: none;
@@ -1616,6 +1626,7 @@ html[data-theme="dark"] .next-icon {
   font-size: 13px;
   color: var(--muted);
   background: transparent;
+  white-space: nowrap;
 }
 .mode-switch button.active {
   background: var(--card);
@@ -2043,6 +2054,17 @@ html[data-theme="dark"] .next-icon {
 }
 .lead-order li > span {
   flex: 1;
+}
+.setting-row.lead-order {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+.setting-row.lead-order ol {
+  margin: 0;
+}
+.setting-row.lead-order .text-button {
+  align-self: flex-start;
 }
 html[data-theme="dark"] .diff-row.add,
 html[data-theme="dark"] .code-diff-text .add {
@@ -2783,10 +2805,19 @@ html[data-theme="dark"] .code-error {
   font-size: 11.5px;
   font-weight: 600;
   text-align: center;
+  flex: none;
 }
 .help-confirm .small-copy {
   font-size: 13px;
   color: var(--muted);
+}
+.help-confirm .help-points {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.help-confirm .help-helpers {
+  margin-top: -6px;
 }
 
 /* The three modes */
@@ -2875,9 +2906,9 @@ html[data-theme="dark"] .code-error {
 /* Other users' Pumasi mode requests: cards at the top right, each for thirty seconds. */
 .pumasi-requests {
   position: fixed;
-  top: 46px;
+  top: 60px;
   right: 14px;
-  z-index: 30;
+  z-index: 8;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -2906,8 +2937,8 @@ html[data-theme="dark"] .code-error {
 }
 .pumasi-request header .icon-button {
   margin-left: auto;
-  width: 22px;
-  height: 22px;
+  width: 28px;
+  height: 28px;
 }
 .pumasi-request-left {
   font-variant-numeric: tabular-nums;
@@ -2952,7 +2983,10 @@ html[data-theme="dark"] .code-error {
   color: var(--muted);
 }
 .pumasi-request.failed .pumasi-request-note {
-  color: var(--text);
+  color: #ad5146;
+}
+html[data-theme="dark"] .pumasi-request.failed .pumasi-request-note {
+  color: #e08a7e;
 }
 .pumasi-request-clock {
   position: absolute;
@@ -2989,4 +3023,27 @@ html[data-theme="dark"] .code-error {
   border-radius: 8px;
   background: var(--card);
   font-size: 13.5px;
+}
+@media (pointer: coarse) {
+  .icon-button { width: 40px; height: 40px; }
+  .pumasi-request header .icon-button { width: 36px; height: 36px; }
+  .msg-action { min-width: 40px; height: 40px; }
+  .filter-tabs button { min-height: 40px; }
+  .chat-item { min-height: 44px; }
+  .pumasi-request-actions button { min-height: 40px; }
+  .help-confirm-actions button { min-height: 40px; }
+}
+.modal:focus {
+  outline: none;
+}
+/* Settings: the key list starts right under the title, with no rule or gap of its own. */
+.modal > header + .secret-settings {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+.primary-button:disabled,
+.primary-button:disabled:hover {
+  background: var(--hover);
+  color: var(--muted);
 }

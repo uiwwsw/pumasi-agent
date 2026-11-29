@@ -18,7 +18,7 @@ const translations = {
     "title": "Pumasi Agent — 무료 AI를 이어 쓰고, 막히면 서로 돕는 앱",
     "description": "Pumasi Agent는 여러 회사의 무료 AI 모델을 연결해, 한 곳이 한도에 걸려도 다음 모델로 이어 쓰는 앱입니다. 안 풀리는 문제는 Pumasi mode로 요청하면 다른 사용자의 AI가 풀어 줍니다. 웹에서 바로 쓰거나 macOS·Windows에 설치합니다.",
     "heading": "무료 AI를 이어 쓰고, 막히면 서로 돕습니다.",
-    "intro": "Pumasi Agent는 여러 회사의 무료 모델을 한곳에 연결합니다. 한 모델이 한도에 걸리면 다음 모델이 이어받아서, 쓰다가 끊기는 일이 줄어듭니다. 답이 마음에 들지 않거나 오래 걸리면 Pumasi mode를 누릅니다. 내 모델이 요청을 요약해 보여 주고, 승인하면 공개됩니다. 다른 사용자의 Pumasi Agent가 수락해 자기 무료 키로 풀어 답을 돌려줍니다. 답은 내 기기에서만 풀리게 암호화됩니다. 남을 도우면 점수가 쌓이고, 그 점수로 나도 도움을 받습니다. 웹에서도 쓸 수 있고, 키는 그 브라우저에만 남습니다.",
+    "intro": "Pumasi Agent는 여러 회사의 무료 모델을 한곳에 연결합니다. 한 모델이 한도에 걸리면 다음 모델이 이어받아서, 쓰다가 끊기는 일이 줄어듭니다. 답이 마음에 들지 않거나 오래 걸리면 푸마시 하기를 누릅니다. 내 모델이 요청을 요약해 보여 주고, 승인하면 공개됩니다. 다른 사용자의 Pumasi Agent가 수락해 자기 무료 키로 풀어 답을 돌려줍니다. 답은 내 기기에서만 풀리게 암호화됩니다. 남을 도우면 점수가 쌓이고, 그 점수로 나도 도움을 받습니다. 웹에서도 쓸 수 있고, 키는 그 브라우저에만 남습니다.",
     "demo": "웹에서 쓰기",
     "allDownloads": "다른 버전·전체 목록 (GitHub)",
     "overview": "제품 소개",
@@ -32,7 +32,7 @@ const translations = {
       ],
       [
         "막히면 서로 돕습니다",
-        "Pumasi mode를 누르면 내 모델이 요청을 요약합니다. 내가 승인하면 다른 사용자에게 공개됩니다. 수락한 사람의 앱이 자기 무료 키로 풀어 답을 돌려줍니다. 답은 내 기기에서만 풀리게 암호화됩니다. 남을 도우면 쓴 만큼 점수가 쌓이고, 도움을 받으면 그만큼 줄어듭니다."
+        "푸마시 하기를 누르면 내 모델이 요청을 요약합니다. 내가 승인하면 다른 사용자에게 공개됩니다. 수락한 사람의 앱이 자기 무료 키로 풀어 답을 돌려줍니다. 답은 내 기기에서만 풀리게 암호화됩니다. 남을 도우면 쓴 만큼 점수가 쌓이고, 도움을 받으면 그만큼 줄어듭니다."
       ],
       [
         "계산은 프로그램이 합니다",
@@ -80,7 +80,7 @@ const translations = {
     "title": "Pumasi Agent: free AI models that keep going, and people who pitch in",
     "description": "Pumasi Agent connects free AI models from several providers, so when one hits its limit the next one carries on. When a problem will not come out, use Pumasi mode and another user's AI works on it. Use it on the web or install it on macOS and Windows.",
     "heading": "Free AI that keeps going. Help when you are stuck.",
-    "intro": "Pumasi Agent connects free models from several providers in one place. When one hits its limit the next takes over, so you are cut off less often. If an answer is not good enough or takes too long, press Pumasi mode. Your model writes a short request; you approve it, then it is public. Another user's Pumasi Agent accepts and solves it with their own free key. The answer is encrypted for your device only. Helping earns points; points get you help. You can use it on the web too; your keys stay in that browser.",
+    "intro": "Pumasi Agent connects free models from several providers in one place. When one hits its limit the next takes over, so you are cut off less often. If an answer is not good enough or takes too long, press Ask Pumasi. Your model writes a short request; you approve it, then it is public. Another user's Pumasi Agent accepts and solves it with their own free key. The answer is encrypted for your device only. Helping earns points; points get you help. You can use it on the web too; your keys stay in that browser.",
     "demo": "Use on the web",
     "allDownloads": "Other versions (GitHub)",
     "overview": "Overview",
@@ -94,7 +94,7 @@ const translations = {
       ],
       [
         "Help when you are stuck",
-        "Press Pumasi mode and your model writes a short request; you approve it, then it is public. Another user's app accepts and solves it with their own free key, returning the answer. The answer is encrypted for your device only. Helping earns points; getting help spends them."
+        "Press Ask Pumasi and your model writes a short request; you approve it, then it is public. Another user's app accepts and solves it with their own free key, returning the answer. The answer is encrypted for your device only. Helping earns points; getting help spends them."
       ],
       [
         "A program does the computing",

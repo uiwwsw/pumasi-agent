@@ -37,7 +37,7 @@ try {
     // The usage panel starts closed after each load.
     if (!(await page.getByLabel("사용량", { exact: true }).isVisible()))
       await page.getByRole("button", { name: "사용량 패널 전환", exact: true }).click();
-    await page.getByRole("button", { name: "모드 설정", exact: true }).click();
+    await page.getByRole("button", { name: "설정", exact: true }).click();
   };
   const close = () =>
     page.getByRole("button", { name: "닫기", exact: true }).click();
@@ -145,7 +145,7 @@ try {
   await expect(page.locator(".message.assistant")).toContainText("모의 스트리밍 일부");
   await page.screenshot({ path: "artifacts/aurora-streaming.png" });
   await expect(page.getByLabel("대화 내용")).toContainText("모의 API 답변");
-  await expect(page.locator(".message.assistant")).toContainText("Pumasi mode");
+  await expect(page.locator(".message.assistant")).toContainText("푸마시 하기");
   // Markdown is drawn, and <br> is a line break instead of text.
   await expect(page.locator(".message.assistant strong")).toHaveText("굵은 글씨");
   await expect(page.locator(".message.assistant td br")).toHaveCount(1);
@@ -251,12 +251,12 @@ try {
   // Saving, legacy sessions and search.
   await settings();
   await page.getByText("이 기기에 대화 저장", { exact: true }).click();
-  await page.getByLabel("대화 관리 모드").selectOption("legacy");
+  await page.getByLabel("대화 방식", { exact: true }).selectOption("legacy");
   await close();
-  await expect(page.getByRole("button", { name: "새 세션", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "새 대화", exact: true })).toBeVisible();
   await send("레거시 첫 번째 코드 작업");
   await expect(page.locator(".message")).toHaveCount(2);
-  await page.getByRole("button", { name: "새 세션", exact: true }).click();
+  await page.getByRole("button", { name: "새 대화", exact: true }).click();
   await send("여행 요약 레거시 두 번째");
   await expect(page.locator(".message")).toHaveCount(2);
   await expect(page.locator(".chat-item")).toHaveCount(2);
@@ -271,7 +271,7 @@ try {
   await expect(page.locator(".chat-item")).toHaveCount(2);
   await page.screenshot({ path: "artifacts/aurora-legacy.png" });
   await settings();
-  await page.getByLabel("대화 관리 모드").selectOption("auto");
+  await page.getByLabel("대화 방식", { exact: true }).selectOption("auto");
   await page.getByLabel("화면 테마").selectOption("dark");
   await close();
   await expect(page.locator(".message")).toHaveCount(6);
@@ -280,11 +280,11 @@ try {
   await page.reload();
   await expect(page.locator(".message")).toHaveCount(6);
   await settings();
-  await page.getByLabel("대화 관리 모드").selectOption("legacy");
+  await page.getByLabel("대화 방식", { exact: true }).selectOption("legacy");
   await close();
   await expect(page.locator(".chat-item")).toHaveCount(2);
   await settings();
-  await page.getByLabel("대화 관리 모드").selectOption("auto");
+  await page.getByLabel("대화 방식", { exact: true }).selectOption("auto");
   await close();
   await page.setViewportSize({ width: 900, height: 700 });
   await page.screenshot({ path: "artifacts/aurora-compact.png" });
