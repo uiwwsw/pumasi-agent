@@ -21,6 +21,9 @@ const READY_MS = 60_000; // an app that helps by itself asks for work at least t
 const DAY_MS = 86_400_000;
 
 const b64 = /^[A-Za-z0-9_-]+$/;
+/** An address that names no one: this machine, a private network, or none at all. */
+const LOCAL = /^(?:unknown$|127\.|10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|169\.254\.|::1$|f[cd][0-9a-f]{2}:|fe80:)/i;
+const local = (address) => LOCAL.test(String(address).replace(/^::ffff:/i, ""));
 const fail = (status, message) => Object.assign(new Error(message), { status });
 
 /** A 32-byte public key sent as base64url, or an error. */
@@ -52,6 +55,7 @@ export function createRelay({
   joinsPerAddress = 5,
   joinsPerDay = 500,
   trustProxy = false,
+  log = () => {},
 } = {}) {
   const db = new DatabaseSync(file);
   db.exec(`
@@ -71,10 +75,15 @@ export function createRelay({
   function countJoin(address) {
     const day = Math.floor(now() / DAY_MS);
     if (joins.day !== day) Object.assign(joins, { day, total: 0, by: new Map() });
+    // When the proxy in front passes no real address, every caller looks the same: counting per
+    // address would then shut everyone out after a few joins, so only the day's total applies.
+    const shared = local(address);
     const n = joins.by.get(address) ?? 0;
-    if (n >= joinsPerAddress || joins.total >= joinsPerDay) throw fail(429, "too many joins");
-    joins.by.set(address, n + 1);
+    if ((!shared && n >= joinsPerAddress) || joins.total >= joinsPerDay) throw fail(429, "too many joins");
+    if (!shared) joins.by.set(address, n + 1);
     joins.total++;
+    // Says only which kind of address it was, so the setup can be checked; no address is kept.
+    log(`join without invite from a ${shared ? "local" : "public"} address (${joins.total} today)`);
   }
 
   function sweep() {
@@ -296,6 +305,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     grant: Number(process.env.PUMASI_GRANT ?? 20000),
     open: process.env.PUMASI_OPEN === "1",
     trustProxy: process.env.PUMASI_TRUST_PROXY === "1",
+    log: (line) => console.log(line),
   });
   http.createServer(relay.handle).listen(Number(process.env.PORT ?? 8787), () => console.log("pumasi relay ready"));
 }
