@@ -1,0 +1,190 @@
+{
+ "date": "2026-11-29",
+ "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+ "note": "The app's own code (electron/smart.cjs), Pumasi mode, one run per question, one after another. Times depend on the provider and the route to it; compare the arms, not the absolute numbers. In the 'answer starts at once' arm the look is stopped when the answer finishes first, and tokens the stopped look had already produced are not reported by the provider, so they are not in outputTokens.",
+ "oneLine": {
+  "label": "one-line questions (no look at all, before and after)",
+  "rows": [
+   {
+    "question": "프랑스의 수도는 어디야?",
+    "seconds": 1.7,
+    "firstTextSeconds": 1.7,
+    "outputTokens": 73,
+    "computed": false
+   },
+   {
+    "question": "광합성이 뭔지 두 문장으로 설명해 줘.",
+    "seconds": 0.9,
+    "firstTextSeconds": 0.5,
+    "outputTokens": 92,
+    "computed": false
+   },
+   {
+    "question": "'오늘 회의는 3시로 미뤄졌습니다'를 영어로 번역해 줘.",
+    "seconds": 1.3,
+    "firstTextSeconds": 1.3,
+    "outputTokens": 166,
+    "computed": false
+   },
+   {
+    "question": "17 곱하기 23은?",
+    "seconds": 4.0,
+    "firstTextSeconds": 4.0,
+    "outputTokens": 627,
+    "computed": false
+   },
+   {
+    "question": "파이썬에서 리스트를 뒤집는 방법 알려줘.",
+    "seconds": 4.0,
+    "firstTextSeconds": 1.2,
+    "outputTokens": 550,
+    "computed": false
+   },
+   {
+    "question": "면접에서 자기소개 할 때 주의할 점 세 가지만.",
+    "seconds": 2.9,
+    "firstTextSeconds": 1.3,
+    "outputTokens": 394,
+    "computed": false
+   },
+   {
+    "question": "HTTP와 HTTPS의 차이가 뭐야?",
+    "seconds": 8.2,
+    "firstTextSeconds": 1.2,
+    "outputTokens": 596,
+    "computed": false
+   },
+   {
+    "question": "커피를 저녁에 마시면 왜 잠이 안 와?",
+    "seconds": 4.6,
+    "firstTextSeconds": 1.7,
+    "outputTokens": 658,
+    "computed": false
+   },
+   {
+    "question": "친구 생일 축하 메시지 짧게 하나 써 줘.",
+    "seconds": 0.8,
+    "firstTextSeconds": 0.6,
+    "outputTokens": 114,
+    "computed": false
+   },
+   {
+    "question": "지구에서 달까지 거리는 얼마나 돼?",
+    "seconds": 2.2,
+    "firstTextSeconds": 1.7,
+    "outputTokens": 371,
+    "computed": false
+   },
+   {
+    "question": "1부터 1000까지 수 중 7의 배수는 몇 개야?",
+    "seconds": 4.1,
+    "firstTextSeconds": 4.0,
+    "outputTokens": 700,
+    "computed": true
+   },
+   {
+    "question": "재택근무의 장단점을 간단히 정리해 줘.",
+    "seconds": 2.3,
+    "firstTextSeconds": 0.4,
+    "outputTokens": 366,
+    "computed": false
+   }
+  ]
+ },
+ "multiLine": {
+  "lookFirst": {
+   "label": "before: a fast model looks at the request, then the answer starts",
+   "rows": [
+    {
+     "question": "다음 메일을 더 공손하게 고쳐 줘.\n\n안녕하세요. 지난주에 보낸 견적서 아직 답이 없네요. 이번 주 금요일까지 확인 안 되면 다른 업체로 진행하겠습니다. 빠른 회신 바랍니다.",
+     "seconds": 17.3,
+     "firstTextSeconds": 16.3,
+     "outputTokens": 2624,
+     "computed": false
+    },
+    {
+     "question": "아래 글을 세 줄로 요약해 줘.\n\n원격 근무가 늘면서 회사들은 사무실 공간을 줄이고 있다. 직원들은 출퇴근 시간이 사라져 만족도가 높아졌지만, 신입 사원의 교육과 팀 간 우연한 대화가 줄었다는 지적도 있다. 일부 회사는 주 2~3일 출근하는 혼합 방식을 택했고, 이 방식이 생산성과 소속감 사이의 절충안으로 자리 잡는 중이다. 다만 어느 요일에 모일지 정하는 일은 여전히 팀마다 갈등의 원인이 된다.",
+     "seconds": 18.0,
+     "firstTextSeconds": 17.5,
+     "outputTokens": 2821,
+     "computed": false
+    },
+    {
+     "question": "이 함수가 왜 느린지 설명하고 고쳐 줘.\n\nfunction uniq(a) {\n  const out = [];\n  for (const x of a) {\n    if (!out.includes(x)) out.push(x);\n  }\n  return out;\n}",
+     "seconds": 20.0,
+     "firstTextSeconds": 18.2,
+     "outputTokens": 2743,
+     "computed": false
+    },
+    {
+     "question": "여행 일정을 짜 줘.\n- 장소: 부산\n- 기간: 2박 3일\n- 인원: 부모님과 나, 셋\n- 조건: 많이 걷지 않기, 해산물 좋아함",
+     "seconds": 34.9,
+     "firstTextSeconds": 27.6,
+     "outputTokens": 4276,
+     "computed": false
+    },
+    {
+     "question": "한 달 예산이 250만 원이야. 월세 70, 식비 50, 교통 10, 통신 8, 보험 15, 구독 5야.\n남는 돈 중 60%를 저축하면 1년에 얼마를 모을 수 있어?",
+     "seconds": 15.2,
+     "firstTextSeconds": 13.9,
+     "outputTokens": 2347,
+     "computed": false
+    },
+    {
+     "question": "다음 두 문장의 뉘앙스 차이를 설명해 줘.\n1) 그 일은 제가 하겠습니다.\n2) 그 일은 제가 할게요.",
+     "seconds": 20.3,
+     "firstTextSeconds": 17.6,
+     "outputTokens": 3526,
+     "computed": false
+    }
+   ]
+  },
+  "answerAtOnce": {
+   "label": "after: the answer starts at once, the look runs beside it",
+   "rows": [
+    {
+     "question": "다음 메일을 더 공손하게 고쳐 줘.\n\n안녕하세요. 지난주에 보낸 견적서 아직 답이 없네요. 이번 주 금요일까지 확인 안 되면 다른 업체로 진행하겠습니다. 빠른 회신 바랍니다.",
+     "seconds": 8.5,
+     "firstTextSeconds": 7.5,
+     "outputTokens": 1953,
+     "computed": false
+    },
+    {
+     "question": "아래 글을 세 줄로 요약해 줘.\n\n원격 근무가 늘면서 회사들은 사무실 공간을 줄이고 있다. 직원들은 출퇴근 시간이 사라져 만족도가 높아졌지만, 신입 사원의 교육과 팀 간 우연한 대화가 줄었다는 지적도 있다. 일부 회사는 주 2~3일 출근하는 혼합 방식을 택했고, 이 방식이 생산성과 소속감 사이의 절충안으로 자리 잡는 중이다. 다만 어느 요일에 모일지 정하는 일은 여전히 팀마다 갈등의 원인이 된다.",
+     "seconds": 2.1,
+     "firstTextSeconds": 1.7,
+     "outputTokens": 282,
+     "computed": false
+    },
+    {
+     "question": "이 함수가 왜 느린지 설명하고 고쳐 줘.\n\nfunction uniq(a) {\n  const out = [];\n  for (const x of a) {\n    if (!out.includes(x)) out.push(x);\n  }\n  return out;\n}",
+     "seconds": 5.3,
+     "firstTextSeconds": 4.0,
+     "outputTokens": 1006,
+     "computed": false
+    },
+    {
+     "question": "여행 일정을 짜 줘.\n- 장소: 부산\n- 기간: 2박 3일\n- 인원: 부모님과 나, 셋\n- 조건: 많이 걷지 않기, 해산물 좋아함",
+     "seconds": 12.7,
+     "firstTextSeconds": 8.3,
+     "outputTokens": 1432,
+     "computed": false
+    },
+    {
+     "question": "한 달 예산이 250만 원이야. 월세 70, 식비 50, 교통 10, 통신 8, 보험 15, 구독 5야.\n남는 돈 중 60%를 저축하면 1년에 얼마를 모을 수 있어?",
+     "seconds": 8.2,
+     "firstTextSeconds": 7.2,
+     "outputTokens": 1394,
+     "computed": true
+    },
+    {
+     "question": "다음 두 문장의 뉘앙스 차이를 설명해 줘.\n1) 그 일은 제가 하겠습니다.\n2) 그 일은 제가 할게요.",
+     "seconds": 7.0,
+     "firstTextSeconds": 4.1,
+     "outputTokens": 783,
+     "computed": false
+    }
+   ]
+  }
+ }
+}

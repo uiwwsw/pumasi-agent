@@ -26,7 +26,7 @@ The same button has "Choose a model yourself" for using one model only.
 
 The code is `electron/smart.cjs`.
 
-1. **Look:** a short one-line question goes straight to one model. Anything longer is read by a fast model, which decides whether to answer in one go or to split. Text divided by headings like `## 문제 1` is split along the headings without calling a model.
+1. **Look:** a short one-line question goes straight to one model. For anything longer the answer starts at once while a fast model reads the request. If it finds several separate jobs, the answer under way is dropped and the parts are solved; if the answer finishes first, it stands. Text divided by headings like `## 문제 1` is split along the headings without calling a model.
 2. **Solve:** up to six parts are solved at the same time. The best-scoring free model you can reach goes first; when it hits a limit or stalls, the next takes over.
 3. **Compute:** when exact computation is needed the model answers with a JavaScript program. The app runs it for up to 15 seconds in a sandbox with no network and no files, and what it prints is the answer. A failing program gets one fix; after that the question is solved without a program.
 4. **Compare (Team only):** up to two other models each write their own program for the same question. Two equal results are taken; if all differ, the first answer is kept and marked as not confirmed.
@@ -51,6 +51,7 @@ Under each answer one line says which mode and model answered and whether a prog
 | --- | --- |
 | Three hard reasoning exams (program-graded) | Nemotron 3.5 Super (free) 30/30, 28/30, 23/25. ChatGPT free 23, 24, 13.4 |
 | Nine hard computation problems | 9 right computing with a program, 6 without. 224k output tokens against 409k |
+| Six multi-line questions, time to a finished answer | 21.0 s on average when the look came first, 7.3 s when the answer starts at once |
 | The same nine, Team (Beta) | 8 right. The 6 marked as agreed were all right; of the 2 marked not confirmed, 1 was wrong |
 
 The computation results were measured once each; the gap between 9 and 8 means nothing. A step where another model checks the answer, a team where a lead plans, reviews and merges, and a bundle vote among models were measured too. None scored higher than one model simply answering, each cost more tokens, and all three were removed.
