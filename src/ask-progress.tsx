@@ -103,7 +103,7 @@ export function AskProgressView({
   writing: boolean;
   onSkip: (id: string) => void;
   onFinish: () => void;
-  /** Offered once the wait is long: ask another user's app for help. */
+  /** Offered once the wait is long: Pumasi mode, a request to other users. */
   onHelp?: () => void;
 }) {
   const [now, setNow] = useState(Date.now());
@@ -183,7 +183,7 @@ export function AskProgressView({
         <p className="ask-slow">
           {t("오래 걸리고 있습니다.")}
           <button type="button" onClick={onHelp}>
-            {t("Ask for help")}
+            Pumasi mode
           </button>
         </p>
       )}
@@ -231,7 +231,7 @@ export function howLine(r: AskResult): string {
           : t("{model}이(가) 검수했지만 확신하지 못함", { model: name(r.check.model) }),
     ].join(" · ");
   return [
-    r.depth === "light" ? t("가볍게") : r.depth === "deep" ? "Team (Beta)" : "",
+    r.depth === "light" ? t("얕게") : r.depth === "deep" ? "Team (Beta)" : "",
     model,
     r.computed ? t("프로그램으로 계산") : "",
     r.agreed ? t("모델 {n}개의 답이 같음", { n: r.agreed }) : "",

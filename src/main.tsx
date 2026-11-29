@@ -68,6 +68,7 @@ import { installWebBridge } from "./web-bridge";
 import { Markdown } from "./markdown";
 import { CrewRoster, ModelToken } from "./crew";
 import { ModePicker } from "./modes";
+import { PumasiRequests, PumasiMark } from "./pumasi-requests";
 import { runCode } from "./code-sandbox";
 import { CopyButton, ShareButton, conversationMarkdown } from "./message-actions";
 // In a browser there is no desktop main process: the web version provides the same bridge.
@@ -82,6 +83,9 @@ function readSaved(): Workspace {
     return restoreWorkspace(null, null);
   }
 }
+/** An error from the main process, without the wrapper Electron puts around it. */
+const plainError = (error: unknown) =>
+  String((error as Error)?.message ?? error).replace(/^Error invoking remote method '[^']+': (Error: )?/, "");
 const statusNames = {
   active: t("진행 중"),
   grouped: t("묶음"),
@@ -265,47 +269,76 @@ function App() {
   const [dialog, setDialog] = useState<
     "settings" | "pumasi" | "help" | null
   >(null);
-  // "Ask for help": a question waiting for the user's OK, then for another user's app to answer.
+  // Pumasi mode: the user's model writes a short public request from the question, the user
+  // approves it, and then it waits for another user to accept and their app to answer.
   const [help, setHelp] = useState<{
     question: string;
+    /** The request other people will read. Empty while it is being written. */
+    request: string;
+    /** Why this question may not be posted, when it may not. */
+    blocked?: string;
+    writing?: boolean;
     waiting: boolean;
-    working?: number;
+    stage?: "waiting" | "working" | "reviewing";
+    tries?: number;
   } | null>(null);
   // The desktop app's main process sends programs here to be run in the sandboxed frame.
   useEffect(() => window.auroraAI?.onRunCode?.(runCode), []);
-  // Requests from other users that this app could help with: shown as a count on Pitch in.
+  // Requests from other users that this app could take: a count in the sidebar, kept by the
+  // cards at the top right (PumasiRequests).
   const [waitingRequests, setWaitingRequests] = useState(0);
-  useEffect(() => {
-    const bridge = window.auroraAI?.pumasi;
-    if (!bridge) return;
-    let alive = true;
-    const check = async () => {
-      try {
-        const joined = (await bridge.state()).joined;
-        const n = joined ? (await bridge.open()).length : 0;
-        if (alive) setWaitingRequests(n);
-      } catch {
-        // The relay is unreachable: show nothing rather than an error nobody asked for.
-      }
-    };
-    void check();
-    const id = setInterval(check, 60_000);
-    return () => {
-      alive = false;
-      clearInterval(id);
-    };
-  }, []);
   // What the user has to spend on help: earned by helping others, spent by asking.
   const [points, setPoints] = useState<{ joined: boolean; credits?: number; helpers?: number } | null>(null);
   const openHelp = (question: string) => {
     if (help?.waiting) return setNotice(t("이미 도움을 요청하는 중입니다."));
-    setHelp({ question, waiting: false });
+    const bridge = window.auroraAI?.pumasi;
+    setHelp({ question, request: "", writing: !!bridge, waiting: false });
     setDialog("help");
     setPoints(null);
-    window.auroraAI?.pumasi
-      ?.state()
+    if (!bridge) return;
+    bridge
+      .state()
       .then((st) => setPoints({ joined: st.joined, credits: st.me?.credits, helpers: st.me?.helpers }))
       .catch(() => setPoints(null));
+    const mine = (h: typeof help) => (h && h.question === question && !h.waiting ? h : null);
+    bridge
+      .prepare({ question })
+      .then((r) =>
+        setHelp((h) => (mine(h) ? { ...h!, writing: false, request: r.text ?? "", blocked: r.blocked } : h)),
+      )
+      .catch((error) => {
+        setHelp((h) => (mine(h) ? null : h));
+        setDialog((d) => (d === "help" ? null : d));
+        setNotice(plainError(error));
+      });
+  };
+  /** A request this app answered for someone else becomes a conversation of its own. */
+  const keepAnswered = (done: { request: string; text: string; tokens: number }) => {
+    const id = crypto.randomUUID();
+    const chat = {
+      id,
+      title: done.request.slice(0, 38),
+      tier: "standard" as const,
+      pumasi: true,
+      messages: [
+        { id: crypto.randomUUID(), role: "user" as const, text: done.request },
+        {
+          id: crypto.randomUUID(),
+          role: "assistant" as const,
+          text: done.text,
+          live: true,
+          how: t("다른 사용자의 요청에 내 앱이 보낸 답 · 토큰 {n}", { n: done.tokens.toLocaleString() }),
+        },
+      ],
+    };
+    setWorkspace((w) =>
+      w.mode === "legacy"
+        ? { ...w, legacyChats: [...w.legacyChats, chat] }
+        : { ...w, bundles: [...w.bundles, { ...chat, status: "grouped" as const }] },
+    );
+    if (workspace.mode === "legacy") setLegacyId(id);
+    setFilter("current");
+    setTimeout(() => document.getElementById(`bundle-${id}`)?.scrollIntoView({ block: "start" }), 50);
   };
   // Chat: questions and answers. Code: work on files in one folder (beta).
   const [appMode, setAppMode] = useState<"chat" | "code">(() => {
@@ -820,29 +853,29 @@ function App() {
   async function sendHelp() {
     const bridge = window.auroraAI?.pumasi;
     if (!help || !bridge) return;
-    const question = help.question;
+    const request = help.request.trim();
+    if (!request || help.blocked) return;
     setDialog(null);
-    setHelp({ question, waiting: true });
+    setHelp({ ...help, waiting: true, stage: "waiting", tries: 0 });
     const off = bridge.onAskProgress((e) =>
-      setHelp((h) => (h?.waiting ? { ...h, working: e.working } : h)),
+      setHelp((h) => (h?.waiting ? { ...h, stage: e.state, tries: e.tries } : h)),
     );
     const askedAt = Date.now();
     try {
-      const r = await bridge.ask(question);
+      const r = await bridge.ask(request);
       appendAnswer({
         id: crypto.randomUUID(),
         role: "assistant",
         text: r.text,
         live: true,
-        how: `${t("다른 사용자의 Pumasi Agent가 도운 답")} · ${clock(Date.now() - askedAt)}`,
+        how: [
+          t("Pumasi mode · 다른 사용자의 앱이 푼 답"),
+          r.recomputed ? t("검수 통과, 다시 계산해 같은 값") : r.checked ? t("검수 통과") : t("검수하지 못함"),
+          clock(Date.now() - askedAt),
+        ].join(" · "),
       });
     } catch (error) {
-      setNotice(
-        String((error as Error)?.message ?? error).replace(
-          /^Error invoking remote method '[^']+': (Error: )?/,
-          "",
-        ),
-      );
+      setNotice(plainError(error));
     } finally {
       off();
       setHelp(null);
@@ -893,6 +926,7 @@ function App() {
     <div
       className={`app ${sidebar ? "" : "sidebar-closed"} ${usageOpen ? "" : "usage-closed"} ${MAC_WINDOW ? "mac-window" : ""}`}
     >
+      <PumasiRequests onAnswered={keepAnswered} onCount={setWaitingRequests} />
       <aside className="sidebar" aria-label={t("사이드바")}>
         <div className="window-space" />
         <div className="brand">
@@ -1019,7 +1053,7 @@ function App() {
               <small>{t("모드 및 데이터 설정")}</small>
             </span>
             {waitingRequests > 0 && (
-              <span className="nav-count" title={t("도움을 기다리는 요청 {n}개", { n: waitingRequests })}>
+              <span className="nav-count" title={t("수락을 기다리는 요청 {n}개", { n: waitingRequests })}>
                 {waitingRequests}
               </span>
             )}
@@ -1141,7 +1175,8 @@ function App() {
                       key={b.id}
                     >
                       <div className="bundle-heading">
-                        <Layers size={14} />
+                        {b.pumasi ? <PumasiMark size={15} /> : <Layers size={14} />}
+                        {b.pumasi && <span className="pumasi-tag">Pumasi</span>}
                         <strong>{b.title}</strong>
                         <span className="sample-tag">
                           {statusNames[b.status]}
@@ -1196,9 +1231,13 @@ function App() {
             <p className="help-waiting" role="status">
               <Users size={14} />
               <span>
-                {help.working
-                  ? t("다른 사용자의 Pumasi Agent가 푸는 중입니다.")
-                  : t("도와줄 사람을 기다리는 중입니다.")}
+                {help.stage === "reviewing"
+                  ? t("받은 답을 검수하는 중입니다.")
+                  : help.stage === "working"
+                    ? t("수락한 사용자의 앱이 푸는 중입니다.")
+                    : help.tries
+                      ? t("받은 답이 검수에서 떨어져 다른 사람을 기다리는 중입니다.")
+                      : t("수락할 사람을 기다리는 중입니다.")}
               </span>
               <button type="button" onClick={() => void window.auroraAI?.pumasi?.askCancel()}>
                 {t("요청 거두기")}
@@ -1399,7 +1438,7 @@ function App() {
           >
             <header>
               <h2 id="dialog-title">
-                {dialog === "pumasi" ? t("Pitch in") : dialog === "help" ? t("Ask for help") : t("설정")}
+                {dialog === "pumasi" ? t("Pitch in") : dialog === "help" ? "Pumasi mode" : t("설정")}
               </h2>
               <button
                 className="icon-button"
@@ -1415,23 +1454,39 @@ function App() {
             {dialog === "help" ? (
               window.auroraAI?.pumasi ? (
                 <div className="help-confirm">
-                  <p>
-                    <strong>{t("이 문제를 다른 사람과 공유하게 됩니다.")}</strong>{" "}
-                    {t("다른 사용자가 자기 AI를 써서 도와주게 됩니다. 괜찮나요?")}
-                  </p>
-                  <p className="small-copy">
-                    {t("아래 질문만 나갑니다. 첨부 파일과 앞선 대화는 보내지 않습니다. 이름이나 연락처는 지우고 보내세요.")}
-                  </p>
-                  <textarea
-                    aria-label={t("공유할 질문")}
-                    value={help?.question ?? ""}
-                    onChange={(e) => setHelp((h) => (h ? { ...h, question: e.target.value } : h))}
-                    rows={6}
-                  />
-                  <p className="small-copy">
-                    {t("도와줄 사람이 받으면 그 사람의 Pumasi Agent가 풀어서 답을 돌려줍니다. 10분쯤 걸릴 수 있고, 아무도 받지 않으면 알려 드립니다.")}
-                  </p>
-                  {points && (
+                  {help?.writing ? (
+                    <p className="help-writing" role="status">
+                      {t("내 모델이 질문을 짧은 요청으로 줄이는 중입니다.")}
+                    </p>
+                  ) : help?.blocked ? (
+                    <>
+                      <p role="alert">
+                        <strong>{t("이 질문은 Pumasi mode로 올릴 수 없습니다.")}</strong>
+                      </p>
+                      <p className="help-blocked">{t("이유: {why}", { why: help.blocked })}</p>
+                      <p className="small-copy">
+                        {t("올린 요청은 다른 사용자 누구나 읽습니다. 개인정보나 민감한 내용이 든 질문은 내 모델로만 푸세요.")}
+                      </p>
+                    </>
+                  ) : (
+                    <>
+                      <p>
+                        <strong>{t("아래 요청이 다른 사용자에게 공개됩니다.")}</strong>{" "}
+                        {t("누군가 수락하면 그 사람의 앱이 풀어서 답을 보내 줍니다.")}
+                      </p>
+                      <textarea
+                        aria-label={t("공개할 요청")}
+                        value={help?.request ?? ""}
+                        maxLength={1500}
+                        onChange={(e) => setHelp((h) => (h ? { ...h, request: e.target.value } : h))}
+                        rows={6}
+                      />
+                      <p className="small-copy">
+                        {t("내 모델이 질문을 줄여 쓴 글입니다. 원래 질문, 첨부 파일, 앞선 대화는 나가지 않습니다. 고쳐 쓰면 올리기 전에 다시 확인합니다. 다른 사용자 화면에 30초 동안 뜨고, 받은 답은 검수한 뒤에 보여 드립니다.")}
+                      </p>
+                    </>
+                  )}
+                  {points && !help?.blocked && (
                     <p className="small-copy help-points">
                       {!points.joined
                         ? t("처음 요청하면 바로 가입됩니다. 가입할 때 받는 점수로 도움을 요청하고, 다른 사람을 도우면 점수가 쌓입니다.")
@@ -1440,11 +1495,11 @@ function App() {
                           : t("점수가 없습니다. 다른 사람을 도우면 점수가 쌓이고, 그만큼 도움을 요청할 수 있습니다.")}
                     </p>
                   )}
-                  {points?.joined && points.helpers !== undefined && (
+                  {points?.joined && points.helpers !== undefined && !help?.blocked && (
                     <p className="small-copy help-helpers">
                       {points.helpers > 0
                         ? t("지금 자동으로 돕는 앱이 {n}개 있습니다.", { n: points.helpers })
-                        : t("지금 자동으로 돕는 앱이 없습니다. 요청은 올라가지만 답이 오지 않을 수 있습니다.")}
+                        : t("지금 자동으로 돕는 앱이 없습니다. 30초 안에 수락하는 사람이 없으면 알려 드립니다.")}
                     </p>
                   )}
                   <div className="help-confirm-actions">
@@ -1454,16 +1509,16 @@ function App() {
                     <button
                       type="button"
                       className="primary-button"
-                      disabled={!help?.question.trim() || (points?.joined === true && points.credits === 0)}
+                      disabled={!help?.request.trim() || !!help?.blocked || help?.writing || (points?.joined === true && points.credits === 0)}
                       onClick={() => void sendHelp()}
                     >
-                      {t("공유하고 도움 요청")}
+                      {t("공개하고 요청")}
                     </button>
                   </div>
                 </div>
               ) : (
                 <div className="desktop-only">
-                  <p>{t("도움 요청은 데스크톱 앱에서만 쓸 수 있습니다.")}</p>
+                  <p>{t("Pumasi mode는 데스크톱 앱에서만 쓸 수 있습니다.")}</p>
                   <a
                     className="primary-button"
                     href="https://yatko.app/uiwwsw/pumasi-agent"
@@ -1508,8 +1563,8 @@ function App() {
                       {t("다른 사용자 돕기")}
                       <small>
                         {waitingRequests > 0
-                          ? t("도움을 기다리는 요청 {n}개", { n: waitingRequests })
-                          : t("자동으로 돕기를 켜면 다른 사용자의 요청을 내 무료 키로 풀고 점수를 모읍니다.")}
+                          ? t("수락을 기다리는 요청 {n}개", { n: waitingRequests })
+                          : t("다른 사용자의 요청을 내 무료 키로 풀고 점수를 모읍니다.")}
                       </small>
                     </summary>
                     <PumasiPanel />
@@ -1526,7 +1581,7 @@ function App() {
                     <span>
                       <strong>{t("답할 모델")}</strong>
                       <small>
-                        {t("Pumasi mode는 가장 효율적인 구성으로 여러 모델을 조합해 씁니다. 쉬운 질문은 한 모델이 답하고, 필요할 때 여러 모델이 함께 풉니다. 한 모델만 쓰려면 여기서 고르세요.")}
+                        {t("기본은 연결된 모델을 알아서 골라 씁니다. 쉬운 질문은 한 모델이 답하고, 필요하면 여러 모델이 나눠 풉니다. 한 모델만 쓰려면 여기서 고르세요.")}
                       </small>
                     </span>
                     <select
@@ -1759,11 +1814,11 @@ function MessageView({
           <button
             type="button"
             className="msg-action with-label"
-            title={t("이 질문을 다른 사용자에게 보내 도움을 받습니다.")}
+            title={t("이 질문을 짧은 요청으로 줄여 다른 사용자에게 도움을 청합니다.")}
             onClick={onHelp}
           >
             <Users size={14} />
-            {t("Ask for help")}
+            Pumasi mode
           </button>
         )}
       </div>

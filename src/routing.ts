@@ -230,6 +230,8 @@ export type PumasiState = {
   usedToday: number;
   /** Take other users' requests without being asked, while the app is open. */
   auto: boolean;
+  /** Show other users' requests as they arrive, to accept or let pass. */
+  notify?: boolean;
   /** Whether the system opens the app at login; null where the app cannot set that. */
   openAtLogin: boolean | null;
   /** Which hosts have a saved key on this device. */
@@ -255,8 +257,9 @@ export type AgentEvent =
   | { type: "limit"; steps: number }
   | { type: "done"; usage: { in: number; out: number }; steps: number };
 export type CodeEntry = { path: string; name: string; dir: boolean };
-export type PumasiSlot = { slotId: string; size: number; postedAt: number };
-/** What a helper's window may know: states and token counts, never the task or the result. */
+/** preview: the public request text, when the asker posted one for people to read. */
+export type PumasiSlot = { slotId: string; size: number; postedAt: number; preview?: string };
+/** What a helper's window hears while its app works: states and token counts. */
 export type PumasiProgress = {
   slotId: string;
   state: "claimed" | "working" | "done";
@@ -328,15 +331,20 @@ export interface AIBridge {
       donate?: Partial<Record<PumasiHost, boolean>>;
       dailyCap?: number;
       auto?: boolean;
+      notify?: boolean;
       openAtLogin?: boolean;
     }): Promise<PumasiState>;
     join(invite: string): Promise<PumasiState>;
     open(): Promise<PumasiSlot[]>;
-    help(slotId: string): Promise<{ tokens: number }>;
+    /** request and text come back for a public request: what was asked and what this app sent. */
+    help(slotId: string): Promise<{ tokens: number; request?: string; text?: string }>;
     onProgress(fn: (e: PumasiProgress) => void): () => void;
-    ask(text: string): Promise<{ text: string }>;
+    /** The user's model writes the public request; blocked says why it may not be posted. */
+    prepare(payload: { question: string; context?: string }): Promise<{ text?: string; blocked?: string }>;
+    /** checked: a model looked the answer over. recomputed: the app worked the value out again. */
+    ask(text: string): Promise<{ text: string; checked: boolean; recomputed: boolean; tries: number }>;
     askCancel(): Promise<void>;
-    onAskProgress(fn: (e: { open: number; working: number; done: number }) => void): () => void;
+    onAskProgress(fn: (e: { state: "waiting" | "working" | "reviewing"; tries: number }) => void): () => void;
   };
   team?(payload: {
     lead: string;

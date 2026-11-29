@@ -2703,7 +2703,7 @@ html[data-theme="dark"] .code-error {
   text-underline-offset: 3px;
 }
 
-/* Ask for help */
+/* Pumasi mode: asking */
 .msg-action.with-label {
   width: auto;
   gap: 6px;
@@ -2870,4 +2870,123 @@ html[data-theme="dark"] .code-error {
   font-size: 12px;
   color: var(--muted);
   user-select: text;
+}
+
+/* Other users' Pumasi mode requests: cards at the top right, each for thirty seconds. */
+.pumasi-requests {
+  position: fixed;
+  top: 46px;
+  right: 14px;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(320px, calc(100vw - 28px));
+}
+.pumasi-request {
+  position: relative;
+  overflow: hidden;
+  padding: 10px 12px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--panel);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12);
+  font-size: 13px;
+}
+.pumasi-request header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.pumasi-request header strong {
+  font-weight: 600;
+  color: var(--text);
+}
+.pumasi-request header .icon-button {
+  margin-left: auto;
+  width: 22px;
+  height: 22px;
+}
+.pumasi-request-left {
+  font-variant-numeric: tabular-nums;
+}
+.pumasi-request-left + .icon-button {
+  margin-left: auto;
+}
+.pumasi-mark {
+  flex-shrink: 0;
+  color: var(--accent);
+}
+.pumasi-request-text {
+  margin: 8px 0 10px;
+  line-height: 1.5;
+  display: -webkit-box;
+  -webkit-line-clamp: 5;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.pumasi-request-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.pumasi-request-actions button {
+  padding: 6px 12px;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.pumasi-request-actions button:first-child {
+  border: 0;
+  background: none;
+  color: var(--muted);
+}
+.pumasi-request-note {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.pumasi-request.failed .pumasi-request-note {
+  color: var(--text);
+}
+.pumasi-request-clock {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 2px;
+  width: 100%;
+  background: var(--accent);
+  transform-origin: left;
+  animation: pumasi-clock linear forwards;
+}
+@keyframes pumasi-clock {
+  to {
+    transform: scaleX(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pumasi-request-clock {
+    animation: none;
+    display: none;
+  }
+}
+.pumasi-tag {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--accent);
+}
+.help-writing {
+  color: var(--muted);
+}
+.help-blocked {
+  padding: 10px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--card);
+  font-size: 13.5px;
 }

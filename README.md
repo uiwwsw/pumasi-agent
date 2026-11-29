@@ -31,17 +31,15 @@
 
 **A program does the computing.** When a problem needs exact computation, the model writes a JavaScript program and the app runs it in a sandbox with no network and no files; what it prints is the answer. The program is shown under the answer. On nine hard computation problems this got 9 right where the earlier way, without programs, got 6, with 224k output tokens against 409k. Each was measured once; the problems and answers are in [bench/](bench/README.md).
 
-**Three modes**, picked under the message box:
+**Two depths and Team**, picked under the message box:
 
-- Light: one fast model answers straight away.
-- Pumasi mode (the default): the app looks at the question and decides. Several separate problems are split and solved at the same time, and a program is used where computing is needed.
-- Team (Beta): an answer computed by a program is worked out again by a different model with a program of its own, and the two are compared. The answer is marked as agreed, or as not confirmed when they differ. It uses many tokens and takes longer. It has not been measured to be more accurate than Pumasi mode.
+- Shallow: one fast model answers straight away.
+- Deep (the default): the app looks at the question and decides. Several separate problems are split and solved at the same time, and a program is used where computing is needed.
+- Team (Beta): an answer computed by a program is worked out again by a different model with a program of its own, and the two are compared. The answer is marked as agreed, or as not confirmed when they differ. It uses many tokens and takes longer. It has not been measured to be more accurate than Deep.
 
-**Help when you are stuck (Ask for help).** If an answer is not good enough or takes too long, press Ask for help under it. You see what will be sent first, and only that question goes. Another user's Pumasi Agent solves it with their own free key and returns the answer. The question and the answer are sealed between the two devices, so the relay in the middle cannot read them. No invite code is needed; your first request joins you.
+**Help when you are stuck (Pumasi mode).** If an answer is not good enough or takes more than 45 seconds, press Pumasi mode. Your model writes a short request from the question; you read it and approve it, and it shows on other users' screens for 30 seconds. If someone accepts, their app solves it with their own free key and sends the answer. A request with personal or sensitive content cannot be posted, an answer that carries the helper's keys or details of their computer is not sent, and your app reviews the answer before showing it. The request is public text; the answer is encrypted so only your device can open it. There is no sign-up.
 
-**Helping earns points.** Turn on Help automatically in Settings and it takes waiting requests with your free keys. It keeps helping after you close the window as long as the app is not quit, and the app can be set to open at login. Paid keys are never used, and it stays under the daily limit you set. You get points when you join, earn the tokens you spend helping, and spend them when you are helped.
-
-**Code mode (beta).** It works the way Claude Code or Codex does: open a project folder and describe the task. The agent looks around, reads and searches files on its own, then proposes changes as diffs and asks before it runs a command. Nothing is saved or run until you approve it.
+**Code mode (beta).** It works the way Claude Code or Codex does: open a project folder and describe the task. The agent looks around, reads and searches files on its own, then proposes changes as diffs and asks before it runs a command. Nothing is saved or run until you approve it. Pumasi mode does not work in code mode.
 
 **How the free models score.** Nemotron 3.5 Super, a free model you can run here, took three program-graded exams and scored 30/30, 28/30 and 23/25. ChatGPT's free tier scored 23, 24 and 13.4. Questions, answers and graders are in [bench/](bench/README.md).
 
@@ -68,10 +66,10 @@ What the app has today: another user's app answers one whole question. Not built
 ## Limits
 
 - How fast an answer comes depends on the free model in use and its provider, and takes longer when a limit pushes the work to the next model. Speed has not been measured against ChatGPT's free tier.
-- Ask for help gets an answer only when another user is helping. There are few users today, so an answer may not come; the request dialog says how many apps are helping automatically right now. A helper running the same free model as you may give a similar answer.
+- Pumasi mode gets an answer only when another user accepts. There are few users today, so an answer may not come; the request dialog says how many apps are helping automatically right now. A helper running the same free model as you may give a similar answer.
 - Joining without an invite and Help automatically arrive in 0.2.5. New sign-ups are limited per network address and per day.
 - Team (Beta) adds an agreed or not-confirmed mark to an answer; it has not been shown to be more accurate. Two models that misread a problem the same way will agree on a wrong answer.
-- Code mode is a beta: one folder at a time, each command limited to two minutes, and Ask for help does not work there.
+- Code mode is a beta: one folder at a time, each command limited to two minutes, and Pumasi mode does not work there.
 - The model order comes from one measurement, the reasoning exam. Code and writing have not been ranked separately.
 - Most measurements were taken once and cover the published exams only. This is a developer preview built by one person.
 
@@ -79,14 +77,14 @@ What the app has today: another user's app answers one whole question. Not built
 
 Only what a measurement supports goes in. Taken out so far: a team mode where a lead plans, reviews and merges; a bundle vote among several models; and a step where another model checks the answer. None of them scored higher than one model simply answering, and each cost more tokens.
 
-1. **Ask for help that always answers.** A helper that is always on, and requests sent first to people who have models you lack.
+1. **Pumasi mode that always answers.** A helper that is always on, and requests sent first to people who have models you lack.
 2. **A public comparison with ChatGPT's free tier.** Accuracy and speed, on the same problems, run regularly, with the results published.
 3. **Code mode.** Native tool calls, kept only if they beat today's text protocol on the free models.
 4. **Helping with people in the loop.** A person takes a role and works on the answer before handing it back. Also: report and block bad results.
 
 ## Use it
 
-**On the web:** [pumasi-agent.vercel.app/app](https://pumasi-agent.vercel.app/app/). Chat and the three modes, with your own keys. Keys are stored in that browser only and your questions go from the browser straight to each provider, never through our server. NVIDIA blocks calls from web pages, so on the web the Nemotron models run through an OpenRouter key. Code mode and Ask for help need the desktop app.
+**On the web:** [pumasi-agent.vercel.app/app](https://pumasi-agent.vercel.app/app/). Chat and the two depths and Team, with your own keys. Keys are stored in that browser only and your questions go from the browser straight to each provider, never through our server. NVIDIA blocks calls from web pages, so on the web the Nemotron models run through an OpenRouter key. Code mode and Pumasi mode need the desktop app.
 
 **Desktop (macOS, Windows):** [yatko.app/uiwwsw/pumasi-agent](https://yatko.app/uiwwsw/pumasi-agent) picks the installer for your computer from the latest release. Every version and file is on the [releases page](https://github.com/uiwwsw/pumasi-agent/releases).
 

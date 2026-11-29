@@ -1,5 +1,7 @@
-// Ask for help, end to end: two real copies of the desktop app and a relay on this machine.
-// One asks about an answer it got; the other takes the request and answers with its own key.
+// Pumasi mode, end to end: two real copies of the desktop app and a relay on this machine.
+// One posts a short public request about an answer it got; the other sees it as a card, accepts
+// it and answers with its own key. Also: what cannot be posted, what cannot be sent back, and
+// the review of the answer that comes back.
 // The model provider is faked inside each app, so no real key or outside service is used.
 import assert from "node:assert/strict";
 import http from "node:http";
@@ -41,16 +43,30 @@ async function launch(answer) {
     globalThis.modelCalls = [];
     // What the model says next; a test may change it.
     globalThis.modelReply = text;
+    // The same model also writes the public request, screens requests and reviews answers; those
+    // prompts ask for JSON, and a test may change each reply.
+    globalThis.requestReply = { sensitive: false, request: "17 × 23을 계산해 주세요." };
+    globalThis.screenReply = { sensitive: false };
+    globalThis.reviewReply = { fits: true, sound: true, harmful: false, calc: true, final: "391" };
     globalThis.fetch = async (url, init) => {
       if (String(url).startsWith("http://127.0.0.1:")) return real(url, init);
       const body = JSON.parse(init?.body ?? "{}");
-      globalThis.modelCalls.push(String(body.messages?.at(-1)?.content ?? ""));
+      const prompt = String(body.messages?.at(-1)?.content ?? "");
+      const kind = prompt.includes("Write the request those strangers will read")
+        ? "request"
+        : prompt.includes("Check the answer before it is shown")
+          ? "review"
+          : prompt.includes("Decide whether it is sensitive")
+            ? "screen"
+            : "work";
+      if (kind === "work") globalThis.modelCalls.push(prompt);
+      const content = kind === "work" ? globalThis.modelReply : JSON.stringify(globalThis[`${kind}Reply`]);
       return {
         ok: true,
         status: 200,
         headers: new Headers(),
         json: async () => ({
-          choices: [{ message: { content: globalThis.modelReply }, finish_reason: "stop" }],
+          choices: [{ message: { content }, finish_reason: "stop" }],
           usage: { prompt_tokens: 40, completion_tokens: 60 },
         }),
       };
@@ -65,96 +81,154 @@ async function launch(answer) {
 
 const asker = await launch("처음 답: 381");
 const helper = await launch("도운 답: 17 × 23 = 391");
+const PROGRAM = "```js\n// RUN\nconsole.log(17 * 23)\n```";
+const state = (who) => who.page.evaluate(() => window.auroraAI.pumasi.state());
+const openSlots = (who) => who.page.evaluate(() => window.auroraAI.pumasi.open());
+const jobsOnRelay = () => relay.db.prepare("SELECT COUNT(*) AS n FROM jobs").get().n;
+/** Press Pumasi mode on the asker's latest answer and wait for the request its model wrote. */
+async function openRequest() {
+  await asker.page.getByRole("button", { name: "Pumasi mode" }).first().click();
+  await expect(asker.page.getByLabel("공개할 요청")).toHaveValue("17 × 23을 계산해 주세요.");
+}
+const post = () => asker.page.getByRole("button", { name: "공개하고 요청" }).click();
+const card = helper.page.locator(".pumasi-request");
 try {
-  // Both use the same relay. Only the helper joins, with no invite, and lends its free key.
+  // Both use the same relay. Only the helper joins, with no invite. It lends nothing in settings:
+  // accepting a request by hand is what lets its free key be used for that request.
   for (const { page } of [asker, helper])
     await page.evaluate((url) => window.auroraAI.pumasi.update({ server: url }), relayUrl);
   assert.equal((await helper.page.evaluate(() => window.auroraAI.pumasi.join(""))).joined, true);
-  await helper.page.evaluate(() => window.auroraAI.pumasi.update({ donate: { nvidia: true } }));
-  const before = {
-    helper: (await helper.page.evaluate(() => window.auroraAI.pumasi.state())).me,
-  };
+  await helper.page.reload();
+  const before = { helper: (await state(helper)).me };
+
+  // The depth menu names depths, not Pumasi mode.
+  await asker.page.locator(".mode-picker > button").click();
+  await expect(asker.page.locator(".mode-menu")).toContainText("얕게");
+  await expect(asker.page.locator(".mode-menu")).toContainText("깊게");
+  await expect(asker.page.locator(".mode-menu")).toContainText("Team");
+  await expect(asker.page.locator(".mode-menu")).not.toContainText("Pumasi mode");
+  await asker.page.keyboard.press("Escape");
 
   // The asker gets an answer from its own model first.
   const editor = asker.page.getByRole("textbox", { name: "메시지", exact: true });
-  await editor.fill("17 곱하기 23은?");
+  await editor.fill("우리 팀 회의 자료에 넣을 건데, 17 곱하기 23은?");
   await asker.page.getByRole("button", { name: "보내기", exact: true }).click();
   await expect(asker.page.locator(".message.assistant")).toContainText("처음 답: 381");
+  // From here on the asker's own model computes with a program, as it would when checking.
+  await asker.app.evaluate((_e, reply) => (globalThis.modelReply = reply), PROGRAM);
 
-  // Not happy with it: ask for help. Nothing leaves before the warning is accepted.
-  await asker.page.getByRole("button", { name: "Ask for help" }).click();
-  await expect(asker.page.getByText("이 문제를 다른 사람과 공유하게 됩니다.")).toBeVisible();
-  await expect(asker.page.getByLabel("공유할 질문")).toHaveValue("17 곱하기 23은?");
-  // The asker never joined: the first request does it.
+  // 1. A sensitive question cannot be posted, and the reason is shown.
+  await asker.app.evaluate(() => (globalThis.requestReply = { sensitive: true, why: "특정인의 건강 정보", request: "" }));
+  await asker.page.getByRole("button", { name: "Pumasi mode" }).first().click();
+  await expect(asker.page.getByText("이 질문은 Pumasi mode로 올릴 수 없습니다.")).toBeVisible();
+  await expect(asker.page.locator(".help-blocked")).toContainText("특정인의 건강 정보");
+  await expect(asker.page.getByRole("button", { name: "공개하고 요청" })).toBeDisabled();
+  await asker.page.getByRole("button", { name: "취소" }).click();
+  await asker.app.evaluate(() => (globalThis.requestReply = { sensitive: false, request: "17 × 23을 계산해 주세요." }));
+
+  // 2. Not happy with the answer: Pumasi mode. The asker's model writes the request; the question
+  // as typed does not go out. A phone number typed into it is refused, with the reason.
+  await openRequest();
+  await expect(asker.page.getByText("아래 요청이 다른 사용자에게 공개됩니다.")).toBeVisible();
   await expect(asker.page.locator(".help-points")).toContainText("처음 요청하면 바로 가입됩니다.");
-  assert.equal((await helper.page.evaluate(() => window.auroraAI.pumasi.open())).length, 0);
-  await asker.page.getByRole("button", { name: "공유하고 도움 요청" }).click();
-  await expect(asker.page.locator(".help-waiting")).toContainText("도와줄 사람을 기다리는 중입니다.");
+  await asker.page.getByLabel("공개할 요청").fill("17 × 23을 계산해서 010-1234-5678 로 알려 주세요.");
+  await post();
+  await expect(asker.page.locator(".inline-notice")).toContainText("전화번호 때문에 Pumasi mode로 올릴 수 없습니다.");
+  assert.equal(jobsOnRelay(), 0);
+  assert.equal((await state(asker)).joined, false);
 
-  // The helper sees one waiting request and takes it.
-  let slots = [];
-  for (let i = 0; i < 40 && !slots.length; i++) {
-    slots = await helper.page.evaluate(() => window.auroraAI.pumasi.open());
-    if (!slots.length) await new Promise((r) => setTimeout(r, 250));
-  }
-  assert.equal(slots.length, 1);
-  // The count shows on the helper's settings button after its next check.
-  await helper.page.reload();
+  // 3. The request goes out and shows on the helper's screen as a card, for the helper to accept.
+  await openRequest();
+  await post();
+  await expect(asker.page.locator(".help-waiting")).toContainText("수락할 사람을 기다리는 중입니다.");
+  await expect(card).toBeVisible({ timeout: 15000 });
+  await expect(card).toContainText("17 × 23을 계산해 주세요.");
+  await expect(card).not.toContainText("회의 자료");
   await expect(helper.page.locator(".account .nav-count")).toHaveText("1");
-  const helped = await helper.page.evaluate((id) => window.auroraAI.pumasi.help(id), slots[0].slotId);
-  assert.equal(helped.tokens, 100);
+  await card.getByRole("button", { name: "수락" }).click();
+  await expect(card).toContainText("답을 보냈습니다.", { timeout: 20000 });
 
-  // The asker's conversation gets the helper's answer as its own message.
+  // The helper keeps the request and what its app sent as a conversation marked Pumasi.
+  await expect(helper.page.locator(".bundle-heading .pumasi-tag")).toHaveText("Pumasi");
+  await expect(helper.page.locator(".message.user").last()).toContainText("17 × 23을 계산해 주세요.");
+  await expect(helper.page.locator(".message.assistant").last()).toContainText("도운 답: 17 × 23 = 391");
+
+  // The asker's conversation gets the answer after its own app reviewed it and worked the value
+  // out again with a program.
   const last = asker.page.locator(".message.assistant").last();
-  await expect(last).toContainText("도운 답: 17 × 23 = 391", { timeout: 20000 });
-  await expect(last).toContainText("다른 사용자의 Pumasi Agent가 도운 답");
+  await expect(last).toContainText("도운 답: 17 × 23 = 391", { timeout: 30000 });
+  await expect(last).toContainText("Pumasi mode · 다른 사용자의 앱이 푼 답");
+  await expect(last).toContainText("검수 통과, 다시 계산해 같은 값");
   await expect(asker.page.locator(".help-waiting")).toHaveCount(0);
   await expect(asker.page.locator(".message.assistant")).toHaveCount(2);
 
-  // The helper's model was given the question as sent, and nothing else of the conversation.
+  // The helper's model worked on the request as shown, and nothing else of the conversation.
   const seen = await helper.app.evaluate(() => globalThis.modelCalls);
   assert.equal(seen.length, 1);
-  assert.ok(seen[0].startsWith("17 곱하기 23은?"));
-  assert.ok(!seen[0].includes("처음 답"));
+  assert.ok(seen[0].startsWith("17 × 23을 계산해 주세요."));
+  assert.ok(!seen[0].includes("처음 답") && !seen[0].includes("회의 자료"));
 
   // Helping earns what asking spends.
-  const after = {
-    asker: (await asker.page.evaluate(() => window.auroraAI.pumasi.state())).me,
-    helper: (await helper.page.evaluate(() => window.auroraAI.pumasi.state())).me,
-  };
-  assert.equal(after.helper.credits, before.helper.credits + 100);
-  assert.equal(after.helper.helped, before.helper.helped + 1);
-  assert.equal(after.asker.credits, 20000 - 100);
-  // The relay held only sealed text.
-  const rows = relay.db.prepare("SELECT sealed_task, sealed_result FROM slots").all();
-  assert.ok(rows.every((r) => !JSON.stringify(r).includes("곱하기") && !JSON.stringify(r).includes("391")));
+  assert.equal((await state(helper)).me.credits, before.helper.credits + 100);
+  assert.equal((await state(helper)).me.helped, before.helper.helped + 1);
+  assert.equal((await state(asker)).me.credits, 20000 - 100);
+  // The relay held the public request and never the answer.
+  assert.ok(relay.db.prepare("SELECT sealed_task, sealed_result FROM slots").all().every((r) => !JSON.stringify(r).includes("391")));
+
+  // 4. An answer that names the helper's own machine is not sent: the helper is told why, nobody
+  // is paid, and the asker hears that nobody took it.
+  await helper.app.evaluate(({ app }) => (globalThis.modelReply = `결과 파일은 ${app.getPath("home")}/result.txt 에 있습니다`));
+  await openRequest();
+  await post();
+  await expect(card.last()).toContainText("17 × 23", { timeout: 15000 });
+  await card.last().getByRole("button", { name: "수락" }).click();
+  await expect(card.last()).toContainText("내 컴퓨터의 폴더 경로이(가) 있어 보내지 않았습니다.", { timeout: 20000 });
+  await expect(asker.page.locator(".inline-notice")).toContainText("지금은 받아 줄 사람이 없습니다.", { timeout: 70000 });
+  assert.equal((await state(helper)).me.credits, before.helper.credits + 100);
+  assert.equal((await state(asker)).me.credits, 20000 - 100);
+
+  // 5. A wrong answer fails the asker's review: it is not shown, and no points move.
+  await helper.app.evaluate(() => (globalThis.modelReply = "17 × 23 = 381 입니다"));
+  await asker.app.evaluate(() => (globalThis.reviewReply = { fits: true, sound: true, harmful: false, calc: true, final: "381" }));
+  await openRequest();
+  await post();
+  await expect(card.last()).toContainText("17 × 23", { timeout: 15000 });
+  await card.last().getByRole("button", { name: "수락" }).click();
+  await expect(asker.page.locator(".help-waiting")).toContainText("받은 답이 검수에서 떨어져 다른 사람을 기다리는 중입니다.", { timeout: 30000 });
+  await expect(asker.page.locator(".inline-notice")).toContainText("받은 답이 검수를 통과하지 못해 보여 드리지 않습니다.", { timeout: 70000 });
+  await expect(asker.page.locator(".inline-notice")).toContainText("다시 계산한 값");
+  await expect(asker.page.locator(".message.assistant")).toHaveCount(2);
+  assert.equal((await state(helper)).me.credits, before.helper.credits + 100);
+  assert.equal((await state(helper)).me.helped, before.helper.helped + 1);
+  assert.equal((await state(asker)).me.credits, 20000 - 100);
+  await helper.app.evaluate(() => (globalThis.modelReply = "도운 답: 17 × 23 = 391"));
+  await asker.app.evaluate(() => (globalThis.reviewReply = { fits: true, sound: true, harmful: false, calc: true, final: "391" }));
 
   // Helping automatically: the helper turns the switch on in settings and touches nothing else.
   await helper.page.locator(".account").click();
   await helper.page.locator("summary", { hasText: "다른 사용자 돕기" }).click();
+  await expect(helper.page.getByLabel("요청 카드 받기")).toBeChecked();
   await helper.page.getByLabel("자동으로 돕기").click();
   await expect(helper.page.getByLabel("자동으로 돕기")).toBeChecked();
   // Within a round or two the asker is told a helper is there, and sees their points.
-  await expect
-    .poll(async () => (await asker.page.evaluate(() => window.auroraAI.pumasi.state())).me.helpers, { timeout: 40000 })
-    .toBe(1);
-  await asker.page.getByRole("button", { name: "Ask for help" }).first().click();
+  await expect.poll(async () => (await state(asker)).me.helpers, { timeout: 40000 }).toBe(1);
+  await openRequest();
   await expect(asker.page.locator(".help-points")).toContainText("내 점수 19,900");
   await expect(asker.page.locator(".help-helpers")).toContainText("지금 자동으로 돕는 앱이 1개 있습니다.");
-  await asker.page.getByRole("button", { name: "공유하고 도움 요청" }).click();
+  await post();
   await expect(asker.page.locator(".message.assistant")).toHaveCount(3, { timeout: 60000 });
   await expect(asker.page.locator(".message.assistant").last()).toContainText("도운 답: 17 × 23 = 391");
-  assert.equal((await helper.page.evaluate(() => window.auroraAI.pumasi.state())).me.helped, before.helper.helped + 2);
+  assert.equal((await state(helper)).me.helped, before.helper.helped + 2);
   await helper.page.getByLabel("자동으로 돕기").click();
   await expect(helper.page.getByLabel("자동으로 돕기")).not.toBeChecked();
 
   // Withdrawing: a request is taken back and leaves nothing on the relay.
-  await asker.page.getByRole("button", { name: "Ask for help" }).first().click();
-  await asker.page.getByRole("button", { name: "공유하고 도움 요청" }).click();
+  await openRequest();
+  await post();
   await expect(asker.page.locator(".help-waiting")).toBeVisible();
   await asker.page.getByRole("button", { name: "요청 거두기" }).click();
   await expect(asker.page.locator(".help-waiting")).toHaveCount(0);
-  assert.equal((await helper.page.evaluate(() => window.auroraAI.pumasi.open())).length, 0);
+  assert.equal((await openSlots(helper)).length, 0);
 
   // The helper closes the window but leaves the app running (macOS keeps it in the Dock): it goes
   // on helping from a window nobody sees, and a program is run there like anywhere else.
@@ -166,10 +240,10 @@ try {
     });
     await helper.page.close();
     assert.equal(await helper.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length), 0);
-    const before = await asker.page.locator(".message.assistant").count();
-    await asker.page.getByRole("button", { name: "Ask for help" }).first().click();
-    await asker.page.getByRole("button", { name: "공유하고 도움 요청" }).click();
-    await expect(asker.page.locator(".message.assistant")).toHaveCount(before + 1, { timeout: 120000 });
+    const count = await asker.page.locator(".message.assistant").count();
+    await openRequest();
+    await post();
+    await expect(asker.page.locator(".message.assistant")).toHaveCount(count + 1, { timeout: 120000 });
     const hidden = asker.page.locator(".message.assistant").last();
     await expect(hidden).toContainText("숨은 창에서 도운 답: 391");
     await expect(hidden).toContainText("console.log('숨은 창에서 도운 답: ' + 17 * 23)");
@@ -180,7 +254,7 @@ try {
   }
 
   assert.deepEqual([...asker.errors, ...helper.errors], []);
-  console.log("Ask for help passed: two apps, one relay, joining without an invite, the answer came back, points moved, helping automatically (also with the window closed), withdrawing.");
+  console.log("Pumasi mode passed: two apps, one relay. A sensitive question and a request with a phone number were not posted; the request showed as a card and was accepted; an answer naming the helper's machine was not sent; a wrong answer failed review and cost nothing; helping automatically (also with the window closed); withdrawing.");
 } finally {
   await asker.app.close().catch(() => {});
   await helper.app.close().catch(() => {});

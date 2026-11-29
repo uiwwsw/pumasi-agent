@@ -1,4 +1,5 @@
-// The ways of working the user can pick, named by what they cost rather than by which models run.
+// How deep an ordinary question is thought about, and Team. Asking other people (Pumasi mode) is
+// not picked here: it is a button on an answer.
 import React, { useEffect, useRef, useState } from "react";
 import { Feather, Layers, Telescope, Check, SlidersHorizontal } from "lucide-react";
 import { t } from "./i18n";
@@ -9,19 +10,19 @@ export const MODES: {
   name: () => string;
   about: () => string;
   Icon: typeof Feather;
-  /** Not yet shown by measurement to be better than Pumasi mode. */
+  /** Not yet shown by measurement to be better than the default depth. */
   beta?: boolean;
 }[] = [
   {
     id: "light",
-    name: () => t("가볍게"),
+    name: () => t("얕게"),
     about: () => t("빠른 모델 하나가 바로 답합니다. 토큰을 가장 적게 씁니다."),
     Icon: Feather,
   },
   {
     id: "auto",
-    name: () => "Pumasi mode",
-    about: () => t("질문을 보고 알아서 정합니다. 필요할 때만 여러 모델을 씁니다."),
+    name: () => t("깊게"),
+    about: () => t("질문을 보고 정합니다. 필요하면 나눠 풀고 프로그램으로 계산합니다."),
     Icon: Layers,
   },
   {
@@ -34,7 +35,7 @@ export const MODES: {
 ];
 export const modeOf = (depth: Depth) => MODES.find((m) => m.id === depth) ?? MODES[1];
 
-/** The composer's mode button: a small menu of the three modes, and a way to the model list. */
+/** The composer's depth button: a small menu of the depths and Team, and a way to the model list. */
 export function ModePicker({
   depth,
   single,

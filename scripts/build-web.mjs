@@ -16,9 +16,9 @@ const verification =
 const translations = {
   "ko": {
     "title": "Pumasi Agent — 무료 AI를 이어 쓰고, 막히면 서로 돕는 앱",
-    "description": "Pumasi Agent는 여러 회사의 무료 AI 모델을 연결해, 한 곳이 한도에 걸려도 다음 모델로 이어 쓰는 앱입니다. 안 풀리는 문제는 다른 사용자에게 도움을 요청하면 그 사람의 AI가 풀어 줍니다. 웹에서 바로 쓰거나 macOS·Windows에 설치합니다.",
+    "description": "Pumasi Agent는 여러 회사의 무료 AI 모델을 연결해, 한 곳이 한도에 걸려도 다음 모델로 이어 쓰는 앱입니다. 안 풀리는 문제는 Pumasi mode로 요청하면 다른 사용자의 AI가 풀어 줍니다. 웹에서 바로 쓰거나 macOS·Windows에 설치합니다.",
     "heading": "무료 AI를 이어 쓰고, 막히면 서로 돕습니다.",
-    "intro": "Pumasi Agent는 여러 회사의 무료 모델을 한곳에 연결합니다. 한 모델이 한도에 걸리면 다음 모델이 이어받아서, 쓰다가 끊기는 일이 줄어듭니다. 답이 마음에 들지 않거나 오래 걸리면 Ask for help로 질문을 공유합니다. 다른 사용자의 Pumasi Agent가 자기 무료 키로 풀어 답을 돌려주고, 그 글은 암호화되어 가운데 서버가 읽을 수 없습니다. 남을 도우면 점수가 쌓이고, 그 점수로 나도 도움을 받습니다. 웹에서도 쓸 수 있고, 키는 그 브라우저에만 남습니다.",
+    "intro": "Pumasi Agent는 여러 회사의 무료 모델을 한곳에 연결합니다. 한 모델이 한도에 걸리면 다음 모델이 이어받아서, 쓰다가 끊기는 일이 줄어듭니다. 답이 마음에 들지 않거나 오래 걸리면 Pumasi mode를 누릅니다. 내 모델이 요청을 요약해 보여 주고, 승인하면 공개됩니다. 다른 사용자의 Pumasi Agent가 수락해 자기 무료 키로 풀어 답을 돌려줍니다. 답은 내 기기에서만 풀리게 암호화됩니다. 남을 도우면 점수가 쌓이고, 그 점수로 나도 도움을 받습니다. 웹에서도 쓸 수 있고, 키는 그 브라우저에만 남습니다.",
     "demo": "웹에서 쓰기",
     "allDownloads": "다른 버전·전체 목록 (GitHub)",
     "overview": "제품 소개",
@@ -32,7 +32,7 @@ const translations = {
       ],
       [
         "막히면 서로 돕습니다",
-        "답 아래의 Ask for help를 누르면 질문이 다른 사용자에게 갑니다. 받은 사람의 앱이 자기 무료 키로 풀어 결과만 돌려줍니다. 보내기 전에 무엇이 나가는지 보여 주고, 질문만 나갑니다. 남을 도우면 쓴 만큼 점수가 쌓이고, 도움을 받으면 그만큼 줄어듭니다."
+        "Pumasi mode를 누르면 내 모델이 요청을 요약합니다. 내가 승인하면 다른 사용자에게 공개됩니다. 수락한 사람의 앱이 자기 무료 키로 풀어 답을 돌려줍니다. 답은 내 기기에서만 풀리게 암호화됩니다. 남을 도우면 쓴 만큼 점수가 쌓이고, 도움을 받으면 그만큼 줄어듭니다."
       ],
       [
         "계산은 프로그램이 합니다",
@@ -46,7 +46,7 @@ const translations = {
     "questions": [
       [
         "웹과 설치 앱은 무엇이 다른가요?",
-        "채팅은 웹에서도 그대로 씁니다. 설정에 넣은 키는 그 브라우저에만 저장되고, 질문은 브라우저에서 각 AI 회사로 바로 갑니다. 우리 서버는 거치지 않습니다. NVIDIA는 브라우저 호출을 막아서, 웹에서는 같은 Nemotron 모델을 OpenRouter 키로 씁니다. 코드 모드(폴더의 파일 읽고 고치기)와 Ask for help는 설치 앱에서 씁니다."
+        "채팅은 웹에서도 그대로 씁니다. 설정에 넣은 키는 그 브라우저에만 저장되고, 질문은 브라우저에서 각 AI 회사로 바로 갑니다. 우리 서버는 거치지 않습니다. NVIDIA는 브라우저 호출을 막아서, 웹에서는 같은 Nemotron 모델을 OpenRouter 키로 씁니다. 코드 모드(폴더의 파일 읽고 고치기)와 Pumasi mode는 설치 앱에서 씁니다."
       ],
       [
         "정말 무료 모델로 충분한가요?",
@@ -78,9 +78,9 @@ const translations = {
   },
   "en": {
     "title": "Pumasi Agent: free AI models that keep going, and people who pitch in",
-    "description": "Pumasi Agent connects free AI models from several providers, so when one hits its limit the next one carries on. When a problem will not come out, ask for help and another user's AI works on it. Use it on the web or install it on macOS and Windows.",
+    "description": "Pumasi Agent connects free AI models from several providers, so when one hits its limit the next one carries on. When a problem will not come out, use Pumasi mode and another user's AI works on it. Use it on the web or install it on macOS and Windows.",
     "heading": "Free AI that keeps going. Help when you are stuck.",
-    "intro": "Pumasi Agent connects free models from several providers in one place. When one hits its limit the next takes over, so you are cut off less often. If an answer is not good enough or takes too long, Ask for help shares the question. Another user's Pumasi Agent solves it with their own free key and sends the answer back, sealed so the relay in the middle cannot read it. Helping others earns points, and points are what you spend to get help. You can use it on the web too; your keys stay in that browser.",
+    "intro": "Pumasi Agent connects free models from several providers in one place. When one hits its limit the next takes over, so you are cut off less often. If an answer is not good enough or takes too long, press Pumasi mode. Your model writes a short request; you approve it, then it is public. Another user's Pumasi Agent accepts and solves it with their own free key. The answer is encrypted for your device only. Helping earns points; points get you help. You can use it on the web too; your keys stay in that browser.",
     "demo": "Use on the web",
     "allDownloads": "Other versions (GitHub)",
     "overview": "Overview",
@@ -94,7 +94,7 @@ const translations = {
       ],
       [
         "Help when you are stuck",
-        "Ask for help under an answer sends the question to other users. The app of whoever takes it solves it with their own free key and returns only the result. You see what will be sent first, and only the question goes. Helping earns points for what it cost; getting help spends them."
+        "Press Pumasi mode and your model writes a short request; you approve it, then it is public. Another user's app accepts and solves it with their own free key, returning the answer. The answer is encrypted for your device only. Helping earns points; getting help spends them."
       ],
       [
         "A program does the computing",
@@ -108,7 +108,7 @@ const translations = {
     "questions": [
       [
         "How is the web version different from the desktop app?",
-        "Chat works the same. Keys you add are stored in that browser only, and your questions go from the browser straight to each AI provider, never through our server. NVIDIA blocks calls from web pages, so on the web the same Nemotron models run through an OpenRouter key. Code mode (reading and editing files in a folder) and Ask for help need the desktop app."
+        "Chat works the same. Keys you add are stored in that browser only, and your questions go from the browser straight to each AI provider, never through our server. NVIDIA blocks calls from web pages, so on the web the same Nemotron models run through an OpenRouter key. Code mode (reading and editing files in a folder) and Pumasi mode need the desktop app."
       ],
       [
         "Are free models really enough?",

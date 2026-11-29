@@ -16,8 +16,8 @@ Pick one with the button under the message box.
 
 | Mode | What it does |
 | --- | --- |
-| Light | One fast model answers straight away. Nothing is split and no program is used. |
-| Pumasi mode (default) | The app looks at the question and decides, in the order described below. |
+| Shallow | One fast model answers straight away. Nothing is split and no program is used. |
+| Deep (default) | The app looks at the question and decides, in the order described below. |
 | Team (Beta) | An answer computed by a program is worked out again by a different model with its own program, and the two are compared. Uses many tokens and takes longer. |
 
 The same button has "Choose a model yourself" for using one model only.
@@ -31,17 +31,25 @@ The code is `electron/smart.cjs`.
 3. **Compute:** when exact computation is needed the model answers with a JavaScript program. The app runs it for up to 15 seconds in a sandbox with no network and no files, and what it prints is the answer. A failing program gets one fix; after that the question is solved without a program.
 4. **Compare (Team only):** up to two other models each write their own program for the same question. Two equal results are taken; if all differ, the first answer is kept and marked as not confirmed.
 
-Under each answer one line says which mode and model answered and whether a program computed it.
+Under each answer one line says which depth and model answered and whether a program computed it.
 
-## Giving and getting help
+## Giving and getting help (Pumasi mode)
 
-**Asking:** **Ask for help** under an answer shows the question that will be shared. You can edit it, and only that question goes: no attachments, no earlier conversation. Text that looks like an email address, a phone number or a key is not sent, and you are told. When another user's app takes it and solves it, the answer is added to the conversation as its own message. It can take about ten minutes, and you are told if nobody takes it. Your first request joins you; no invite code is needed.
+**Asking:** press **Pumasi mode** under an answer that is not good enough, or on the progress view once an answer has taken more than 45 seconds. Your model writes a short request from the question. The original question, attachments and earlier conversation are not sent. You can read and edit the request, and it is posted when you approve it. Your first request joins you under an anonymous device id; there is no sign-up and no invite code.
 
-**Helping:** turn on **Help automatically** under Settings → Help other users. It looks for waiting requests and solves them with your free keys. It keeps helping after you close the window as long as the app is not quit (on macOS the app stays in the Dock when its window closes; on Windows closing the window quits it). "Open the app at login" on the same screen opens the app when you sign in to your computer. Paid keys are never used and it stays under the daily limit (50,000 tokens by default). You choose which keys to lend on the same screen; check that the provider's terms allow handling other people's requests before turning one on. You can also pick requests yourself there.
+**Requests that cannot be posted:** any other user can read a posted request. So it is not posted if it contains an email address, a phone number, a resident registration number, a card number, an account number, a written-out password, a street address or a key-shaped string. Your model also judges whether the subject is sensitive (a particular person's health, money or legal trouble, sign-in details, an organisation's internal material). When a request is blocked the app says why. The relay refuses contact details and keys once more. These are rules and a model's judgement and can miss things, so read the request yourself before posting.
 
-**Points:** you get 20,000 points when you join. Helping earns the tokens you spent, and being helped spends the same. At zero you cannot ask.
+**Helping:** once you have joined, other people's requests appear as cards at the top right for 30 seconds. Several can stack. Press **Accept** and your app solves it with your free keys and sends the answer as soon as it is done. Paid keys are never used. The request you accepted and the answer you sent are kept as a conversation marked Pumasi. Before solving, your app checks the request by the same standard, and the answer is not sent if it contains your keys, contact details, or your computer's folder path, account name or computer name; you are told why. Turn the cards off with "Show request cards" under Settings → Help other users.
 
-**What is and is not visible:** the question and the answer are sealed between the asking device and the helping device. The relay handles ciphertext and points only, and the helper's screen shows a token count. No one's key leaves their device. Joining without an invite and Help automatically arrive in 0.2.5.
+**Helping automatically:** turn it on in the same place and waiting requests are solved without you pressing Accept. It keeps helping after you close the window as long as the app is not quit (on macOS the app stays in the Dock when its window closes; on Windows closing the window quits it). "Open the app at login" opens the app when you sign in. It stays under the daily limit (50,000 tokens by default). You choose which keys to lend on the same screen. Check that the provider's terms allow processing other people's requests before turning it on.
+
+**Review of the answer:** your app looks at an answer before you do. Your model checks that it answers the request, that it is not empty or nonsense, and that it is not harmful; for a calculation the app works the value out again with a program and compares. An answer that fails is not shown. The helper gets no points, you lose none, and the request is offered once more to someone else. If that fails too, you are told why. If no model was available to review, the answer is shown and marked "not reviewed".
+
+**Waiting:** if nobody accepts within about 45 seconds you are told nobody is available. Once accepted, solving can take up to ten minutes.
+
+**Points:** joining gives you 20,000 points. Helping earns the tokens you spent, and being helped spends the same. At zero you cannot ask.
+
+**What is and is not visible:** a request is public text that other users and the relay can read. The answer is encrypted so that only the asking device can open it, and the relay cannot read it. No one's key leaves their device. A 0.2.5 app keeps helping automatically with the new relay but does not show the cards.
 
 ## Measured outside the app
 
@@ -59,8 +67,8 @@ The computation results were measured once each; the gap between 9 and 8 means n
 ## Layout
 
 ```
-electron/   main process: window, IPC, provider adapters (providers.cjs), making an answer (smart.cjs), giving and getting help (pumasi.cjs), updates
-src/        React UI (main.tsx), modes (modes.tsx), running programs (code-sandbox.ts), model list (catalog.json)
+electron/   main process: window, IPC, provider adapters (providers.cjs), making an answer (smart.cjs), Pumasi mode (pumasi.cjs), updates
+src/        React UI (main.tsx), modes and depths (modes.tsx), running programs (code-sandbox.ts), model list (catalog.json)
 relay/      the relay that carries help requests (server.mjs)
 scripts/    web build, packaging, signing checks, release publishing, Playwright checks
 tests/      node:test unit tests (provider calls are mocked)
@@ -73,7 +81,7 @@ API keys are handled only in Electron's main process and never passed to the win
 ## Data
 
 - Your question and the context you chose are sent to the provider that answers. On the web they go from the browser straight to the provider, never through our server.
-- A question sent with Ask for help travels sealed to the helper's app, which sends it to the helper's own provider.
+- A Pumasi mode request is a public summary that other members and the relay can read. The answer is encrypted for the asking device only.
 - Saving conversations is off by default; when on, they are stored unencrypted on this device. Turning it off deletes the stored copy.
 - Keys added on the web stay in that browser's storage.
 

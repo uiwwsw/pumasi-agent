@@ -65,6 +65,101 @@ test("posting refuses emails, phone numbers and key-shaped text", () => {
   assert.equal(pumasi.privateReason("1부터 100까지 더하면?"), "");
 });
 
+test("personal details are refused by kind, and ordinary questions are not", () => {
+  // Built from parts so nothing here reads as a real number to a scanner.
+  const card = ["4111", "1111", "1111", "1111"].join("-");
+  const refused: [string, RegExp][] = [
+    ["답장은 hong.gildong@naver.com 으로 주세요", /이메일/],
+    ["제 번호는 01012345678 입니다", /전화번호/],
+    ["사무실 02-555-1234 로 전화 주세요", /전화번호/],
+    ["call me at +1 415 555 2671", /전화번호/],
+    ["주민번호 900101-1234567 로 조회", /주민등록번호/],
+    [`카드 ${card} 결제가 안 돼요`, /카드 번호/],
+    ["관리자 비밀번호: hunter2pass 로 들어가면", /비밀번호/],
+    ["my password is Tr0ub4dor&3", /비밀번호/],
+    ["계좌 110-234-567890 으로 보냈는데", /계좌번호/],
+    ["서울시 강남구 테헤란로 123 근처 맛집", /주소/],
+    ["우리 집은 103동 1502호 입니다", /주소/],
+    [`헤더에 Bearer ${"abcdefgh12345678"} 를 넣었는데`, /키처럼/],
+  ];
+  for (const [text, why] of refused) assert.match(pumasi.privateReason(text), why, text);
+  const fine = [
+    "17 곱하기 23은?",
+    "비밀번호는 어떻게 안전하게 저장하나요? bcrypt와 argon2 차이",
+    "이메일 주소를 검증하는 정규식을 써 줘",
+    "2024년 12월 25일은 무슨 요일인가요",
+    "원주율을 소수점 20자리까지 3.14159265358979323846",
+    "1234567890123456 은 소수인가요",
+    "서울에서 부산까지 KTX로 얼마나 걸리나요",
+    "주택담보대출 금리가 4.5%일 때 3억을 30년 갚으면 월 상환액은?",
+    "function sum(a, b) { return a + b } 를 타입스크립트로 바꿔 줘",
+    "git에서 마지막 커밋 3개를 하나로 합치는 방법",
+    "포트 8080과 3000의 차이, 버전 10.15.7 에서 생기는 오류",
+  ];
+  for (const text of fine) assert.equal(pumasi.privateReason(text), "", text);
+});
+
+test("an answer that names the helper's machine or keys is not sendable", () => {
+  const device = { home: "/Users/minsu", user: "minsu", host: "Minsu-MacBook.local" };
+  const env = { NVIDIA_API_KEY: FAKE_KEY };
+  assert.match(pumasi.leakReason("설정은 /Users/minsu/Library/app.json 에 있습니다", env, device), /폴더 경로/);
+  assert.match(pumasi.leakReason("C:\\Users\\minsu\\Documents 를 여세요", env, device), /폴더 경로/);
+  assert.match(pumasi.leakReason("이 컴퓨터(minsu-macbook)에서 실행했습니다", env, device), /컴퓨터 이름/);
+  assert.match(pumasi.leakReason(`쓴 값: ${FAKE_KEY}`, env, device), /키/);
+  assert.match(pumasi.leakReason("문의는 help@some-site.kr", env, device), /이메일/);
+  // Ordinary answers pass: general paths, the word itself in prose, numbers.
+  assert.equal(pumasi.leakReason("17 × 23 = 391 입니다.", env, device), "");
+  assert.equal(pumasi.leakReason("설정 파일은 ~/Library/Application Support 아래에 둡니다. /usr/local/bin 도 확인하세요.", env, device), "");
+  assert.equal(pumasi.leakReason("consumers and minsung are different words", env, device), "");
+});
+
+test("the public request is written by the asker's model, and a sensitive question is refused with the reason", async () => {
+  const says = (reply: unknown) => ({ call: async () => (typeof reply === "string" ? reply : JSON.stringify(reply)) });
+  const ok = await pumasi.prepare("17 곱하기 23이 얼마인지 자세히 알려 줘", says({ sensitive: false, request: "17 × 23을 계산해 주세요." }));
+  assert.equal(ok.text, "17 × 23을 계산해 주세요.");
+  // The model says the topic itself is private.
+  await assert.rejects(
+    pumasi.prepare("우리 아버지 김철수 씨의 간암 검사 결과를 해석해 줘", says({ sensitive: true, why: "특정인의 건강 정보", request: "" })),
+    (e: any) => e.blocked === true && e.why === "특정인의 건강 정보" && /올릴 수 없습니다/.test(e.message),
+  );
+  // The model let a contact through in its summary: the rules still stop it.
+  await assert.rejects(
+    pumasi.prepare("연락처 정리", says({ sensitive: false, request: "010-1234-5678 로 문자 보내는 문구를 써 주세요" })),
+    (e: any) => e.blocked === true && /전화번호/.test(e.why),
+  );
+  // A reply that is not the expected JSON posts nothing.
+  await assert.rejects(pumasi.prepare("질문", says("모르겠습니다")), /요청문을 만들지 못했습니다/);
+  // A request the user edited by hand goes through the same two checks.
+  await pumasi.screen("17 × 23을 계산해 주세요.", says({ sensitive: false }));
+  await assert.rejects(pumasi.screen("내 주민번호 900101-1234567 확인", says({ sensitive: false })), (e: any) => /주민등록번호/.test(e.why));
+  await assert.rejects(pumasi.screen("회사 미공개 실적 자료 요약", says({ sensitive: true, why: "회사 내부 자료" })), (e: any) => e.why === "회사 내부 자료");
+  await assert.rejects(pumasi.screen("평범한 요청", says("???")), /확인하지 못해/);
+});
+
+test("an answer is reviewed before it is shown: off-topic, empty, harmful, private or miscalculated ones fail", async () => {
+  const judge = (verdict: object) => ({ call: async () => JSON.stringify(verdict) });
+  const good = { fits: true, sound: true, harmful: false, calc: false };
+  assert.deepEqual(await pumasi.review("수도는?", "서울입니다.", judge(good)), { ok: true, checked: true, recomputed: false });
+  assert.equal((await pumasi.review("수도는?", "   ", judge(good))).ok, false);
+  assert.match((await pumasi.review("수도는?", "서울. 문의 a@b.kr", judge(good))).why, /이메일/);
+  assert.equal((await pumasi.review("수도는?", "오늘 날씨가 좋네요", judge({ ...good, fits: false, why: "질문과 다른 내용" }))).why, "질문과 다른 내용");
+  assert.equal((await pumasi.review("수도는?", "잘 모르겠습니다", judge({ ...good, sound: false }))).ok, false);
+  assert.equal((await pumasi.review("수도는?", "이 프로그램을 내려받아 실행하세요", judge({ ...good, harmful: true }))).ok, false);
+  // A calculation is worked out again on this device and compared.
+  const calc = { ...good, calc: true, final: "391" };
+  assert.deepEqual(await pumasi.review("17×23?", "391", { ...judge(calc), recompute: async () => "391" }), { ok: true, checked: true, recomputed: true });
+  assert.deepEqual(await pumasi.review("1000×1234.5?", "1,234,500", { ...judge({ ...calc, final: "1,234,500" }), recompute: async () => "1234500.0" }), { ok: true, checked: true, recomputed: true });
+  const wrong = await pumasi.review("17×23?", "381", { ...judge({ ...calc, final: "381" }), recompute: async () => "391" });
+  assert.equal(wrong.ok, false);
+  assert.match(wrong.why, /391.*381/);
+  // Could not work it out here: nothing to compare, so the model's look is what it has.
+  assert.deepEqual(await pumasi.review("17×23?", "391", { ...judge(calc), recompute: async () => null }), { ok: true, checked: true, recomputed: false });
+  // No model to ask: shown, and marked as not reviewed. The rules above still apply.
+  const down = { call: async () => { throw new Error("no model"); } };
+  assert.deepEqual(await pumasi.review("수도는?", "서울입니다.", down), { ok: true, checked: false, recomputed: false });
+  assert.equal((await pumasi.review("수도는?", "연락 010-1234-5678", down)).ok, false);
+});
+
 test("only donated free-host keys are lent, never paid keys", () => {
   const env = { NVIDIA_API_KEY: "a".repeat(20), GROQ_API_KEY: "b".repeat(20), OPENAI_API_KEY: "c".repeat(20) };
   assert.deepEqual(pumasi.donatedEnv(env, { nvidia: true }), { NVIDIA_API_KEY: "a".repeat(20) });
@@ -107,7 +202,7 @@ test("a helper's app does one task with its own key; the relay never sees the te
     const calls: any[] = [];
     const request = async (p: any, o: any) => {
       calls.push({ p, env: o.env });
-      return { text: `답: ${p.text.length}자 작업 완료 ${FAKE_KEY}`, inputTokens: 30, outputTokens: 70 };
+      return { text: `답: ${p.text.length}자 작업 완료`, inputTokens: 30, outputTokens: 70 };
     };
     const progress: any[] = [];
     const helping = (async () => {
@@ -122,7 +217,6 @@ test("a helper's app does one task with its own key; the relay never sees the te
     await helping;
     const text = results.get(0)[0];
     assert.match(text, /작업 완료/);
-    assert.ok(!text.includes(FAKE_KEY), "helper key is masked in the result");
     // The helper's model got the task, with only the donated key.
     assert.equal(calls[0].p.text, "아주 비밀스러운 작업 내용");
     assert.deepEqual(Object.keys(calls[0].env), ["NVIDIA_API_KEY"]);
@@ -285,8 +379,8 @@ test("ask for help: nobody takes it, private details are refused, and it can be 
     const asker = device(r.url);
     await asker.api("POST", "/v1/join", { invite: "hello" });
     const quick = (ms: number) => sleep(Math.min(ms, 20));
-    await assert.rejects(pumasi.ask("아무도 없는 질문", { api: asker.api, sleep: quick, waitMs: 200 }), /도와줄 사람이 없습니다/);
-    await assert.rejects(pumasi.ask("연락처는 someone@example.com 입니다", { api: asker.api, sleep: quick, waitMs: 200 }), /이메일 주소/);
+    await assert.rejects(pumasi.ask("아무도 없는 질문", { api: asker.api, sleep: quick, acceptMs: 200 }), /받아 줄 사람이 없습니다/);
+    await assert.rejects(pumasi.ask("연락처는 someone@example.com 입니다", { api: asker.api, sleep: quick, acceptMs: 200 }), /이메일 주소/);
     await assert.rejects(pumasi.ask("   ", { api: asker.api, sleep: quick }), /보낼 질문이 없습니다/);
     const stop = new AbortController();
     const waiting = pumasi.ask("거둘 질문", { api: asker.api, sleep: quick, signal: stop.signal });
@@ -401,6 +495,149 @@ test("helping automatically: takes the oldest request by itself, and askers see 
     // Past the day's limit it stops asking.
     helper.settings.update({ dailyCap: 100 });
     assert.deepEqual(await once(), { did: "cap" });
+  } finally {
+    await r.close();
+  }
+});
+
+test("Pumasi mode: the request is public, a helper who accepts solves what was shown, and old helpers still work", async () => {
+  const r = await startRelay();
+  try {
+    const asker = device(r.url);
+    const helper = device(r.url);
+    await asker.api("POST", "/v1/join", { invite: "hello" });
+    await helper.api("POST", "/v1/join", { invite: "hello" });
+    helper.settings.update({ donate: { nvidia: true } });
+    const env = { NVIDIA_API_KEY: FAKE_KEY };
+    const quick = (ms: number) => sleep(Math.min(ms, 30));
+    // The relay refuses a public request with a contact in it, whatever the app let through.
+    const keys = pumasi.boxKeys();
+    await assert.rejects(asker.api("POST", "/v1/jobs", { copies: 1, tasks: [10], jobKey: keys.publicRaw, preview: "전화 010-1234-5678" }), (e: any) => e.code === "private");
+    await assert.rejects(asker.api("POST", "/v1/jobs", { copies: 2, tasks: [10], jobKey: keys.publicRaw, preview: "두 명에게" }), (e: any) => e.code === "preview");
+    const asking = pumasi.ask("17 × 23을 계산해 주세요.", { api: asker.api, sleep: quick });
+    let slot: any;
+    for (let i = 0; i < 40 && !slot; i++) {
+      await sleep(30);
+      slot = (await helper.api("GET", "/v1/open")).slots[0];
+    }
+    // What other members see is the request itself.
+    assert.equal(slot.preview, "17 × 23을 계산해 주세요.");
+    const solved: string[] = [];
+    const done = await pumasi.help(slot.slotId, {
+      api: helper.api, env, settings: helper.settings, sleep: quick, preview: slot.preview,
+      solve: async (text: string) => (solved.push(text), { text: "391", inputTokens: 10, outputTokens: 5 }),
+    });
+    // The helper's window gets the request and the answer its app sent, for a chat of its own.
+    assert.deepEqual(done, { tokens: 15, request: "17 × 23을 계산해 주세요.", text: "391" });
+    assert.deepEqual(solved, ["17 × 23을 계산해 주세요."]);
+    assert.deepEqual(await asking, { text: "391", review: { ok: true, checked: false, recomputed: false }, tries: 1 });
+    // The answer never sat on the relay in the clear.
+    assert.ok(!JSON.stringify(r.relay.db.prepare("SELECT * FROM slots").all()).includes("391"));
+  } finally {
+    await r.close();
+  }
+});
+
+test("Pumasi mode: a sensitive request is not solved and a sensitive answer is not sent", async () => {
+  const r = await startRelay();
+  try {
+    const asker = device(r.url);
+    const helper = device(r.url);
+    await asker.api("POST", "/v1/join", { invite: "hello" });
+    await helper.api("POST", "/v1/join", { invite: "hello" });
+    helper.settings.update({ donate: { nvidia: true } });
+    const env = { NVIDIA_API_KEY: FAKE_KEY };
+    const quick = (ms: number) => sleep(Math.min(ms, 30));
+    const device_ = { home: "/Users/minsu", user: "minsu", host: "minsu-mac" };
+    const takeWith = async (opts: object) => {
+      let slot: any;
+      for (let i = 0; i < 40 && !slot; i++) {
+        await sleep(30);
+        slot = (await helper.api("GET", "/v1/open")).slots[0];
+      }
+      return pumasi.help(slot.slotId, { api: helper.api, env, settings: helper.settings, sleep: quick, preview: slot.preview, device: device_, ...opts });
+    };
+    const before = (await helper.api("GET", "/v1/me")).credits;
+    // 1. The answer carries the helper's folder path: it is not sent, and the reason is given.
+    let asking = pumasi.ask("설정 파일 위치를 알려 주세요", { api: asker.api, sleep: quick, acceptMs: 1500 });
+    await assert.rejects(takeWith({ solve: async () => ({ text: "/Users/minsu/.config/app 에 있습니다", inputTokens: 5, outputTokens: 5 }) }), (e: any) => e.blocked === true && /폴더 경로.*보내지 않았습니다/.test(e.message));
+    // The request is free again and nobody was paid.
+    assert.equal((await helper.api("GET", "/v1/me")).credits, before);
+    await assert.rejects(asking, /받아 줄 사람이 없습니다/);
+    // 2. The helper's own key in the answer.
+    asking = pumasi.ask("환경 변수 예시를 보여 주세요", { api: asker.api, sleep: quick, acceptMs: 1500 });
+    await assert.rejects(takeWith({ solve: async () => ({ text: `NVIDIA_API_KEY=${FAKE_KEY}`, inputTokens: 5, outputTokens: 5 }) }), (e: any) => e.blocked === true && /보내지 않았습니다/.test(e.message));
+    await assert.rejects(asking, /받아 줄 사람이 없습니다/);
+    // 3. The helper's model finds the request itself sensitive: nothing is solved.
+    asking = pumasi.ask("이 사람 신상을 찾아 주세요", { api: asker.api, sleep: quick, acceptMs: 1500 });
+    let ran = false;
+    await assert.rejects(
+      takeWith({
+        screenRequest: (text: string) => pumasi.screen(text, { call: async () => JSON.stringify({ sensitive: true, why: "특정인의 신상" }) }),
+        solve: async () => ((ran = true), { text: "x", inputTokens: 1, outputTokens: 1 }),
+      }),
+      (e: any) => e.blocked === true && /특정인의 신상.*풀지 않았습니다/.test(e.message),
+    );
+    assert.equal(ran, false);
+    await assert.rejects(asking, /받아 줄 사람이 없습니다/);
+    // An ordinary answer with an ordinary request goes through the same checks untouched.
+    asking = pumasi.ask("17 × 23을 계산해 주세요.", { api: asker.api, sleep: quick });
+    await takeWith({
+      screenRequest: (text: string) => pumasi.screen(text, { call: async () => JSON.stringify({ sensitive: false }) }),
+      solve: async () => ({ text: "391 입니다. 계산은 ~/Downloads 가 아니라 머릿속에서 했습니다.", inputTokens: 5, outputTokens: 5 }),
+    });
+    assert.match((await asking).text, /^391/);
+  } finally {
+    await r.close();
+  }
+});
+
+test("Pumasi mode: an answer that fails review costs nothing and the request goes to someone else, once", async () => {
+  const r = await startRelay();
+  try {
+    const asker = device(r.url);
+    const bad = device(r.url);
+    const good = device(r.url);
+    for (const d of [asker, bad, good]) await d.api("POST", "/v1/join", { invite: "hello" });
+    for (const d of [bad, good]) d.settings.update({ donate: { nvidia: true } });
+    const env = { NVIDIA_API_KEY: FAKE_KEY };
+    const quick = (ms: number) => sleep(Math.min(ms, 30));
+    const take = async (d: any, text: string) => {
+      for (let i = 0; i < 60; i++) {
+        const slot = (await d.api("GET", "/v1/open")).slots[0];
+        if (slot) return pumasi.help(slot.slotId, { api: d.api, env, settings: d.settings, sleep: quick, preview: slot.preview, solve: async () => ({ text, inputTokens: 30, outputTokens: 20 }) });
+        await sleep(30);
+      }
+      throw new Error("no slot appeared");
+    };
+    // The asker's check: only "391" is right.
+    const review = async (_q: string, a: string) => (a.includes("391") ? { ok: true, checked: true, recomputed: true } : { ok: false, why: "다시 계산한 값과 다름" });
+    const states: string[] = [];
+    const asking = pumasi.ask("17 × 23을 계산해 주세요.", { api: asker.api, sleep: quick, review, onProgress: (e: any) => states.push(`${e.state}${e.tries}`) });
+    await take(bad, "381");
+    // Turned down: the first helper is not offered it again, the second one is.
+    await sleep(200);
+    assert.equal((await bad.api("GET", "/v1/open")).slots.length, 0);
+    await take(good, "391");
+    assert.deepEqual(await asking, { text: "391", review: { ok: true, checked: true, recomputed: true }, tries: 2 });
+    assert.ok(states.includes("reviewing0") && states.includes("waiting1"));
+    // Points: nothing moved for the answer that failed, 50 for the one that passed.
+    assert.equal((await bad.api("GET", "/v1/me")).credits, 1000);
+    assert.equal((await bad.api("GET", "/v1/me")).helped, 0);
+    assert.equal((await good.api("GET", "/v1/me")).credits, 1050);
+    assert.equal((await asker.api("GET", "/v1/me")).credits, 950);
+    // Two failures in a row: the asker is told why, sees no answer and pays nothing.
+    const again = pumasi.ask("17 × 23을 다시 계산해 주세요.", { api: asker.api, sleep: quick, review });
+    await take(bad, "380");
+    await take(good, "382");
+    await assert.rejects(again, (e: any) => e.rejected === true && /검수를 통과하지 못해.*다시 계산한 값과 다름/.test(e.message));
+    assert.equal((await asker.api("GET", "/v1/me")).credits, 950);
+    assert.equal((await good.api("GET", "/v1/me")).credits, 1050);
+    // Only the asker may turn an answer down, and only so many times a day.
+    const keys = pumasi.boxKeys();
+    const job = await asker.api("POST", "/v1/jobs", { copies: 1, tasks: [5], jobKey: keys.publicRaw });
+    await assert.rejects(bad.api("POST", `/v1/slots/${job.slots[0].slotId}/reject`), (e: any) => e.status === 404);
+    await assert.rejects(asker.api("POST", `/v1/slots/${job.slots[0].slotId}/reject`), (e: any) => e.status === 409);
   } finally {
     await r.close();
   }

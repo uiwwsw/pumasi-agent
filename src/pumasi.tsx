@@ -178,10 +178,27 @@ export function PumasiPanel() {
     <section className="secret-settings pumasi-panel" aria-label={t("Pitch in")}>
       <p className="small-copy">
         {t(
-          "다른 사용자가 Ask for help로 올린 질문을 내 앱이 내 무료 키로 풀어 답만 돌려줍니다. 질문과 답은 암호화되어 이 화면에도 보이지 않습니다. 도운 만큼 점수가 쌓이고, 그 점수로 나도 도움을 받습니다.",
+          "다른 사용자가 Pumasi mode로 올린 요청을 내 앱이 내 무료 키로 풀어 답을 돌려줍니다. 요청이나 답에 개인정보나 내 컴퓨터 정보가 있으면 풀지도 보내지도 않습니다. 도운 만큼 점수가 쌓이고, 그 점수로 나도 요청합니다.",
         )}
       </p>
 
+      <label className="setting-row">
+        <span>
+          <strong>{t("요청 카드 받기")}</strong>
+          <small>
+            {t("다른 사용자의 요청이 화면 오른쪽 위에 30초 동안 뜹니다. 수락을 눌러야 내 앱이 풉니다. 가입한 뒤부터 보입니다.")}
+          </small>
+        </span>
+        <input
+          type="checkbox"
+          aria-label={t("요청 카드 받기")}
+          checked={state?.notify !== false}
+          disabled={!state}
+          onChange={(e) => {
+            bridge.update({ notify: e.target.checked }).then(setState).catch(fail);
+          }}
+        />
+      </label>
       <label className="setting-row">
         <span>
           <strong>{t("자동으로 돕기")}</strong>
@@ -245,10 +262,12 @@ export function PumasiPanel() {
               <div className="secret-row" key={slot.slotId}>
                 <div className="secret-head">
                   <span>
-                    {t("작업 · 약 {chars}자 · {min}분 전", {
-                      chars: slot.size,
-                      min: Math.max(0, Math.round((Date.now() - slot.postedAt) / 60000)),
-                    })}
+                    {slot.preview
+                      ? slot.preview.slice(0, 120)
+                      : t("작업 · 약 {chars}자 · {min}분 전", {
+                          chars: slot.size,
+                          min: Math.max(0, Math.round((Date.now() - slot.postedAt) / 60000)),
+                        })}
                   </span>
                 </div>
                 <div className="secret-actions">
@@ -257,7 +276,7 @@ export function PumasiPanel() {
                     disabled={helping}
                     onClick={() => handleHelp(slot.slotId)}
                   >
-                    {t("Pitch in")}
+                    {slot.preview ? t("수락") : t("Pitch in")}
                   </button>
                 </div>
               </div>
