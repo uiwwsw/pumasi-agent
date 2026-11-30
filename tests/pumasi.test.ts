@@ -642,3 +642,24 @@ test("Pumasi mode: an answer that fails review costs nothing and the request goe
     await r.close();
   }
 });
+
+test("askers are told how many apps would show their request right now", async () => {
+  const r = await startRelay();
+  try {
+    const asker = device(r.url);
+    const viewer = device(r.url);
+    const lurker = device(r.url);
+    for (const d of [asker, viewer, lurker]) await d.api("POST", "/v1/join", { invite: "hello" });
+    assert.equal((await asker.api("GET", "/v1/me")).watching, 0);
+    // Listing requests without showing them (an older app counting them) is not watching.
+    await lurker.api("GET", "/v1/open");
+    assert.equal((await asker.api("GET", "/v1/me")).watching, 0);
+    // An app that shows requests to its user counts for others, not for itself.
+    await viewer.api("GET", "/v1/open?watch=1");
+    assert.equal((await asker.api("GET", "/v1/me")).watching, 1);
+    assert.equal((await viewer.api("GET", "/v1/me")).watching, 0);
+    assert.equal((await asker.api("GET", "/v1/me")).helpers, 0);
+  } finally {
+    await r.close();
+  }
+});

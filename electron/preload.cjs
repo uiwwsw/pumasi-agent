@@ -23,7 +23,7 @@ contextBridge.exposeInMainWorld("auroraAI", {
     state: () => ipcRenderer.invoke("aurora:pumasi-state"),
     update: (patch) => ipcRenderer.invoke("aurora:pumasi-update", patch),
     join: (invite) => ipcRenderer.invoke("aurora:pumasi-join", invite),
-    open: () => ipcRenderer.invoke("aurora:pumasi-open"),
+    open: (watch) => ipcRenderer.invoke("aurora:pumasi-open", watch === true),
     help: (slotId) => ipcRenderer.invoke("aurora:pumasi-help", slotId),
     // Pumasi mode: the user's model writes a public request from the question, other users see
     // it, and the answer comes back to the asker after this app looked it over.

@@ -232,12 +232,14 @@ export type PumasiState = {
   auto: boolean;
   /** Show other users' requests as they arrive, to accept or let pass. */
   notify?: boolean;
+  /** The window may join by itself once a free key is connected. */
+  autoJoin?: boolean;
   /** Whether the system opens the app at login; null where the app cannot set that. */
   openAtLogin: boolean | null;
   /** Which hosts have a saved key on this device. */
   keys: Record<PumasiHost, boolean>;
   /** Points from the relay, when it answered. */
-  me?: { credits: number; helped: number; used: number; /** Other apps helping by themselves right now. */ helpers?: number };
+  me?: { credits: number; helped: number; used: number; /** Other apps helping by themselves right now. */ helpers?: number; /** Other apps showing requests to their user right now. */ watching?: number };
   /** Why the relay could not be reached, if it could not. */
   error?: string;
 };
@@ -335,7 +337,8 @@ export interface AIBridge {
       openAtLogin?: boolean;
     }): Promise<PumasiState>;
     join(invite: string): Promise<PumasiState>;
-    open(): Promise<PumasiSlot[]>;
+    /** watch: the list is being shown to the user as cards, which the relay tells askers about. */
+    open(watch?: boolean): Promise<PumasiSlot[]>;
     /** request and text come back for a public request: what was asked and what this app sent. */
     help(slotId: string): Promise<{ tokens: number; request?: string; text?: string }>;
     onProgress(fn: (e: PumasiProgress) => void): () => void;

@@ -290,7 +290,7 @@ function App() {
   // Counts up to open the model list under the message box from elsewhere (settings).
   const [showModels, setShowModels] = useState(0);
   // What the user has to spend on help: earned by helping others, spent by asking.
-  const [points, setPoints] = useState<{ joined: boolean; credits?: number; helpers?: number } | null>(null);
+  const [points, setPoints] = useState<{ joined: boolean; credits?: number; helpers?: number; watching?: number } | null>(null);
   const openHelp = (question: string) => {
     if (help?.waiting) return setNotice(t("이미 도움을 요청하는 중입니다."));
     const bridge = window.auroraAI?.pumasi;
@@ -300,7 +300,7 @@ function App() {
     if (!bridge) return;
     bridge
       .state()
-      .then((st) => setPoints({ joined: st.joined, credits: st.me?.credits, helpers: st.me?.helpers }))
+      .then((st) => setPoints({ joined: st.joined, credits: st.me?.credits, helpers: st.me?.helpers, watching: st.me?.watching }))
       .catch(() => setPoints(null));
     const mine = (h: typeof help) => (h && h.question === question && !h.waiting ? h : null);
     bridge
@@ -1524,9 +1524,9 @@ function App() {
                   )}
                   {points?.joined && points.helpers !== undefined && !help?.blocked && (
                     <p className="small-copy help-helpers">
-                      {points.helpers > 0
-                        ? t("지금 자동으로 돕는 앱이 {n}개 있습니다.", { n: points.helpers })
-                        : t("지금 자동으로 돕는 앱이 없습니다. 30초 안에 수락하는 사람이 없으면 알려 드립니다.")}
+                      {points.helpers > 0 || (points.watching ?? 0) > 0
+                        ? t("지금 요청이 뜨는 앱 {w}개, 자동으로 돕는 앱 {h}개.", { w: points.watching ?? 0, h: points.helpers })
+                        : t("지금 요청을 받을 앱이 없습니다. 올려도 수락할 사람이 없을 수 있습니다.")}
                     </p>
                   )}
                   <div className="help-confirm-actions">

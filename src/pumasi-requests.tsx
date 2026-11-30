@@ -55,22 +55,38 @@ export function PumasiRequests({
     let alive = true;
     let timer: ReturnType<typeof setTimeout>;
     let watch = { joined: false, notify: false, at: 0 };
+    let triedJoin = false;
     const round = async () => {
       let wait = IDLE_POLL_MS;
       try {
         // Whether to look at all is read again once a minute, so a switch in settings takes hold.
         if (Date.now() - watch.at >= IDLE_POLL_MS) {
-          const st = await bridge.state();
+          let st = await bridge.state();
+          // A device that could help (it has a free key) joins by itself, so other people's
+          // requests reach it. Nothing of its keys is used until the user accepts a request,
+          // and turning the cards off in settings stops this.
+          if (!st.joined && st.autoJoin && st.notify !== false && !triedJoin && Object.values(st.keys ?? {}).some(Boolean)) {
+            triedJoin = true;
+            st = await bridge.join("").catch(() => st);
+          }
           watch = { joined: st.joined, notify: st.notify !== false, at: Date.now() };
         }
         if (watch.joined && !document.hidden) {
-          const slots = await bridge.open();
+          const slots = await bridge.open(watch.notify);
           if (!alive) return;
           onCount(slots.length);
           if (watch.notify) {
             wait = POLL_MS;
             const fresh = slots.filter((s) => s.preview && !seen.current.has(s.slotId));
             for (const s of fresh) seen.current.add(s.slotId);
+            // The app is open but not in front: say so through the system, once per request.
+            if (fresh.length && !document.hasFocus())
+              try {
+                const note = new Notification(t("푸마시 요청이 왔습니다"), { body: String(fresh[0].preview).slice(0, 140) });
+                note.onclick = () => window.focus();
+              } catch {
+                // No system notifications here: the card is still shown.
+              }
             if (fresh.length)
               setCards((list) => [
                 ...list,
