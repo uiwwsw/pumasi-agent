@@ -65,7 +65,7 @@ try {
   // Settings: keys first, models folded under Advanced with Auto as the default.
   await settings();
   // The running version is shown, and it is the one in package.json.
-  await expect(page.locator(".app-version")).toHaveText(`Pumasi Agent ${JSON.parse(await readFile("package.json", "utf8")).version}`);
+  await expect(page.locator(".app-version")).toHaveText(`푸마시 에이전트 ${JSON.parse(await readFile("package.json", "utf8")).version}`);
   await page.locator("summary", { hasText: "고급: 모델" }).click();
   await expect(page.getByText("답할 모델은 입력창 아래 메뉴의", { exact: false })).toBeVisible();
   await expect(page.getByText("실제 API 사용", { exact: true })).toHaveCount(0);
@@ -226,7 +226,7 @@ try {
   // The board says what is happening, shows the finished part at once, and can finish early.
   await send("두 문제를 풀어 줘");
   await expect(page.locator(".ask-progress")).toContainText("2개로 나눠 푸는 중 · 1개 끝남");
-  await expect(page.locator(".ask-progress .mode-chip")).toHaveText("Pumasi mode");
+  await expect(page.locator(".ask-progress .mode-chip")).toHaveText("푸마시");
   await expect(page.locator(".message.assistant").last()).toContainText("첫 문제의 답");
   await page.waitForTimeout(400);
   await page.screenshot({ path: "artifacts/aurora-split.png" });

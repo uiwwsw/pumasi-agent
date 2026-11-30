@@ -10,6 +10,6 @@ test("conversationMarkdown formats title and messages correctly", () => {
   ]);
   assert.equal(
     result,
-    "# T\n\n**나**\n\nq\n\n**Pumasi Agent**\n\na\n",
+    "# T\n\n**나**\n\nq\n\n**푸마시 에이전트**\n\na\n",
   );
 });

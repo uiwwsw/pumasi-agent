@@ -178,7 +178,7 @@ export function PumasiPanel() {
     <section className="secret-settings pumasi-panel" aria-label={t("Pitch in")}>
       <p className="small-copy">
         {t(
-          "다른 사용자가 Pumasi mode로 올린 요청을 내 앱이 내 무료 키로 풀어 답을 돌려줍니다. 요청이나 답에 개인정보나 내 컴퓨터 정보가 있으면 풀지도 보내지도 않습니다. 도운 만큼 점수가 쌓이고, 그 점수로 나도 요청합니다.",
+          "다른 사용자가 푸마시로 올린 요청을 내 앱이 내 무료 키로 풀어 답을 돌려줍니다. 요청이나 답에 개인정보나 내 컴퓨터 정보가 있으면 풀지도 보내지도 않습니다. 도운 만큼 점수가 쌓이고, 그 점수로 나도 요청합니다.",
         )}
       </p>
 

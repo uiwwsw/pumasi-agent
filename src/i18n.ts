@@ -46,11 +46,12 @@ export function t(ko: string, vars?: Record<string, string | number>) {
     ? s.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m))
     : s;
 }
-export const appName = () => (lang === "en" ? "Pumasi Agent" : "Pumasi Agent");
+// Korean screens write the name in Hangul; the installed app keeps its English product name.
+export const appName = () => (lang === "en" ? "Pumasi Agent" : "푸마시 에이전트");
 
 /** Model names from the catalog in the current language: "(무료)" -> "(free)" and so on. */
 export function modelName(name: string) {
-  if (lang !== "en") return name;
+  if (lang !== "en") return name.replace(/^Pumasi mode$/, "푸마시");
   return name
     .replace(/^자동$/, "Auto")
     .replace("(무료 한도)", "(free tier)")

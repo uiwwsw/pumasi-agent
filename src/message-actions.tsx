@@ -1,13 +1,13 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Copy, Check, Share2 } from "lucide-react";
-import { t } from "./i18n";
+import { appName, t } from "./i18n";
 
 export function conversationMarkdown(title: string, messages: { role: "user" | "assistant"; text: string }[]): string {
   const lines = ["# " + title];
   for (const msg of messages) {
     const text = msg.text.trim();
     if (!text) continue;
-    const speaker = msg.role === "user" ? "**" + t("나") + "**" : "**Pumasi Agent**";
+    const speaker = msg.role === "user" ? "**" + t("나") + "**" : "**" + appName() + "**";
     lines.push("", speaker, "", text);
   }
   return lines.join("\n") + "\n";

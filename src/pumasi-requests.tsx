@@ -139,7 +139,7 @@ export function PumasiRequests({
           <article className={`pumasi-request ${c.phase}`} key={c.slotId}>
             <header>
               <PumasiMark />
-              <strong>Pumasi mode</strong>
+              <strong>{t("푸마시")}</strong>
               {c.phase === "offer" && <span className="pumasi-request-left">{t("{n}초", { n: left })}</span>}
               {c.phase !== "working" && (
                 <button
