@@ -3225,3 +3225,40 @@ html[data-theme="dark"] .pumasi-request.failed .pumasi-request-note {
   font-size: 13px;
   color: var(--muted);
 }
+
+/* One line above the message box: get the app (web) or sign in (app) */
+.nudge {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 8px;
+  padding: 0 4px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.nudge > span {
+  flex: 1;
+  min-width: 0;
+}
+.nudge > a,
+.nudge > button:not(.icon-button) {
+  flex-shrink: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  color: var(--accent);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.nudge .icon-button {
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+}
+.nudge .pumasi-login-code {
+  margin: 0 0 0 8px;
+}

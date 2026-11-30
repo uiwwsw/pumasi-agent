@@ -4,7 +4,7 @@ Pumasi Agent is a desktop AI workspace maintained by uiwwsw. This document descr
 
 ## Local data
 
-Conversation history is stored on the device when local saving is enabled. Model preferences are also stored locally. Removing the desktop application's local data removes those local copies. Uninstalling the Windows application does not automatically remove its existing application data.
+Conversation history is stored on the device when local saving is enabled. Saving is on by default in the desktop app and can be turned off in settings, which deletes the stored copy; in the browser version it is off until turned on. Model preferences are also stored locally. Removing the desktop application's local data removes those local copies. Uninstalling the Windows application does not automatically remove its existing application data.
 
 Provider credentials are loaded from the process environment or the application's local configuration. They are not included in distributed installers. Keep credentials private and revoke them through the issuing provider when necessary.
 

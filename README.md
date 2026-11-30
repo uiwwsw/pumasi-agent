@@ -58,7 +58,7 @@ What the app has today: another user's app answers one whole question. Not built
 - OpenAI, Anthropic, Gemini, Ollama and any OpenAI-compatible server
 - Token usage after each answer, as the provider reports it. Nothing is guessed before sending.
 - Failed, empty or cut-off answers are retried, then passed to another model
-- Conversations you can group, archive and restore; saving stays on your device and is off by default
+- Conversations you can group, archive and restore; saving stays on your device (on by default in the desktop app, off on the web)
 - English and Korean interface; signed and notarized for macOS, installer for Windows, automatic updates
 - Update channels: Stable, Beta and Alpha (Help → Update channel)
 - The version you are running is at the bottom of Settings

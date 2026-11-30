@@ -300,5 +300,10 @@
   "점수는 계정에 남고, 이 기기는 점수 없이 다시 시작합니다.": "The points stay with the account; this device starts again with none.",
   "로그아웃": "Sign out",
   "그만두기": "Stop",
-  "로그인": "Sign in"
+  "로그인": "Sign in",
+  "설치 앱에서는 막힌 질문을 다른 사용자에게 물어보는 푸마시와, 폴더의 파일을 고치는 코드 모드를 쓸 수 있습니다.": "The desktop app adds Pumasi mode, for asking other users when you are stuck, and code mode, for editing files in a folder.",
+  "앱 받기": "Get the app",
+  "@{name}(으)로 로그인했습니다.": "Signed in as @{name}.",
+  "브라우저에 열린 GitHub 화면에 이 코드를 입력하세요:": "Type this code on the GitHub page that opened in your browser:",
+  "GitHub로 로그인하면 점수가 다른 기기에서도 이어지고, 요청과 답에 내 이름이 보입니다.": "Sign in with GitHub to keep your points across devices and show your name on requests and answers."
 }
