@@ -84,7 +84,7 @@ Only what a measurement supports goes in. Taken out so far: a team mode where a 
 
 ## Use it
 
-**On the web:** [pumasi-agent.vercel.app/app](https://pumasi-agent.vercel.app/app/). Chat and the two depths and Team, with your own keys. Keys are stored in that browser only and your questions go from the browser straight to each provider, never through our server. NVIDIA blocks calls from web pages, so on the web the Nemotron models run through an OpenRouter key. Code mode and Pumasi mode need the desktop app.
+**On the web:** [pumasi-agent.vercel.app/app](https://pumasi-agent.vercel.app/app/). Chat and the two depths and Team, with your own keys. Keys are stored in that browser only and your questions go from the browser straight to each provider, never through our server. NVIDIA blocks calls from web pages, so on the web the Nemotron models run through an OpenRouter key. On the web Pumasi mode can ask but not help; helping others and code mode need the desktop app.
 
 **Desktop (macOS, Windows):** [yatko.app/uiwwsw/pumasi-agent](https://yatko.app/uiwwsw/pumasi-agent) picks the installer for your computer from the latest release. Every version and file is on the [releases page](https://github.com/uiwwsw/pumasi-agent/releases).
 

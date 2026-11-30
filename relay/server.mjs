@@ -73,6 +73,9 @@ export function createRelay({
   // looked up. Without a client id nobody can sign in.
   githubClientId = "",
   github = githubUser,
+  // Web pages allowed to call this relay from a browser, as exact origins
+  // ("https://pumasi-agent.vercel.app"). The desktop app sends no Origin and is not affected.
+  origins = [],
 } = {}) {
   const db = new DatabaseSync(file);
   db.exec(`
@@ -398,12 +401,27 @@ export function createRelay({
     "unknown";
 
   async function handle(req, res) {
+    // A browser names the page a call comes from. Only listed pages get an answer they can read;
+    // a call from any other page is refused before it is looked at. Signing still decides who it is.
+    const origin = req.headers.origin;
+    const cors = typeof origin === "string" && origins.includes(origin) ? { "access-control-allow-origin": origin, vary: "Origin" } : {};
     const send = (status, value) => {
-      res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" });
+      res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store", ...cors });
       res.end(JSON.stringify(value));
     };
     try {
       if (req.method === "GET" && req.url === "/health") return send(200, { ok: true });
+      if (origin !== undefined && !cors.vary) throw fail(403, "origin");
+      // The browser asks first whether the signed headers may be sent.
+      if (req.method === "OPTIONS") {
+        res.writeHead(204, {
+          ...cors,
+          "access-control-allow-methods": "GET, POST, DELETE",
+          "access-control-allow-headers": "content-type, x-pumasi-id, x-pumasi-ts, x-pumasi-sig",
+          "access-control-max-age": "600",
+        });
+        return res.end();
+      }
       const chunks = [];
       let size = 0;
       for await (const c of req) {
@@ -451,6 +469,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     open: process.env.PUMASI_OPEN === "1",
     trustProxy: process.env.PUMASI_TRUST_PROXY === "1",
     githubClientId: process.env.PUMASI_GITHUB_CLIENT_ID ?? "",
+    origins: (process.env.PUMASI_ORIGINS ?? "").split(",").map((s) => s.trim()).filter(Boolean),
     log: (line) => console.log(line),
   });
   http.createServer(relay.handle).listen(Number(process.env.PORT ?? 8787), () => console.log("pumasi relay ready"));

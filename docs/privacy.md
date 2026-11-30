@@ -20,6 +20,18 @@ Once a free provider key is connected, the app registers with the Pumasi relay (
 
 A request you post with Pumasi mode is public text: other members and the relay can read it. The app refuses to post text that looks like contact details, id or card numbers, written-out passwords, street addresses or keys, and your own model judges whether the subject is sensitive; these checks can miss things. Answers are encrypted for the asking device, and the relay cannot read them. None of your keys is used for someone else's request until you accept it or turn on helping automatically, and paid keys are never used for that.
 
+### Pumasi mode in the web version
+
+The web version can post a request and take the answer; it does not show or answer other people's requests, and it cannot sign in with GitHub. A browser has no OS keychain, so the device key is kept differently there:
+
+- The first time you open a request, the page makes a signing key with the browser's WebCrypto as a key that cannot be exported: the browser signs with it but does not give its bytes to the page. The key is stored in that browser's IndexedDB for `pumasi-agent.vercel.app`. It is not sent anywhere; the relay knows only its public half, which is the device id.
+- This is weaker than the desktop app's keychain. Anyone who uses the same browser profile can post requests with that key and spend its points, and so can any script that manages to run on the page, for as long as it runs. Neither can copy the key out to use elsewhere.
+- Clearing the site's data removes the key, and a key made in a private window goes when that window closes. The id and whatever points belonged to it are then gone; there is no way to recover them, and the next request joins as a new member.
+- Points in a browser are separate from the desktop app's. The web version cannot earn points, because it does not help.
+- Browsers without Ed25519 and X25519 in WebCrypto cannot use Pumasi mode on the web; the page says so instead of posting.
+
+The same checks run as in the desktop app, in the page: what may not be posted, and the review of the answer before it is shown. The request goes from the browser straight to the relay, which accepts browser calls only from the web app's own address.
+
 Signing in with GitHub is optional. The app asks GitHub for no permissions; the sign-in only proves which account you are. The app hands GitHub's token to the relay once, the relay asks GitHub for the account's number and name and checks the token was issued to this app, and then drops the token. The relay keeps the account number, the GitHub name and the points. The name is shown to other users on your requests (unless you post one without it) and on answers your app sends. Conversations and API keys are never synced.
 
 ## Support and rights

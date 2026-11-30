@@ -21,6 +21,8 @@ electron/*
 !electron/router.cjs
 !electron/i18n.cjs
 !electron/worker-stats.cjs
+!electron/pumasi-core.cjs
+!electron/redact.cjs
 tests
 scripts/*
 !scripts/build-web.mjs
