@@ -30,7 +30,7 @@ export type AskRun = {
 };
 export const emptyRun = (): AskRun => ({ stage: "start", parts: [], startedAt: Date.now() });
 /** Several models worked on it together: split between them, or one solving and one checking. */
-export const MODE_NAME = "Pumasi mode";
+export const modeName = () => t("푸마시");
 /** After this long without an answer, asking another user for help is offered. */
 export const SLOW_MS = 45_000;
 
@@ -144,7 +144,7 @@ export function AskProgressView({
     <div className="ask-progress" role="status" aria-live="polite">
       <div className="ask-headline">
         <span className="ask-headline-text">
-          {together && <span className="mode-chip">{MODE_NAME}</span>}
+          {together && <span className="mode-chip">{modeName()}</span>}
           {run.mode !== "split" && (run.stage === "check" ? run.checker : a?.model) && (
             <ModelToken id={run.stage === "check" ? run.checker : a?.model} />
           )}
@@ -208,7 +208,7 @@ export function howLine(r: AskResult): string {
     const agreed = r.parts?.filter((p) => p.agreed).length ?? 0;
     const disputed = r.parts?.filter((p) => p.disputed).length ?? 0;
     return [
-      r.depth === "deep" ? "Team (Beta)" : MODE_NAME,
+      r.depth === "deep" ? "Team (Beta)" : modeName(),
       t("{n}개로 나눠 풂", { n }),
       agreed ? t("{n}개는 두 모델의 답이 같음", { n: agreed }) : "",
       disputed ? t("{n}개는 확인되지 않음", { n: disputed }) : "",
@@ -222,7 +222,7 @@ export function howLine(r: AskResult): string {
   const model = name(r.model);
   if (r.mode === "roles" && r.check)
     return [
-      MODE_NAME,
+      modeName(),
       model,
       r.check.revised
         ? t("{model}의 검수를 반영해 고침", { model: name(r.check.model) })

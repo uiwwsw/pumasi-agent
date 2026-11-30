@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { applyProgress, emptyRun, howLine, MODE_NAME } from "../src/ask-progress";
+import { applyProgress, emptyRun, howLine, modeName } from "../src/ask-progress";
 
 test("a single answer keeps its model and reasoning; a new try starts with none", () => {
   let run = emptyRun();
@@ -28,7 +28,7 @@ test("reasoning goes to the part it belongs to", () => {
 test("the line under an answer names Pumasi mode only when several models worked on it", () => {
   const usage = { route: { in: 0, out: 0 }, work: { in: 0, out: 0 }, check: { in: 0, out: 0 } };
   const split = howLine({ mode: "split", text: "", usage, parts: [{}, {}] } as never);
-  assert.ok(split.startsWith(MODE_NAME));
+  assert.ok(split.startsWith(modeName()));
   const direct = howLine({ mode: "direct", text: "", usage, model: "x" } as never);
-  assert.ok(!direct.includes(MODE_NAME));
+  assert.ok(!direct.includes(modeName()));
 });

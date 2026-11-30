@@ -120,7 +120,7 @@ try {
   // 1. A sensitive question cannot be posted, and the reason is shown.
   await asker.app.evaluate(() => (globalThis.requestReply = { sensitive: true, why: "특정인의 건강 정보", request: "" }));
   await asker.page.getByRole("button", { name: "푸마시 하기" }).first().click();
-  await expect(asker.page.getByText("이 질문은 Pumasi mode로 올릴 수 없습니다.")).toBeVisible();
+  await expect(asker.page.getByText("이 질문은 푸마시로 올릴 수 없습니다.")).toBeVisible();
   await expect(asker.page.locator(".help-blocked")).toContainText("특정인의 건강 정보");
   await expect(asker.page.getByRole("button", { name: "공개하고 요청" })).toBeDisabled();
   await asker.page.getByRole("button", { name: "취소" }).click();
@@ -133,7 +133,7 @@ try {
   await expect(asker.page.locator(".help-points")).toContainText("처음 요청하면 바로 가입됩니다.");
   await asker.page.getByLabel("공개할 요청").fill("17 × 23을 계산해서 010-1234-5678 로 알려 주세요.");
   await post();
-  await expect(asker.page.locator(".inline-notice")).toContainText("전화번호 때문에 Pumasi mode로 올릴 수 없습니다.");
+  await expect(asker.page.locator(".inline-notice")).toContainText("전화번호 때문에 푸마시로 올릴 수 없습니다.");
   assert.equal(jobsOnRelay(), 0);
   assert.equal((await state(asker)).joined, false);
 
@@ -149,7 +149,7 @@ try {
   await expect(card).toContainText("답을 보냈습니다.", { timeout: 20000 });
 
   // The helper keeps the request and what its app sent as a conversation marked Pumasi.
-  await expect(helper.page.locator(".bundle-heading .pumasi-tag")).toHaveText("Pumasi");
+  await expect(helper.page.locator(".bundle-heading .pumasi-tag")).toHaveText("푸마시");
   await expect(helper.page.locator(".message.user").last()).toContainText("17 × 23을 계산해 주세요.");
   await expect(helper.page.locator(".message.assistant").last()).toContainText("도운 답: 17 × 23 = 391");
 
@@ -157,7 +157,7 @@ try {
   // out again with a program.
   const last = asker.page.locator(".message.assistant").last();
   await expect(last).toContainText("도운 답: 17 × 23 = 391", { timeout: 30000 });
-  await expect(last).toContainText("Pumasi mode · 다른 사용자의 앱이 푼 답");
+  await expect(last).toContainText("푸마시 · 다른 사용자의 앱이 푼 답");
   await expect(last).toContainText("검수 통과, 다시 계산해 같은 값");
   await expect(asker.page.locator(".help-waiting")).toHaveCount(0);
   await expect(asker.page.locator(".message.assistant")).toHaveCount(2);

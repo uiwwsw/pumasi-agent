@@ -893,7 +893,7 @@ function App() {
         text: r.text,
         live: true,
         how: [
-          t("Pumasi mode · 다른 사용자의 앱이 푼 답"),
+          t("푸마시 · 다른 사용자의 앱이 푼 답"),
           r.recomputed ? t("검수 통과, 다시 계산해 같은 값") : r.checked ? t("검수 통과") : t("검수하지 못함"),
           clock(Date.now() - askedAt),
         ].join(" · "),
@@ -1198,7 +1198,7 @@ function App() {
                     >
                       <div className="bundle-heading">
                         {b.pumasi ? <PumasiMark size={15} /> : <Layers size={14} />}
-                        {b.pumasi && <span className="pumasi-tag">Pumasi</span>}
+                        {b.pumasi && <span className="pumasi-tag">{getLang() === "en" ? "Pumasi" : "푸마시"}</span>}
                         <strong>{b.title}</strong>
                         <span className="sample-tag">
                           {statusNames[b.status]}
@@ -1465,7 +1465,7 @@ function App() {
           >
             <header>
               <h2 id="dialog-title">
-                {dialog === "pumasi" ? t("Pitch in") : dialog === "help" ? "Pumasi mode" : t("설정")}
+                {dialog === "pumasi" ? t("Pitch in") : dialog === "help" ? t("푸마시") : t("설정")}
               </h2>
               <button
                 className="icon-button"
@@ -1488,7 +1488,7 @@ function App() {
                   ) : help?.blocked ? (
                     <>
                       <p role="alert">
-                        <strong>{t("이 질문은 Pumasi mode로 올릴 수 없습니다.")}</strong>
+                        <strong>{t("이 질문은 푸마시로 올릴 수 없습니다.")}</strong>
                       </p>
                       <p className="help-blocked">{t("이유: {why}", { why: help.blocked })}</p>
                       <p className="small-copy">
@@ -1545,7 +1545,7 @@ function App() {
                 </div>
               ) : (
                 <div className="desktop-only">
-                  <p>{t("Pumasi mode는 데스크톱 앱에서만 쓸 수 있습니다.")}</p>
+                  <p>{t("푸마시는 데스크톱 앱에서만 쓸 수 있습니다.")}</p>
                   <a
                     className="primary-button"
                     href="https://yatko.app/uiwwsw/pumasi-agent"
@@ -1739,7 +1739,7 @@ function App() {
                     }
                   />
                 </label>
-                <p className="app-version">Pumasi Agent {__APP_VERSION__}</p>
+                <p className="app-version">{appName()} {__APP_VERSION__}</p>
               </>
             )}
           </section>

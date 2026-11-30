@@ -271,7 +271,7 @@ function leakReason(text, env = {}, device = {}) {
 
 const SENSITIVE_RULES = `It is sensitive if it would tell a stranger who a private person is or how to reach them, or if it is about a particular person's health, money, legal trouble, family or work dispute, or if it contains sign-in details, or an organisation's unpublished internal material. Ordinary questions about these subjects in general are NOT sensitive ("how does a mortgage work", "what are flu symptoms", "write a function that validates e-mail addresses").`;
 
-const blocked = (why) => Object.assign(new Error(tr("{what} 때문에 Pumasi mode로 올릴 수 없습니다.", { what: why })), { blocked: true, why });
+const blocked = (why) => Object.assign(new Error(tr("{what} 때문에 푸마시로 올릴 수 없습니다.", { what: why })), { blocked: true, why });
 
 /**
  * Turn the user's question into the short request other people will see, with their own model.
