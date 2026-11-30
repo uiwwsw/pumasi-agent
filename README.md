@@ -67,7 +67,7 @@ What the app has today: another user's app answers one whole question. Not built
 
 - How fast an answer comes depends on the free model in use and its provider, and takes longer when a limit pushes the work to the next model. Speed has not been measured against ChatGPT's free tier.
 - Pumasi mode gets an answer only when another user accepts. There are few users today, so an answer may not come; the request dialog says how many apps are helping automatically right now. A helper running the same free model as you may give a similar answer.
-- Joining without an invite and Help automatically arrive in 0.2.5. New sign-ups are limited per network address and per day.
+- Joining without an invite and Help automatically arrive in 0.2.5; request cards and the review of answers arrive in 0.2.6. New sign-ups are limited per network address and per day.
 - Team (Beta) adds an agreed or not-confirmed mark to an answer; it has not been shown to be more accurate. Two models that misread a problem the same way will agree on a wrong answer.
 - Code mode is a beta: one folder at a time, each command limited to two minutes, and Pumasi mode does not work there.
 - The model order comes from one measurement, the reasoning exam. Code and writing have not been ranked separately.
