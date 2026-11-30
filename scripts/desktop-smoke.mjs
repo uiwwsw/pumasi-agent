@@ -67,7 +67,7 @@ try {
   // The running version is shown, and it is the one in package.json.
   await expect(page.locator(".app-version")).toHaveText(`Pumasi Agent ${JSON.parse(await readFile("package.json", "utf8")).version}`);
   await page.locator("summary", { hasText: "고급: 모델" }).click();
-  await expect(page.getByLabel("답할 모델", { exact: true })).toHaveValue("auto-free");
+  await expect(page.getByText("답할 모델은 입력창 아래 메뉴의", { exact: false })).toBeVisible();
   await expect(page.getByText("실제 API 사용", { exact: true })).toHaveCount(0);
   await page.screenshot({ path: "artifacts/aurora-model-settings.png" });
   await close();
@@ -159,11 +159,11 @@ try {
   await page.getByRole("button", { name: "사용량 패널 전환", exact: true }).click();
   await expect(page.getByLabel("사용량", { exact: true })).toContainText("79");
   await page.screenshot({ path: "artifacts/aurora-answer.png" });
-  // A model chosen in Advanced is used for the next question.
-  await settings();
-  await page.locator("summary", { hasText: "고급: 모델" }).click();
-  await page.getByLabel("답할 모델", { exact: true }).selectOption("gpt-6.1-sol");
-  await close();
+  // The model is chosen in the menu under the message box.
+  await page.locator(".mode-picker > button").click();
+  await page.getByRole("menuitem", { name: /모델 고르기/ }).click();
+  await page.getByRole("menuitemradio", { name: /GPT-6\.1 Sol/ }).click();
+  await expect(page.locator(".mode-picker > button")).toContainText("GPT-6.1 Sol");
   // A text file rides along with the question: the model gets its content, the chat shows its name.
   await page.locator('input[type="file"]').setInputFiles({
     name: "notes.txt",

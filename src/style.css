@@ -3047,3 +3047,144 @@ html[data-theme="dark"] .pumasi-request.failed .pumasi-request-note {
   background: var(--hover);
   color: var(--muted);
 }
+
+/* Key add form */
+.key-add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.key-add-key {
+  flex: 1;
+  min-width: 180px;
+}
+.key-add-service {
+  width: 170px;
+}
+.key-add-url {
+  flex-basis: 100%;
+}
+.key-add input,
+.key-add select {
+  padding: 8px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--card);
+  color: var(--text);
+  font-size: 13px;
+}
+.key-add-submit {
+  background: var(--button);
+  color: var(--bg);
+  padding: 8px 14px;
+  border-radius: 6px;
+  font-size: 13px;
+  border: 0;
+}
+.key-add-submit:disabled {
+  background: var(--hover);
+  color: var(--muted);
+}
+.key-add .quiet {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  padding: 8px 0;
+}
+.key-add-hint {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+  width: 100%;
+}
+.key-error {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: #a2463b;
+}
+.key-add-open {
+  padding: 8px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--card);
+  font-size: 13px;
+  margin-top: 12px;
+}
+.key-add-open:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* First-run screen: taller inputs to match old .key-paste look */
+.key-setup .key-add input,
+.key-setup .key-add select {
+  padding: 11px 12px;
+  font-size: 14px;
+}
+.key-setup .key-add .key-add-submit {
+  padding: 11px 16px;
+  font-size: 14px;
+  height: 44px;
+}
+
+/* Key sources in settings */
+.secret-settings .key-sources {
+  margin-top: 16px;
+}
+
+@media (max-width: 680px) {
+  .key-add-service {
+    width: 100%;
+  }
+}
+
+/* Model list inside the depth menu */
+.mode-menu-back {
+  align-items: center !important;
+  border-bottom: 1px solid var(--line) !important;
+  border-radius: 7px 7px 0 0 !important;
+  margin-bottom: 4px;
+}
+.model-list {
+  max-height: min(52vh, 420px);
+  overflow-y: auto;
+}
+.mode-menu .model-option {
+  align-items: center;
+  padding: 7px 10px;
+}
+.mode-menu .model-option strong {
+  font-weight: 500;
+}
+.mode-menu .model-option[aria-checked="true"] strong {
+  font-weight: 600;
+}
+.mode-menu .model-option > svg {
+  color: var(--accent);
+  margin-top: 0;
+}
+.model-group-title {
+  padding: 10px 10px 4px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.model-option.needs-key strong {
+  color: var(--muted);
+}
+.model-need {
+  flex: none;
+  font-size: 11.5px;
+  font-style: normal;
+  color: var(--muted);
+}
+.secret-models {
+  color: var(--text) !important;
+}
+.secret-message .text-button {
+  margin-left: 8px;
+}
+.key-setup .key-add {
+  margin-top: 22px;
+}

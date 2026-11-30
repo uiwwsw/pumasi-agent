@@ -287,6 +287,8 @@ function App() {
   // Requests from other users that this app could take: a count in the sidebar, kept by the
   // cards at the top right (PumasiRequests).
   const [waitingRequests, setWaitingRequests] = useState(0);
+  // Counts up to open the model list under the message box from elsewhere (settings).
+  const [showModels, setShowModels] = useState(0);
   // What the user has to spend on help: earned by helping others, spent by asking.
   const [points, setPoints] = useState<{ joined: boolean; credits?: number; helpers?: number } | null>(null);
   const openHelp = (question: string) => {
@@ -1332,9 +1334,12 @@ function App() {
               />
               <ModePicker
                 depth={routing.depth}
-                single={routing.executor === "auto-free" ? undefined : modelById(routing.executor).name}
+                executor={routing.executor}
+                status={providerStatus}
                 onPick={(depth) => setRouting((r) => ({ ...r, executor: "auto-free", depth }))}
-                onModels={() => setDialog("settings")}
+                onModel={(id) => setRouting((r) => ({ ...r, executor: id }))}
+                onNeedKey={() => setDialog("settings")}
+                showModels={showModels}
               />
               {busy && window.auroraAI?.askControl ? (
                 <button
@@ -1578,6 +1583,10 @@ function App() {
                 <SecretSettings
                   status={providerStatus}
                   onChanged={() => void refreshStatus()}
+                  onPickModel={() => {
+                    setDialog(null);
+                    setShowModels((n) => n + 1);
+                  }}
                 />
                 {window.auroraAI?.pumasi && (
                   <details className="routing-settings">
@@ -1599,27 +1608,9 @@ function App() {
                       {t("그대로 두면 알아서 고릅니다. 무료 모델이 먼저 답하고, 무료 한도가 모두 막히면 넣어 둔 유료 키를 씁니다.")}
                     </small>
                   </summary>
-                  <label className="setting-row">
-                    <span>
-                      <strong>{t("답할 모델")}</strong>
-                      <small>
-                        {t("기본은 연결된 모델을 알아서 골라 씁니다. 쉬운 질문은 한 모델이 답하고, 필요하면 여러 모델이 나눠 풉니다. 한 모델만 쓰려면 여기서 고르세요.")}
-                      </small>
-                    </span>
-                    <select
-                      aria-label={t("답할 모델")}
-                      value={routing.executor}
-                      onChange={(e) =>
-                        setRouting((r) => ({ ...r, executor: e.target.value }))
-                      }
-                    >
-                      {models.map((m) => (
-                        <option key={m.id} value={m.id}>
-                          {m.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                  <p className="small-copy">
+                    {t("답할 모델은 입력창 아래 메뉴의 \"모델 고르기\"에서 정합니다. 여기서는 자동일 때 쓰는 순서를 정합니다.")}
+                  </p>
                   {routing.lead === "auto-free" && (
                     <div className="setting-row lead-order">
                       <span>

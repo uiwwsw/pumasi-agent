@@ -1,9 +1,9 @@
 // How deep an ordinary question is thought about, and Team. Asking other people (Pumasi mode) is
 // not picked here: it is a button on an answer.
 import React, { useEffect, useRef, useState } from "react";
-import { Feather, Layers, Telescope, Check, SlidersHorizontal } from "lucide-react";
+import { Feather, Layers, Telescope, Check, SlidersHorizontal, ChevronLeft } from "lucide-react";
 import { t } from "./i18n";
-import type { Depth } from "./routing";
+import { models, modelById, modelReady, type Depth, type ProviderStatus } from "./routing";
 
 export const MODES: {
   id: Depth;
@@ -35,20 +35,44 @@ export const MODES: {
 ];
 export const modeOf = (depth: Depth) => MODES.find((m) => m.id === depth) ?? MODES[1];
 
-/** The composer's depth button: a small menu of the depths and Team, and a way to the model list. */
+/** The model list, grouped the way keys are: one group per kind of key. */
+const GROUPS: { provider: string; heading: () => string }[] = [
+  { provider: "compat", heading: () => t("무료 모델") },
+  { provider: "gemini", heading: () => "Gemini" },
+  { provider: "openai", heading: () => "OpenAI" },
+  { provider: "anthropic", heading: () => "Claude" },
+  { provider: "ollama", heading: () => "Ollama" },
+];
+
+/** The composer's depth button: a small menu of the depths and Team, and the model list. */
 export function ModePicker({
   depth,
-  single,
+  executor,
+  status,
   onPick,
-  onModels,
+  onModel,
+  onNeedKey,
+  showModels = 0,
 }: {
   depth: Depth;
-  /** The name of the one model the user chose in settings, if they did. */
-  single?: string;
+  /** The model that answers; "auto-free" lets the app choose. */
+  executor: string;
+  status: ProviderStatus;
   onPick: (depth: Depth) => void;
-  onModels: () => void;
+  onModel: (id: string) => void;
+  /** A model whose key is missing was picked: open settings to add the key. */
+  onNeedKey: () => void;
+  /** Counts up when something else (a key just saved in settings) asks for the model list. */
+  showModels?: number;
 }) {
   const [open, setOpen] = useState(false);
+  const [view, setView] = useState<"modes" | "models">("modes");
+  const single = executor === "auto-free" ? undefined : modelById(executor)?.name;
+  useEffect(() => {
+    if (!showModels) return;
+    setView("models");
+    setOpen(true);
+  }, [showModels]);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -72,13 +96,82 @@ export function ModePicker({
         aria-haspopup="menu"
         aria-expanded={open}
         title={single ? t("모델 바꾸기") : current.about()}
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => {
+          setView("modes");
+          setOpen((v) => !v);
+        }}
       >
         {single ? <SlidersHorizontal size={14} /> : <current.Icon size={14} />}
         {single ?? current.name()}
         {!single && current.beta && <em className="beta-tag">Beta</em>}
       </button>
-      {open && (
+      {open && view === "models" && (
+        <div className="mode-menu" role="menu">
+          <button type="button" role="menuitem" className="mode-menu-back" onClick={() => setView("modes")}>
+            <ChevronLeft size={16} />
+            <span>
+              <strong>{t("모델 고르기")}</strong>
+            </span>
+          </button>
+          <div className="model-list">
+            <button
+              type="button"
+              role="menuitemradio"
+              aria-checked={executor === "auto-free"}
+              className="model-option"
+              onClick={() => {
+                onModel("auto-free");
+                setOpen(false);
+              }}
+            >
+              <span>
+                <strong>{t("자동")}</strong>
+                <small>{t("연결된 모델을 알아서 고릅니다.")}</small>
+              </span>
+              {executor === "auto-free" && <Check size={15} />}
+            </button>
+            {GROUPS.map((g) => {
+              // A local Ollama needs no key: listed only while it is running.
+              const list = models.filter(
+                (m) => m.provider === g.provider && (m.provider !== "ollama" || status.ollama),
+              );
+              if (!list.length) return null;
+              return (
+                <div key={g.provider} className="model-group" role="group" aria-label={g.heading()}>
+                  <div className="model-group-title">{g.heading()}</div>
+                  {list.map((m) => {
+                    const ready = modelReady(m.id, status);
+                    return (
+                      <button
+                        key={m.id}
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={m.id === executor}
+                        className={`model-option ${ready ? "" : "needs-key"}`}
+                        onClick={() => {
+                          setOpen(false);
+                          if (ready) onModel(m.id);
+                          else onNeedKey();
+                        }}
+                      >
+                        <span>
+                          <strong>{m.name}</strong>
+                        </span>
+                        {!ready ? (
+                          <em className="model-need">{t("키 필요")}</em>
+                        ) : (
+                          m.id === executor && <Check size={15} />
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+      {open && view === "modes" && (
         <div className="mode-menu" role="menu">
           {MODES.map((m) => (
             <button
@@ -106,15 +199,12 @@ export function ModePicker({
             type="button"
             role="menuitem"
             className="mode-menu-models"
-            onClick={() => {
-              setOpen(false);
-              onModels();
-            }}
+            onClick={() => setView("models")}
           >
             <SlidersHorizontal size={16} />
             <span>
-              <strong>{single ? t("직접 고른 모델: {name}", { name: single }) : t("모델 직접 고르기")}</strong>
-              <small>{t("설정에서 한 모델만 쓰도록 정할 수 있습니다.")}</small>
+              <strong>{single ? t("고른 모델: {name}", { name: single }) : t("모델 고르기")}</strong>
+              <small>{t("자동 대신 한 모델만 쓰게 합니다.")}</small>
             </span>
           </button>
         </div>
