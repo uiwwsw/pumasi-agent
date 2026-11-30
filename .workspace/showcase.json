@@ -24,7 +24,7 @@
     },
     {
       "platform": "package",
-      "url": "https://github.com/uiwwsw/pumasi-agent/releases/tag/v0.2.6"
+      "url": "https://github.com/uiwwsw/pumasi-agent/releases/latest"
     },
     {
       "platform": "web",
@@ -33,7 +33,7 @@
   ],
   "evidence": {
     "verifiedAt": "2026-11-30",
-    "note": "v0.2.6 published on GitHub Releases on 2026-11-30 (macOS builds signed and notarized, Windows EXE). Web app checked live at pumasi-agent.vercel.app/app. Pumasi mode's request, refusal and review flow is covered by tests/pumasi.test.ts and scripts/help-e2e.mjs."
+    "note": "v0.2.7 published on GitHub Releases on 2026-11-30 (macOS builds signed and notarized, Windows EXE); the package link points at the latest release so it does not go stale. Web app checked live at pumasi-agent.vercel.app/app. Pumasi mode's request, refusal and review flow is covered by tests/pumasi.test.ts and scripts/help-e2e.mjs."
   },
   "visibility": "public"
 }
