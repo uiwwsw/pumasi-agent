@@ -248,9 +248,9 @@ try {
       usage: { route: { in: 0, out: 0 }, work: { in: 1, out: 1 }, check: { in: 0, out: 0 } },
     }));
   });
-  // Saving, legacy sessions and search.
+  // Saving, legacy sessions and search. The installed app saves on this device from the start.
   await settings();
-  await page.getByText("이 기기에 대화 저장", { exact: true }).click();
+  await expect(page.locator("label", { hasText: "이 기기에 대화 저장" }).locator("input")).toBeChecked();
   await page.getByLabel("대화 방식", { exact: true }).selectOption("legacy");
   await close();
   await expect(page.getByRole("button", { name: "새 대화", exact: true })).toBeVisible();

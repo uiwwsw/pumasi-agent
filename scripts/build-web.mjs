@@ -58,7 +58,7 @@ const translations = {
       ],
       [
         "대화는 어디에 저장되나요?",
-        "대화 저장은 기본 꺼짐입니다. 켜면 현재 기기에만 기록합니다. 웹에서는 그 브라우저에 저장합니다."
+        "설치 앱은 대화를 현재 기기에 저장하고, 설정에서 끌 수 있습니다. 웹은 기본 꺼짐이고 켜면 기록합니다. 웹에서는 그 브라우저에 저장합니다."
       ],
       [
         "설치 앱 업데이트와 보안 경고는 어떻게 되나요?",
@@ -120,7 +120,7 @@ const translations = {
       ],
       [
         "Where are my keys and conversations stored?",
-        "On this device. Keys are encrypted with the OS keychain. Saving conversations is off by default."
+        "On this device. Keys are encrypted with the OS keychain. The desktop app saves conversations on this device and you can turn that off; on the web saving is off until you turn it on."
       ],
       [
         "How do updates and installation warnings work?",

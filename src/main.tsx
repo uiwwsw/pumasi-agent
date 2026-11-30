@@ -69,16 +69,25 @@ import { Markdown } from "./markdown";
 import { CrewRoster, ModelToken } from "./crew";
 import { ModePicker } from "./modes";
 import { PumasiRequests, PumasiMark } from "./pumasi-requests";
+import { Nudge } from "./nudge";
 import { runCode } from "./code-sandbox";
 import { CopyButton, ShareButton, conversationMarkdown } from "./message-actions";
+/** The installed app. Read before the web bridge fills in for the missing main process. */
+const IS_DESKTOP = typeof window !== "undefined" && !!window.auroraAI;
 // In a browser there is no desktop main process: the web version provides the same bridge.
 installWebBridge();
+// The user's own choice about saving, kept apart from the saved conversations: turning saving
+// off removes those, and the choice must outlive them.
+const SAVE_CHOICE = "aurora.save.choice";
 function readSaved(): Workspace {
   try {
-    return restoreWorkspace(
-      localStorage.getItem(STORAGE_KEY),
-      localStorage.getItem(LEGACY_KEY),
-    );
+    const raw = localStorage.getItem(STORAGE_KEY);
+    const legacy = localStorage.getItem(LEGACY_KEY);
+    const restored = restoreWorkspace(raw, legacy);
+    // Nothing stored yet: the installed app saves conversations on this device unless the user
+    // turned that off. The web version saves only when asked to.
+    if (!raw && !legacy && IS_DESKTOP) return { ...restored, save: localStorage.getItem(SAVE_CHOICE) !== "off" };
+    return restored;
   } catch {
     return restoreWorkspace(null, null);
   }
@@ -316,8 +325,11 @@ function App() {
         setNotice(plainError(error));
       });
   };
+  // Whether Pumasi mode was used in this window: the moment signing in starts to matter.
+  const [pumasiUsed, setPumasiUsed] = useState(false);
   /** A request this app answered for someone else becomes a conversation of its own. */
   const keepAnswered = (done: { request: string; text: string; tokens: number }) => {
+    setPumasiUsed(true);
     const id = crypto.randomUUID();
     const chat = {
       id,
@@ -444,6 +456,7 @@ function App() {
   }, [dialog]);
   useEffect(() => {
     try {
+      localStorage.setItem(SAVE_CHOICE, workspace.save ? "on" : "off");
       if (workspace.save)
         localStorage.setItem(STORAGE_KEY, JSON.stringify(workspace));
       else {
@@ -889,6 +902,7 @@ function App() {
     const askedAt = Date.now();
     try {
       const r = await bridge.ask(request, { anonymous: help.anonymous === true });
+      setPumasiUsed(true);
       appendAnswer({
         id: crypto.randomUUID(),
         role: "assistant",
@@ -1251,6 +1265,14 @@ function App() {
           )}
         </div>
         <div className="composer-area">
+          {appMode === "chat" && !help?.waiting && (
+            <Nudge
+              desktop={IS_DESKTOP}
+              answers={messages.filter((m) => m.role === "assistant").length}
+              pumasiUsed={pumasiUsed}
+              onNotice={setNotice}
+            />
+          )}
           {help?.waiting && (
             <p className="help-waiting" role="status">
               <Users size={14} />

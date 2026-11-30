@@ -84,7 +84,7 @@ API keys are handled only in Electron's main process and never passed to the win
 
 - Your question and the context you chose are sent to the provider that answers. On the web they go from the browser straight to the provider, never through our server.
 - A Pumasi mode request is a public summary that other members and the relay can read. The answer is encrypted for the asking device only.
-- Saving conversations is off by default; when on, they are stored unencrypted on this device. Turning it off deletes the stored copy.
+- Saving conversations is on by default in the desktop app and off on the web; when on, they are stored unencrypted on this device. Turning it off deletes the stored copy.
 - Keys added on the web stay in that browser's storage.
 
 ## Updates

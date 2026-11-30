@@ -165,6 +165,12 @@ try {
   await expect(last).toContainText("검수 통과, 다시 계산해 같은 값");
   await expect(asker.page.locator(".help-waiting")).toHaveCount(0);
   await expect(asker.page.locator(".message.assistant")).toHaveCount(2);
+  // Having used Pumasi mode without signing in, the asker is offered the sign-in once, in one
+  // line above the message box; closing it keeps it closed.
+  await expect(asker.page.locator(".nudge")).toContainText("GitHub로 로그인하면 점수가 다른 기기에서도 이어지고");
+  if (process.env.PUMASI_E2E_SHOT) await asker.page.screenshot({ path: process.env.PUMASI_E2E_SHOT });
+  await asker.page.locator(".nudge").getByRole("button", { name: "닫기" }).click();
+  await expect(asker.page.locator(".nudge")).toHaveCount(0);
 
   // The helper's model worked on the request as shown, and nothing else of the conversation.
   const seen = await helper.app.evaluate(() => globalThis.modelCalls);
