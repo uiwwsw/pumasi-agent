@@ -15,10 +15,10 @@ const verification =
   '<meta name="google-site-verification" content="b7vKjUgQjabMbz1oYHEAqD3DvJJexV7WSpJPxTTTs_c"><meta name="naver-site-verification" content="5ffb0ec5bd027c7691da31041883a09b2fb98892">';
 const translations = {
   "ko": {
-    "title": "Pumasi Agent — 무료 AI를 이어 쓰고, 막히면 서로 돕는 앱",
-    "description": "Pumasi Agent는 여러 회사의 무료 AI 모델을 연결해, 한 곳이 한도에 걸려도 다음 모델로 이어 쓰는 앱입니다. 안 풀리는 문제는 Pumasi mode로 요청하면 다른 사용자의 AI가 풀어 줍니다. 웹에서 바로 쓰거나 macOS·Windows에 설치합니다.",
+    "title": "푸마시 에이전트 (Pumasi Agent) — 무료 AI를 이어 쓰고, 막히면 서로 돕는 앱",
+    "description": "푸마시 에이전트는 여러 회사의 무료 AI 모델을 연결해, 한 곳이 한도에 걸려도 다음 모델로 이어 쓰는 앱입니다. 안 풀리는 문제는 푸마시로 요청하면 다른 사용자의 AI가 풀어 줍니다. 웹에서 바로 쓰거나 macOS·Windows에 설치합니다. 이름은 서로 일을 거드는 품앗이에서 따왔습니다.",
     "heading": "무료 AI를 이어 쓰고, 막히면 서로 돕습니다.",
-    "intro": "Pumasi Agent는 여러 회사의 무료 모델을 한곳에 연결합니다. 한 모델이 한도에 걸리면 다음 모델이 이어받아서, 쓰다가 끊기는 일이 줄어듭니다. 답이 마음에 들지 않거나 오래 걸리면 푸마시 하기를 누릅니다. 내 모델이 요청을 요약해 보여 주고, 승인하면 공개됩니다. 다른 사용자의 Pumasi Agent가 수락해 자기 무료 키로 풀어 답을 돌려줍니다. 답은 내 기기에서만 풀리게 암호화됩니다. 남을 도우면 점수가 쌓이고, 그 점수로 나도 도움을 받습니다. 웹에서도 쓸 수 있고, 키는 그 브라우저에만 남습니다.",
+    "intro": "푸마시 에이전트는 여러 회사의 무료 모델을 한곳에 연결합니다. 한 모델이 한도에 걸리면 다음 모델이 이어받아서, 쓰다가 끊기는 일이 줄어듭니다. 답이 마음에 들지 않거나 오래 걸리면 푸마시 하기를 누릅니다. 내 모델이 요청을 요약해 보여 주고, 승인하면 공개됩니다. 다른 사용자의 푸마시 에이전트가 수락해 자기 무료 키로 풀어 답을 돌려줍니다. 답은 내 기기에서만 풀리게 암호화됩니다. 남을 도우면 점수가 쌓이고, 그 점수로 나도 도움을 받습니다. 웹에서도 쓸 수 있고, 키는 그 브라우저에만 남습니다. 푸마시라는 이름은 서로 일을 거들어 주는 품앗이에서 따왔습니다.",
     "demo": "웹에서 쓰기",
     "allDownloads": "다른 버전·전체 목록 (GitHub)",
     "overview": "제품 소개",
@@ -46,7 +46,7 @@ const translations = {
     "questions": [
       [
         "웹과 설치 앱은 무엇이 다른가요?",
-        "채팅은 웹에서도 그대로 씁니다. 설정에 넣은 키는 그 브라우저에만 저장되고, 질문은 브라우저에서 각 AI 회사로 바로 갑니다. 우리 서버는 거치지 않습니다. NVIDIA는 브라우저 호출을 막아서, 웹에서는 같은 Nemotron 모델을 OpenRouter 키로 씁니다. 코드 모드(폴더의 파일 읽고 고치기)와 Pumasi mode는 설치 앱에서 씁니다."
+        "채팅은 웹에서도 그대로 씁니다. 설정에 넣은 키는 그 브라우저에만 저장되고, 질문은 브라우저에서 각 AI 회사로 바로 갑니다. 우리 서버는 거치지 않습니다. NVIDIA는 브라우저 호출을 막아서, 웹에서는 같은 Nemotron 모델을 OpenRouter 키로 씁니다. 코드 모드(폴더의 파일 읽고 고치기)와 푸마시는 설치 앱에서 씁니다."
       ],
       [
         "정말 무료 모델로 충분한가요?",
@@ -65,7 +65,7 @@ const translations = {
         "macOS 설치 파일은 Developer ID 서명과 Apple 공증을 거쳤고 자동 업데이트를 지원합니다. Windows 설치 파일은 개발자 인증서로 서명하지 않아 처음 실행할 때 보안 확인이 나타날 수 있습니다. 0.1.8까지 Aurora라는 이름으로 쓰던 대화와 설정은 그대로 이어집니다."
       ]
     ],
-    "featureTitle": "Pumasi Agent에서 할 수 있는 일",
+    "featureTitle": "푸마시 에이전트에서 할 수 있는 일",
     "faq": "자주 묻는 질문",
     "limitations": "개발 프리뷰의 범위",
     "limitation": "코드 모드와 Team 모드는 베타입니다. 코드 모드는 연 폴더의 파일을 읽고, 승인한 뒤에만 고치거나 명령을 실행합니다. Team 모드는 여러 모델이 각자 풀고 답을 맞춰 보는 방식으로, 더 정확한지는 아직 측정 중입니다. 개인이 만드는 개발 프리뷰이며, 측정 결과는 공개한 시험에 대한 것입니다.",
@@ -162,7 +162,7 @@ function head(lang, production) {
     "@context": "https://schema.org",
     "@type": "WebPage",
     name: t.title,
-    alternateName: "Pumasi Agent",
+    alternateName: lang === "ko" ? ["Pumasi Agent", "푸마시 에이전트"] : "Pumasi Agent",
     url: canonical,
     description: t.description,
     isPartOf: {
