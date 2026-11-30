@@ -28,7 +28,16 @@ contextBridge.exposeInMainWorld("auroraAI", {
     // Pumasi mode: the user's model writes a public request from the question, other users see
     // it, and the answer comes back to the asker after this app looked it over.
     prepare: (payload) => ipcRenderer.invoke("aurora:pumasi-prepare", payload),
-    ask: (text) => ipcRenderer.invoke("aurora:pumasi-ask", text),
+    ask: (text, options) => ipcRenderer.invoke("aurora:pumasi-ask", text, options),
+    // Sign in with GitHub: the code to type on github.com arrives through onLoginCode.
+    login: () => ipcRenderer.invoke("aurora:pumasi-login"),
+    loginCancel: () => ipcRenderer.invoke("aurora:pumasi-login-cancel"),
+    logout: () => ipcRenderer.invoke("aurora:pumasi-logout"),
+    onLoginCode: (fn) => {
+      const h = (_e, data) => fn(data);
+      ipcRenderer.on("aurora:pumasi-login-code", h);
+      return () => ipcRenderer.removeListener("aurora:pumasi-login-code", h);
+    },
     askCancel: () => ipcRenderer.invoke("aurora:pumasi-ask-cancel"),
     onAskProgress: (fn) => {
       const h = (_e, data) => fn(data);

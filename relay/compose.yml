@@ -13,6 +13,8 @@ services:
       PUMASI_OPEN: "1"
       # Only the shared Caddy can reach this port, so its X-Forwarded-For is the caller.
       PUMASI_TRUST_PROXY: "1"
+      # The GitHub OAuth app whose sign-ins are accepted. A client id is public; there is no secret.
+      PUMASI_GITHUB_CLIENT_ID: "Ov23liimwA6vExJmHR1V"
     mem_limit: 128m
     cpus: "0.5"
     pids_limit: 64

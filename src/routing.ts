@@ -239,7 +239,7 @@ export type PumasiState = {
   /** Which hosts have a saved key on this device. */
   keys: Record<PumasiHost, boolean>;
   /** Points from the relay, when it answered. */
-  me?: { credits: number; helped: number; used: number; /** Other apps helping by themselves right now. */ helpers?: number; /** Other apps showing requests to their user right now. */ watching?: number };
+  me?: { credits: number; helped: number; used: number; /** Other apps helping by themselves right now. */ helpers?: number; /** Other apps showing requests to their user right now. */ watching?: number; /** The GitHub name this device is signed in under. */ account?: string };
   /** Why the relay could not be reached, if it could not. */
   error?: string;
 };
@@ -260,7 +260,7 @@ export type AgentEvent =
   | { type: "done"; usage: { in: number; out: number }; steps: number };
 export type CodeEntry = { path: string; name: string; dir: boolean };
 /** preview: the public request text, when the asker posted one for people to read. */
-export type PumasiSlot = { slotId: string; size: number; postedAt: number; preview?: string };
+export type PumasiSlot = { slotId: string; size: number; postedAt: number; preview?: string; /** The asker's GitHub name, when they showed it. */ by?: string };
 /** What a helper's window hears while its app works: states and token counts. */
 export type PumasiProgress = {
   slotId: string;
@@ -345,7 +345,12 @@ export interface AIBridge {
     /** The user's model writes the public request; blocked says why it may not be posted. */
     prepare(payload: { question: string; context?: string }): Promise<{ text?: string; blocked?: string }>;
     /** checked: a model looked the answer over. recomputed: the app worked the value out again. */
-    ask(text: string): Promise<{ text: string; checked: boolean; recomputed: boolean; tries: number }>;
+    /** by: the helper's GitHub name, when they are signed in. */
+    ask(text: string, options?: { anonymous?: boolean }): Promise<{ text: string; checked: boolean; recomputed: boolean; tries: number; by?: string }>;
+    login(): Promise<PumasiState>;
+    loginCancel(): Promise<void>;
+    logout(): Promise<PumasiState>;
+    onLoginCode(fn: (e: { userCode: string; uri: string }) => void): () => void;
     askCancel(): Promise<void>;
     onAskProgress(fn: (e: { state: "waiting" | "working" | "reviewing"; tries: number }) => void): () => void;
   };

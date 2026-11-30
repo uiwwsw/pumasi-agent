@@ -17,6 +17,8 @@ const DONATABLE = {
 };
 const DEFAULT_SERVER = "https://pumasi-agent.duckdns.org";
 const HELP_MAX_OUTPUT = 4096;
+// The GitHub OAuth app people sign in through. A client id is public; this flow has no secret.
+const GITHUB_CLIENT_ID = "Ov23liimwA6vExJmHR1V";
 // A public request is a short summary. The relay refuses anything longer.
 const MAX_REQUEST = 1500;
 
@@ -194,6 +196,9 @@ function relayMessage(code, status) {
     taken: tr("다른 사람이 먼저 맡았습니다."),
     "one at a time": tr("한 번에 하나씩만 도울 수 있습니다."),
     "too many jobs": tr("동시에 올릴 수 있는 일은 3개까지입니다."),
+    "no sign-in": tr("이 서버는 GitHub 로그인을 받지 않습니다."),
+    "not ours": tr("GitHub 로그인을 확인하지 못했습니다. 다시 로그인해 보세요."),
+    github: tr("GitHub에 연결하지 못했습니다. 잠시 뒤 다시 해 보세요."),
     private: tr("요청에 연락처나 키처럼 보이는 내용이 있어 서버가 받지 않았습니다."),
     preview: tr("요청이 너무 깁니다. 줄여서 다시 보내세요."),
     clock: tr("기기 시계가 맞지 않습니다. 시간을 자동으로 맞추세요."),
@@ -493,6 +498,50 @@ async function autoOnce({ api, env, settings, busy = () => false, helpOne, skip 
   return { did: "helped", tokens: r.tokens };
 }
 
+// ---------- signing in with GitHub ----------
+
+/**
+ * GitHub's device flow: the user types a short code on github.com, and this waits for the token.
+ * The token asks for no permissions, so it can only read what is already public about the
+ * account. It is handed to the relay once and never stored. onCode gets {userCode, uri}.
+ */
+async function githubToken({ fetchImpl = fetch, onCode, sleep, now = () => Date.now(), signal, clientId = GITHUB_CLIENT_ID }) {
+  const post = async (url, fields) => {
+    let res;
+    try {
+      res = await fetchImpl(url, {
+        method: "POST",
+        headers: { accept: "application/json", "content-type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams(fields).toString(),
+        signal: AbortSignal.timeout(20000),
+      });
+    } catch {
+      throw new Error(tr("GitHub에 연결하지 못했습니다. 잠시 뒤 다시 해 보세요."));
+    }
+    return res.json().catch(() => ({}));
+  };
+  const start = await post("https://github.com/login/device/code", { client_id: clientId });
+  if (!start.device_code || !start.user_code) throw new Error(tr("GitHub에 연결하지 못했습니다. 잠시 뒤 다시 해 보세요."));
+  onCode({ userCode: String(start.user_code), uri: "https://github.com/login/device" });
+  let wait = Math.max(5, Number(start.interval) || 5) * 1000;
+  const until = now() + Math.min(900, Number(start.expires_in) || 900) * 1000;
+  while (now() < until && !signal?.aborted) {
+    await sleep(wait);
+    if (signal?.aborted) break;
+    const r = await post("https://github.com/login/oauth/access_token", {
+      client_id: clientId,
+      device_code: start.device_code,
+      grant_type: "urn:ietf:params:oauth:grant-type:device_code",
+    });
+    if (typeof r.access_token === "string" && r.access_token) return r.access_token;
+    if (r.error === "slow_down") wait += 5000;
+    else if (r.error === "access_denied") throw new Error(tr("GitHub에서 로그인을 취소했습니다."));
+    else if (r.error && r.error !== "authorization_pending") break;
+  }
+  if (signal?.aborted) throw Object.assign(new Error(tr("로그인을 그만두었습니다.")), { stopped: true });
+  throw new Error(tr("시간 안에 코드가 입력되지 않았습니다. 다시 로그인해 보세요."));
+}
+
 // ---------- asking: one request, one helper ----------
 
 /**
@@ -501,13 +550,13 @@ async function autoOnce({ api, env, settings, busy = () => false, helpOne, skip 
  * returned; one that fails is turned down on the relay (no points move) and the request is
  * offered to someone else, `tries` times in all. onProgress gets states only.
  */
-async function ask(text, { api, review: check, onProgress = () => {}, sleep, now = () => Date.now(), acceptMs = 45_000, workMs = 660_000, tries = 2, signal }) {
+async function ask(text, { api, review: check, onProgress = () => {}, sleep, now = () => Date.now(), acceptMs = 45_000, workMs = 660_000, tries = 2, signal, anonymous = false }) {
   const question = String(text ?? "").trim().slice(0, MAX_REQUEST);
   if (!question) throw new Error(tr("보낼 질문이 없습니다."));
   const why = privateReason(question);
   if (why) throw blocked(why);
   const keys = boxKeys();
-  const job = await api("POST", "/v1/jobs", { copies: 1, tasks: [question.length], jobKey: keys.publicRaw, preview: question });
+  const job = await api("POST", "/v1/jobs", { copies: 1, tasks: [question.length], jobKey: keys.publicRaw, preview: question, ...(anonymous ? { anonymous: true } : {}) });
   const sent = new Set();
   const failed = [];
   let offeredAt = now();
@@ -541,7 +590,8 @@ async function ask(text, { api, review: check, onProgress = () => {}, sleep, now
         } catch {
           verdict = { ok: false, why: tr("열 수 없는 답") };
         }
-        if (verdict.ok) return { text: answer, review: verdict, tries: failed.length + 1 };
+        // by: the helper's GitHub name, when they are signed in.
+        if (verdict.ok) return { text: answer, review: verdict, tries: failed.length + 1, ...(typeof r.by === "string" ? { by: r.by } : {}) };
         failed.push(verdict.why);
         // Turning it down gives the points back and offers the request to someone else. A relay
         // that cannot do that (an older one) ends the request here.
@@ -633,6 +683,8 @@ module.exports = {
   screen,
   review,
   MAX_REQUEST,
+  GITHUB_CLIENT_ID,
+  githubToken,
   donatedEnv,
   help,
   autoOnce,

@@ -12,6 +12,8 @@ const MAX_CARDS = 4;
 type Card = {
   slotId: string;
   preview: string;
+  /** The asker's GitHub name, when they showed it. */
+  by?: string;
   until: number;
   phase: "offer" | "working" | "sent" | "failed";
   note?: string;
@@ -93,6 +95,7 @@ export function PumasiRequests({
                 ...fresh.map((s) => ({
                   slotId: s.slotId,
                   preview: s.preview as string,
+                  by: s.by,
                   until: Date.now() + OFFER_MS,
                   phase: "offer" as const,
                 })),
@@ -156,6 +159,7 @@ export function PumasiRequests({
             <header>
               <PumasiMark />
               <strong>{t("푸마시")}</strong>
+              {c.by && <span className="pumasi-request-by">@{c.by}</span>}
               {c.phase === "offer" && <span className="pumasi-request-left">{t("{n}초", { n: left })}</span>}
               {c.phase !== "working" && (
                 <button

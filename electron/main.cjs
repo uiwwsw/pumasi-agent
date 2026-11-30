@@ -625,7 +625,45 @@ else
       }
     });
     let asking = null;
-    ipcMain.handle("aurora:pumasi-ask", async (event, text) => {
+    // Signing in with GitHub: the window shows the code, the browser opens GitHub's page for it,
+    // and the token goes to the relay once and is dropped.
+    let signingIn = null;
+    ipcMain.handle("aurora:pumasi-login", async (event) => {
+      if (!authorized(event)) throw forbiddenError();
+      if (signingIn) throw new Error(tr("이미 로그인하는 중입니다."));
+      const { mod, settings, api } = pumasi();
+      signingIn = new AbortController();
+      try {
+        const token = await mod.githubToken({
+          signal: signingIn.signal,
+          sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+          onCode: (code) => {
+            if (!event.sender.isDestroyed()) event.sender.send("aurora:pumasi-login-code", code);
+            void shell.openExternal(code.uri);
+          },
+        });
+        if (!settings.get().joined) {
+          await api("POST", "/v1/join", {});
+          settings.update({ joined: true });
+        }
+        await api("POST", "/v1/account/github", { token });
+        return pumasiState();
+      } catch (error) {
+        throw new Error(redact(error?.message ?? String(error), secrets.env()));
+      } finally {
+        signingIn = null;
+      }
+    });
+    ipcMain.handle("aurora:pumasi-login-cancel", (event) => {
+      if (!authorized(event)) throw forbiddenError();
+      signingIn?.abort();
+    });
+    ipcMain.handle("aurora:pumasi-logout", async (event) => {
+      if (!authorized(event)) throw forbiddenError();
+      await pumasi().api("POST", "/v1/account/signout", {});
+      return pumasiState();
+    });
+    ipcMain.handle("aurora:pumasi-ask", async (event, text, options) => {
       if (!authorized(event)) throw forbiddenError();
       if (asking) throw new Error(tr("이미 도움을 요청하는 중입니다."));
       const { mod, settings, api } = pumasi();
@@ -642,6 +680,7 @@ else
         }
         const r = await mod.ask(text, {
           api,
+          anonymous: options?.anonymous === true,
           signal,
           sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
           review: (request, answer) =>
@@ -660,7 +699,7 @@ else
             event.sender.isDestroyed() ||
             event.sender.send("aurora:pumasi-ask-progress", { state: e.state, tries: e.tries }),
         });
-        return { text: scrub(r.text, env), checked: r.review.checked === true, recomputed: r.review.recomputed === true, tries: r.tries };
+        return { text: scrub(r.text, env), checked: r.review.checked === true, recomputed: r.review.recomputed === true, tries: r.tries, by: typeof r.by === "string" ? r.by.slice(0, 60) : undefined };
       } catch (error) {
         throw new Error(redact(error?.message ?? String(error), env));
       } finally {
