@@ -301,7 +301,7 @@
   "로그아웃": "Sign out",
   "그만두기": "Stop",
   "로그인": "Sign in",
-  "설치 앱에서는 막힌 질문을 다른 사용자에게 물어보는 푸마시와, 폴더의 파일을 고치는 코드 모드를 쓸 수 있습니다.": "The desktop app adds Pumasi mode, for asking other users when you are stuck, and code mode, for editing files in a folder.",
+  "설치 앱에서는 다른 사용자를 도와 푸마시 점수를 모으고, 폴더의 파일을 고치는 코드 모드를 쓸 수 있습니다.": "The desktop app lets you help other users and earn Pumasi points, and adds code mode for editing files in a folder.",
   "앱 받기": "Get the app",
   "@{name}(으)로 로그인했습니다.": "Signed in as @{name}.",
   "브라우저에 열린 GitHub 화면에 이 코드를 입력하세요:": "Type this code on the GitHub page that opened in your browser:",
