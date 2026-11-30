@@ -80,7 +80,7 @@
 
 ## 쓰기
 
-**웹:** [pumasi-agent.vercel.app/app](https://pumasi-agent.vercel.app/app/)에서 바로 씁니다. 채팅과 깊이 두 가지, Team을 내 키로 씁니다. 키는 그 브라우저에만 저장되고, 질문은 브라우저에서 각 회사로 바로 갑니다. 우리 서버는 거치지 않습니다. NVIDIA는 브라우저 호출을 막아서, 웹에서는 Nemotron 모델을 OpenRouter 키로 씁니다. 코드 모드와 푸마시는 설치 앱에서 씁니다.
+**웹:** [pumasi-agent.vercel.app/app](https://pumasi-agent.vercel.app/app/)에서 바로 씁니다. 채팅과 깊이 두 가지, Team을 내 키로 씁니다. 키는 그 브라우저에만 저장되고, 질문은 브라우저에서 각 회사로 바로 갑니다. 우리 서버는 거치지 않습니다. NVIDIA는 브라우저 호출을 막아서, 웹에서는 Nemotron 모델을 OpenRouter 키로 씁니다. 푸마시는 웹에서 요청만 할 수 있고, 다른 사람을 돕는 일과 코드 모드는 설치 앱에서 합니다.
 
 **설치 앱 (macOS, Windows):** [yatko.app/uiwwsw/pumasi-agent](https://yatko.app/uiwwsw/pumasi-agent)에서 내 컴퓨터에 맞는 설치 파일을 최신 버전으로 받습니다. 모든 버전과 파일은 [릴리스 페이지](https://github.com/uiwwsw/pumasi-agent/releases)에 있습니다.
 

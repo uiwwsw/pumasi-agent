@@ -301,9 +301,16 @@
   "로그아웃": "Sign out",
   "그만두기": "Stop",
   "로그인": "Sign in",
-  "설치 앱에서는 막힌 질문을 다른 사용자에게 물어보는 푸마시와, 폴더의 파일을 고치는 코드 모드를 쓸 수 있습니다.": "The desktop app adds Pumasi mode, for asking other users when you are stuck, and code mode, for editing files in a folder.",
+  "설치 앱에서는 다른 사용자를 도와 푸마시 점수를 모으고, 폴더의 파일을 고치는 코드 모드를 쓸 수 있습니다.": "The desktop app lets you help other users and earn Pumasi points, and adds code mode for editing files in a folder.",
   "앱 받기": "Get the app",
   "@{name}(으)로 로그인했습니다.": "Signed in as @{name}.",
   "브라우저에 열린 GitHub 화면에 이 코드를 입력하세요:": "Type this code on the GitHub page that opened in your browser:",
-  "GitHub로 로그인하면 점수가 다른 기기에서도 이어지고, 요청과 답에 내 이름이 보입니다.": "Sign in with GitHub to keep your points across devices and show your name on requests and answers."
+  "GitHub로 로그인하면 점수가 다른 기기에서도 이어지고, 요청과 답에 내 이름이 보입니다.": "Sign in with GitHub to keep your points across devices and show your name on requests and answers.",
+  "웹에서는 이 브라우저에 만든 기기 열쇠로 요청합니다. 이 브라우저를 같이 쓰는 사람도 그 열쇠로 요청할 수 있고, 사이트 데이터를 지우면 열쇠와 거기 붙은 점수가 사라집니다.": "On the web, requests are signed with a device key made in this browser. Anyone who shares this browser can ask with it, and clearing site data removes the key and the points that go with it.",
+  "점수가 없습니다. 점수는 데스크톱 앱에서 다른 사람을 도우면 쌓이는데, 이 브라우저의 점수와는 따로입니다.": "No points left. Points are earned by helping others in the desktop app, and those are kept apart from this browser.",
+  "처음 요청하면 바로 가입됩니다. 가입할 때 받는 점수로 도움을 요청합니다. 웹에서는 점수를 더 모을 수 없습니다.": "Your first request joins you. You ask with the points you get on joining. On the web you cannot earn more.",
+  "내 점수 {n}. 도움을 받으면 쓴 만큼 줄어듭니다. 웹에서는 점수를 더 모을 수 없습니다.": "Your points: {n}. Getting help spends them. On the web you cannot earn more.",
+  "웹에서는 푸마시 요청만 할 수 있습니다. 다른 사용자를 돕는 일과 GitHub 로그인은 데스크톱 앱에서 합니다.": "On the web you can only ask in Pumasi mode. Helping other users and signing in with GitHub are in the desktop app.",
+  "이 브라우저는 푸마시에 필요한 암호화(Ed25519, X25519)를 지원하지 않습니다. 브라우저를 최신 버전으로 올리거나 데스크톱 앱을 쓰세요.": "This browser does not support the encryption Pumasi mode needs (Ed25519, X25519). Update the browser or use the desktop app.",
+  "이 창에서는 기기 열쇠를 저장할 수 없어 푸마시를 쓸 수 없습니다. 사생활 보호 창이 아닌 일반 창에서 열거나 데스크톱 앱을 쓰세요.": "This window cannot keep a device key, so Pumasi mode is not available. Open the page in a regular (not private) window or use the desktop app."
 }

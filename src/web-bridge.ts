@@ -7,12 +7,16 @@ import smart from "../electron/smart.cjs";
 import { runCode } from "./code-sandbox";
 import i18n from "../electron/i18n.cjs";
 import stats from "../electron/worker-stats.cjs";
+import pumasiCore from "../electron/pumasi-core.cjs";
+import redaction from "../electron/redact.cjs";
+import * as pumasiWeb from "./pumasi-web";
 import type {
   AIBridge,
   AIRequest,
   AskProgress,
   AskResult,
   Completion,
+  PumasiState,
   SecretName,
   SecretsState,
   TeamProgress,
@@ -108,6 +112,158 @@ async function finishOpenRouterLogin(): Promise<void> {
   }
 }
 
+// Pumasi on the web: asking only. The request is written, screened, sealed and signed in this
+// page, with the same rules as the desktop app (electron/pumasi-core.cjs), and goes straight to the
+// relay. Helping other people needs an app that stays open with keys kept by the OS, so it is not here.
+const JOINED_STORE = "pumasi.web.joined.v1";
+const RELAY_STORE = "pumasi.web.relay.v1";
+const LOCAL_HOSTS = ["127.0.0.1", "localhost", "[::1]"];
+/** The relay to use. Only a page served from this machine (development, tests) may point elsewhere. */
+function relayUrl(): string {
+  if (LOCAL_HOSTS.includes(location.hostname))
+    try {
+      const url = new URL(localStorage.getItem(RELAY_STORE) ?? "");
+      if (url.protocol === "https:" || (url.protocol === "http:" && LOCAL_HOSTS.includes(url.hostname))) return url.origin;
+    } catch {}
+  return pumasiCore.DEFAULT_SERVER;
+}
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+function webPumasi(parts: { runCode: typeof runCode; workerStats: unknown }): NonNullable<AIBridge["pumasi"]> {
+  const askListeners = new Set<(e: { state: "waiting" | "working" | "reviewing"; tries: number }) => void>();
+  let identity: Promise<pumasiWeb.WebIdentity> | null = null;
+  let prepared = "";
+  let asking: AbortController | null = null;
+  const notHere = async (): Promise<never> => {
+    throw new Error(i18n.tr("웹에서는 푸마시 요청만 할 수 있습니다. 다른 사용자를 돕는 일과 GitHub 로그인은 데스크톱 앱에서 합니다."));
+  };
+  const usable = async () => {
+    if (!(await pumasiWeb.supported()))
+      return { ok: false, why: i18n.tr("이 브라우저는 푸마시에 필요한 암호화(Ed25519, X25519)를 지원하지 않습니다. 브라우저를 최신 버전으로 올리거나 데스크톱 앱을 쓰세요.") };
+    try {
+      await (identity ??= pumasiWeb.loadIdentity(pumasiWeb.browserStore));
+      return { ok: true };
+    } catch {
+      identity = null;
+      return { ok: false, why: i18n.tr("이 창에서는 기기 열쇠를 저장할 수 없어 푸마시를 쓸 수 없습니다. 사생활 보호 창이 아닌 일반 창에서 열거나 데스크톱 앱을 쓰세요.") };
+    }
+  };
+  const client = async () => {
+    const can = await usable();
+    if (!can.ok) throw new Error(can.why);
+    return pumasiCore.createClient({ server: relayUrl(), identity: await identity!, digest: pumasiWeb.sha256Hex });
+  };
+  const joined = () => localStorage.getItem(JOINED_STORE) === relayUrl();
+  const ownModel = (signal?: AbortSignal) => async (prompt: string) =>
+    (
+      await providers.request(
+        { action: "work", model: "auto-free", text: prompt, context: [], maxOutputTokens: 2000 },
+        { env: env(), allowPaid: true, timeoutMs: 60_000, signal },
+      )
+    ).text as string;
+  const clean = (e: unknown) => new Error(redaction.redact(tidy(e).message, env()));
+  const state = async (): Promise<PumasiState> => {
+    const out: PumasiState = {
+      server: relayUrl(),
+      joined: joined(),
+      donate: {},
+      dailyCap: 0,
+      usedToday: 0,
+      auto: false,
+      notify: false,
+      autoJoin: false,
+      openAtLogin: null,
+      keys: { nvidia: false, groq: false, openrouter: false, google: false },
+    };
+    if (!out.joined) return out;
+    try {
+      out.me = await (await client())("GET", "/v1/me");
+    } catch (e) {
+      out.error = clean(e).message;
+    }
+    return out;
+  };
+  return {
+    askOnly: true,
+    usable,
+    state,
+    update: notHere,
+    join: notHere,
+    open: async () => [],
+    help: notHere,
+    onProgress: () => () => {},
+    login: notHere,
+    loginCancel: async () => {},
+    logout: notHere,
+    onLoginCode: () => () => {},
+    prepare: async (payload) => {
+      try {
+        const r = await pumasiCore.prepare(String(payload?.question ?? ""), {
+          call: ownModel(),
+          context: typeof payload?.context === "string" ? payload.context : "",
+        });
+        prepared = r.text;
+        return { text: redaction.redact(r.text, env(), { patterns: false }) };
+      } catch (e: any) {
+        if (e?.blocked) return { blocked: redaction.redact(String(e.why ?? ""), env()) };
+        throw clean(e);
+      }
+    },
+    ask: async (text, options) => {
+      if (asking) throw new Error(i18n.tr("이미 도움을 요청하는 중입니다."));
+      const control = (asking = new AbortController());
+      const signal = control.signal;
+      try {
+        const api = await client();
+        // A request the user edited is looked at again before it goes out.
+        if (String(text ?? "").trim() !== prepared.trim()) await pumasiCore.screen(String(text ?? ""), { call: ownModel(signal) });
+        // The first request joins by itself; a relay that still wants an invite says so.
+        if (!joined()) {
+          await api("POST", "/v1/join", {});
+          localStorage.setItem(JOINED_STORE, relayUrl());
+        }
+        const r = await pumasiCore.ask(text, {
+          api,
+          box: { boxKeys: pumasiWeb.boxKeys, seal: pumasiWeb.seal, open: pumasiWeb.open },
+          anonymous: options?.anonymous === true,
+          signal,
+          sleep,
+          review: (request: string, answer: string) =>
+            pumasiCore.review(request, answer, {
+              call: ownModel(signal),
+              recompute: async (question: string) => {
+                const done = await smart.run(
+                  { text: question, context: [], model: "auto-free" },
+                  { env: env(), stats: parts.workerStats, allowPaid: true, signal: AbortSignal.any([signal, AbortSignal.timeout(120_000)]), runCode: parts.runCode },
+                );
+                // Only what a program printed counts as a second calculation.
+                return done.computed ? String(done.text).split("\n\n")[0] : null;
+              },
+            }),
+          onProgress: (e: { state: "waiting" | "working" | "reviewing"; tries: number }) =>
+            askListeners.forEach((fn) => fn({ state: e.state, tries: e.tries })),
+        });
+        return {
+          text: redaction.redact(r.text, env(), { patterns: false }),
+          checked: r.review.checked === true,
+          recomputed: r.review.recomputed === true,
+          tries: r.tries,
+          by: typeof r.by === "string" ? r.by.slice(0, 60) : undefined,
+        };
+      } catch (e) {
+        throw clean(e);
+      } finally {
+        if (asking === control) asking = null;
+      }
+    },
+    askCancel: async () => asking?.abort(),
+    onAskProgress: (fn) => {
+      askListeners.add(fn);
+      return () => askListeners.delete(fn);
+    },
+  };
+}
+
 /** Install window.auroraAI for the browser. Does nothing inside the desktop app. */
 export function installWebBridge() {
   if (window.auroraAI) return;
@@ -186,6 +342,7 @@ export function installWebBridge() {
       teamListeners.add(fn);
       return () => teamListeners.delete(fn);
     },
+    pumasi: webPumasi({ runCode, workerStats }),
     secrets: {
       list: async () => state(),
       set: async (name, value) => {

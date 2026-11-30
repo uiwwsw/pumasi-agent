@@ -10,4 +10,6 @@ export function createRelay(options?: {
   log?: (line: string) => void;
   githubClientId?: string;
   github?: (token: string) => Promise<{ id: number; login: string; clientId: string }>;
+  /** Web pages allowed to call from a browser, as exact origins. */
+  origins?: string[];
 }): { handle: (req: any, res: any) => Promise<void>; db: any; sweep: () => void };

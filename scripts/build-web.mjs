@@ -46,7 +46,7 @@ const translations = {
     "questions": [
       [
         "웹과 설치 앱은 무엇이 다른가요?",
-        "채팅은 웹에서도 그대로 씁니다. 설정에 넣은 키는 그 브라우저에만 저장되고, 질문은 브라우저에서 각 AI 회사로 바로 갑니다. 우리 서버는 거치지 않습니다. NVIDIA는 브라우저 호출을 막아서, 웹에서는 같은 Nemotron 모델을 OpenRouter 키로 씁니다. 코드 모드(폴더의 파일 읽고 고치기)와 푸마시는 설치 앱에서 씁니다."
+        "채팅은 웹에서도 그대로 씁니다. 설정에 넣은 키는 그 브라우저에만 저장되고, 질문은 브라우저에서 각 AI 회사로 바로 갑니다. 우리 서버는 거치지 않습니다. NVIDIA는 브라우저 호출을 막아서, 웹에서는 같은 Nemotron 모델을 OpenRouter 키로 씁니다. 푸마시는 웹에서 요청만 할 수 있습니다. 요청에 쓰는 기기 열쇠는 그 브라우저에 저장되어, 사이트 데이터를 지우면 점수와 함께 사라집니다. 다른 사람을 돕는 일과 코드 모드(폴더의 파일 읽고 고치기)는 설치 앱에서 합니다."
       ],
       [
         "정말 무료 모델로 충분한가요?",
@@ -108,7 +108,7 @@ const translations = {
     "questions": [
       [
         "How is the web version different from the desktop app?",
-        "Chat works the same. Keys you add are stored in that browser only, and your questions go from the browser straight to each AI provider, never through our server. NVIDIA blocks calls from web pages, so on the web the same Nemotron models run through an OpenRouter key. Code mode (reading and editing files in a folder) and Pumasi mode need the desktop app."
+        "Chat works the same. Keys you add are stored in that browser only, and your questions go from the browser straight to each AI provider, never through our server. NVIDIA blocks calls from web pages, so on the web the same Nemotron models run through an OpenRouter key. On the web Pumasi mode can ask but not help. The device key it asks with is kept in that browser, so clearing site data removes it and its points. Helping others and code mode (reading and editing files in a folder) need the desktop app."
       ],
       [
         "Are free models really enough?",

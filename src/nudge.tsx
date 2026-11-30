@@ -64,7 +64,7 @@ export function Nudge({
   if (!desktop)
     return (
       <p className="nudge" role="note">
-        <span>{t("설치 앱에서는 막힌 질문을 다른 사용자에게 물어보는 푸마시와, 폴더의 파일을 고치는 코드 모드를 쓸 수 있습니다.")}</span>
+        <span>{t("설치 앱에서는 다른 사용자를 도와 푸마시 점수를 모으고, 폴더의 파일을 고치는 코드 모드를 쓸 수 있습니다.")}</span>
         <a href={DOWNLOAD} target="_blank" rel="noreferrer" onClick={close}>
           {t("앱 받기")}
         </a>

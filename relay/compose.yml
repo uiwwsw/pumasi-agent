@@ -15,6 +15,8 @@ services:
       PUMASI_TRUST_PROXY: "1"
       # The GitHub OAuth app whose sign-ins are accepted. A client id is public; there is no secret.
       PUMASI_GITHUB_CLIENT_ID: "Ov23liimwA6vExJmHR1V"
+      # Web pages that may call the relay from a browser: the web app, and a dev server on this machine.
+      PUMASI_ORIGINS: "https://pumasi-agent.vercel.app,http://localhost:5173,http://127.0.0.1:5173"
     mem_limit: 128m
     cpus: "0.5"
     pids_limit: 64

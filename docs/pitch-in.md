@@ -10,7 +10,7 @@ Pitch in turns this around. Nobody shares tokens. You share the **problem**. Som
 
 ## What is built (0.2)
 
-- **Relay** (`relay/server.mjs`): a small HTTP server that routes public request summaries and encrypted answers. Members are known by an anonymous Ed25519 public key. Every request is signed; replays are rejected. With `PUMASI_OPEN=1` anyone joins without an invite, and new ids are limited per network address and per day. Routes: `POST /v1/jobs` (optional `preview` returned by `GET /v1/open`), `GET /v1/open`, `POST /v1/slots/:id/claim`, `POST /v1/slots/:id/reject`, `GET|POST /v1/slots/:id/task|result`.
+- **Relay** (`relay/server.mjs`): a small HTTP server that routes public request summaries and encrypted answers. Members are known by an anonymous Ed25519 public key. Every request is signed; replays are rejected. With `PUMASI_OPEN=1` anyone joins without an invite, and new ids are limited per network address and per day. `PUMASI_ORIGINS` lists the web pages whose browser calls are accepted (exact origins, comma-separated); a call that names any other page is refused, and the desktop app, which names none, is not affected. Routes: `POST /v1/jobs` (optional `preview` returned by `GET /v1/open`), `GET /v1/open`, `POST /v1/slots/:id/claim`, `POST /v1/slots/:id/reject`, `GET|POST /v1/slots/:id/task|result`.
 - **Sealing** (`electron/pumasi.cjs`): answers are encrypted with X25519 + AES-256-GCM for one device. The relay sees ciphertext only.
 - **Asking (Pumasi mode):** under an answer or after 45 seconds on the progress view, the asker presses the Ask Pumasi button. The asker's model writes a short public request summary from the question. The asker sees and approves it. The original question, attachments and earlier conversation are not sent. Personal data and keys are blocked by rules and by the asker's model; the relay rejects contacts and keys again.
 - **Public request:** the request summary appears as a small card at the top right of other users' apps for 30 seconds; several can stack. The relay and other members can read this text. Answers are still encrypted for the asker's device only.
@@ -42,5 +42,5 @@ Open problems, roughly in the order they block each other:
 
 - Pick one numbered problem above and open an issue saying how you would approach it. Small proposals are welcome; a sketch of a screen counts.
 - The tests show how the current parts fit together: `tests/pumasi.test.ts` drives a full relay round trip.
-- Run the relay locally with `PUMASI_OPEN=1 node relay/server.mjs` (it listens on port 8787; `PUMASI_DB` and `PUMASI_GRANT` set the database file and the starting points). `npm run test:help` runs two real apps against a local relay.
+- Run the relay locally with `PUMASI_OPEN=1 node relay/server.mjs` (it listens on port 8787; `PUMASI_DB` and `PUMASI_GRANT` set the database file and the starting points). `npm run test:help` runs two real apps against a local relay, and `npm run test:help:web` has the built web app in a browser ask a real desktop app.
 - Read [CONTRIBUTING.md](../CONTRIBUTING.md) before sending a pull request.

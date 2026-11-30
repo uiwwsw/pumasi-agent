@@ -327,6 +327,10 @@ export interface AIBridge {
     onEvent(fn: (e: AgentEvent) => void): () => void;
   };
   pumasi?: {
+    /** The web version: this app can post a request and take the answer, and nothing else. */
+    askOnly?: boolean;
+    /** The web version: whether this browser can ask at all, and why not when it cannot. */
+    usable?(): Promise<{ ok: boolean; why?: string }>;
     state(): Promise<PumasiState>;
     update(patch: {
       server?: string;
