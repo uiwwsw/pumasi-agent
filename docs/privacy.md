@@ -20,6 +20,8 @@ Once a free provider key is connected, the app registers with the Pumasi relay (
 
 A request you post with Pumasi mode is public text: other members and the relay can read it. The app refuses to post text that looks like contact details, id or card numbers, written-out passwords, street addresses or keys, and your own model judges whether the subject is sensitive; these checks can miss things. Answers are encrypted for the asking device, and the relay cannot read them. None of your keys is used for someone else's request until you accept it or turn on helping automatically, and paid keys are never used for that.
 
+Signing in with GitHub is optional. The app asks GitHub for no permissions; the sign-in only proves which account you are. The app hands GitHub's token to the relay once, the relay asks GitHub for the account's number and name and checks the token was issued to this app, and then drops the token. The relay keeps the account number, the GitHub name and the points. The name is shown to other users on your requests (unless you post one without it) and on answers your app sends. Conversations and API keys are never synced.
+
 ## Support and rights
 
 Use [GitHub Issues](https://github.com/uiwwsw/pumasi-agent/issues) for product support. Do not post private conversations, credentials or personal records in a public issue.

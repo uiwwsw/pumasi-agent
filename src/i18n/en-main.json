@@ -290,5 +290,15 @@
   "다른 사용자의 요청이 화면 오른쪽 위에 30초 동안 뜹니다. 수락을 눌러야 내 앱이 풉니다. 무료 키를 연결하면 이름 없는 기기 번호로 등록돼 보이기 시작합니다.": "Other users' requests appear at the top right for 30 seconds. Your app works on one only after you press Accept. Once a free key is connected, the app registers an anonymous device id and the cards start to show.",
   "푸마시 요청이 왔습니다": "A Pumasi request came in",
   "지금 요청이 뜨는 앱 {w}개, 자동으로 돕는 앱 {h}개.": "Right now {w} apps are showing requests and {h} are helping automatically.",
-  "지금 요청을 받을 앱이 없습니다. 올려도 수락할 사람이 없을 수 있습니다.": "No app is taking requests right now. A posted request may find nobody to accept it."
+  "지금 요청을 받을 앱이 없습니다. 올려도 수락할 사람이 없을 수 있습니다.": "No app is taking requests right now. A posted request may find nobody to accept it.",
+  "푸마시 · @{name}의 앱이 푼 답": "Pumasi mode · solved by @{name}'s app",
+  "이름(@{name}) 숨기고 올리기": "Post without my name (@{name})",
+  "GitHub로 로그인": "Sign in with GitHub",
+  "요청과 답에 이 이름이 보이고, 점수는 로그인한 모든 기기가 함께 씁니다. 대화와 API 키는 올라가지 않습니다.": "This name shows on your requests and answers, and every signed-in device shares the same points. Conversations and API keys are not uploaded.",
+  "브라우저에 열린 GitHub 화면에 아래 코드를 입력하세요.": "Type the code below on the GitHub page that opened in your browser.",
+  "로그인하면 요청과 답에 GitHub 이름이 보이고, 여러 기기에서 같은 점수를 씁니다. 로그인하지 않아도 쓸 수 있습니다.": "Signing in shows your GitHub name on requests and answers and shares one set of points across your devices. You can use the app without signing in.",
+  "점수는 계정에 남고, 이 기기는 점수 없이 다시 시작합니다.": "The points stay with the account; this device starts again with none.",
+  "로그아웃": "Sign out",
+  "그만두기": "Stop",
+  "로그인": "Sign in"
 }

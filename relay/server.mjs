@@ -69,6 +69,10 @@ export function createRelay({
   joinsPerDay = 500,
   trustProxy = false,
   log = () => {},
+  // Signing in with GitHub: the id of the OAuth app whose tokens are accepted, and how a token is
+  // looked up. Without a client id nobody can sign in.
+  githubClientId = "",
+  github = githubUser,
 } = {}) {
   const db = new DatabaseSync(file);
   db.exec(`
@@ -85,6 +89,13 @@ export function createRelay({
   const columns = db.prepare(`PRAGMA table_info(jobs)`).all().map((c) => c.name);
   if (!columns.includes("preview")) db.exec(`ALTER TABLE jobs ADD COLUMN preview TEXT`);
   if (!columns.includes("avoid")) db.exec(`ALTER TABLE jobs ADD COLUMN avoid TEXT`);
+  // Added after 0.2.8. A device that signed in points at an account row ("gh:<number>") in the
+  // same table, which holds the points for every device of that person and their GitHub name.
+  // An account row cannot sign a request: its id is not a key.
+  if (!columns.includes("anonymous")) db.exec(`ALTER TABLE jobs ADD COLUMN anonymous INTEGER`);
+  const userColumns = db.prepare(`PRAGMA table_info(users)`).all().map((c) => c.name);
+  if (!userColumns.includes("account")) db.exec(`ALTER TABLE users ADD COLUMN account TEXT`);
+  if (!userColumns.includes("login")) db.exec(`ALTER TABLE users ADD COLUMN login TEXT`);
   const q = (sql) => db.prepare(sql);
   const seen = new Map(); // recent signatures, to refuse replays inside the clock window
   const hits = new Map(); // requests per id per minute
@@ -145,6 +156,13 @@ export function createRelay({
 
   const user = (id) => q(`SELECT * FROM users WHERE id=?`).get(id);
   const member = (id) => user(id) ?? (() => { throw fail(403, "join first"); })();
+  /** The row that holds this device's points: its account when signed in, else itself. */
+  const ledger = (id) => user(id)?.account ?? id;
+  /** The GitHub name behind a device, or undefined. */
+  const nameOf = (id) => {
+    const account = user(id)?.account;
+    return (account && user(account)?.login) || undefined;
+  };
   const slotOf = (id) => {
     if (typeof id !== "string" || !b64.test(id)) throw fail(404, "no slot");
     return q(`SELECT slots.*, jobs.owner, jobs.job_key, jobs.avoid FROM slots JOIN jobs ON jobs.id=slots.job WHERE slots.id=?`).get(id) ?? (() => { throw fail(404, "no slot"); })();
@@ -162,13 +180,19 @@ export function createRelay({
     return job;
   };
   // helpers: other apps that are taking requests by themselves right now.
-  const me = (u) => ({
+  const me = (device) => {
+    const u = device.account ? (user(device.account) ?? device) : device;
+    return view(device, u);
+  };
+  const view = (device, u) => ({
     credits: u.credits,
     helped: u.helped,
     used: u.used,
-    helpers: [...ready].filter(([id, at]) => id !== u.id && at >= now() - READY_MS).length,
+    // The GitHub name this device is signed in under, if it is.
+    account: device.account ? (u.login ?? undefined) : undefined,
+    helpers: [...ready].filter(([id, at]) => id !== device.id && at >= now() - READY_MS).length,
     // watching: other apps that would show a request to their user right now.
-    watching: [...watching].filter(([id, at]) => id !== u.id && at >= now() - WATCH_MS).length,
+    watching: [...watching].filter(([id, at]) => id !== device.id && at >= now() - WATCH_MS).length,
   });
 
   const routes = [
@@ -183,9 +207,50 @@ export function createRelay({
       return me(user(id));
     }],
     ["GET", /^\/v1\/me$/, (id) => me(member(id))],
+    // Sign this device in with GitHub. The token is used once, to ask GitHub whose it is and which
+    // app it was issued to, and is not kept. Points move to the account, which every device of
+    // that person then shares.
+    ["POST", /^\/v1\/account\/github$/, async (id, body) => {
+      const device = member(id);
+      if (!githubClientId) throw fail(501, "no sign-in");
+      if (typeof body.token !== "string" || body.token.length < 20 || body.token.length > 400) throw fail(400, "token");
+      let who;
+      try {
+        who = await github(body.token);
+      } catch {
+        throw fail(502, "github");
+      }
+      // A token issued to some other app proves nothing here.
+      if (!who || who.clientId !== githubClientId || !Number.isInteger(who.id) || typeof who.login !== "string") throw fail(403, "not ours");
+      const account = `gh:${who.id}`;
+      db.exec("BEGIN");
+      try {
+        if (!user(account)) q(`INSERT INTO users (id, credits, created, login) VALUES (?, 0, ?, ?)`).run(account, now(), who.login);
+        else q(`UPDATE users SET login=? WHERE id=?`).run(who.login, account);
+        if (device.account !== account) {
+          // The first device brings all its points. A later one brings what it earned beyond the
+          // starting grant, so signing in more devices does not multiply the grant.
+          const first = !q(`SELECT 1 FROM users WHERE account=?`).get(account);
+          const bring = device.account ? 0 : first ? device.credits : Math.max(0, device.credits - grant);
+          q(`UPDATE users SET credits=credits+?, helped=helped+?, used=used+? WHERE id=?`).run(bring, device.account ? 0 : device.helped, device.account ? 0 : device.used, account);
+          q(`UPDATE users SET account=?, credits=0, helped=0, used=0 WHERE id=?`).run(account, id);
+        }
+        db.exec("COMMIT");
+      } catch (e) {
+        db.exec("ROLLBACK");
+        throw e;
+      }
+      return me(user(id));
+    }],
+    // Sign this device out. The points stay with the account; the device starts again from none.
+    ["POST", /^\/v1\/account\/signout$/, (id) => {
+      member(id);
+      q(`UPDATE users SET account=NULL WHERE id=?`).run(id);
+      return me(user(id));
+    }],
     ["POST", /^\/v1\/jobs$/, (id, body) => {
-      const u = member(id);
-      if (u.credits <= 0) throw fail(402, "no points");
+      member(id);
+      if (user(ledger(id)).credits <= 0) throw fail(402, "no points");
       const copies = body.copies;
       const tasks = body.tasks;
       if (!Number.isInteger(copies) || copies < 1 || copies > 3) throw fail(400, "copies");
@@ -201,7 +266,8 @@ export function createRelay({
       }
       if (q(`SELECT COUNT(*) AS n FROM jobs WHERE owner=?`).get(id).n >= 3) throw fail(429, "too many jobs");
       const job = randomUUID();
-      q(`INSERT INTO jobs (id, owner, job_key, created, seen, preview) VALUES (?, ?, ?, ?, ?, ?)`).run(job, id, jobKey, now(), now(), preview);
+      // anonymous: a signed-in asker who does not want their name on this request.
+      q(`INSERT INTO jobs (id, owner, job_key, created, seen, preview, anonymous) VALUES (?, ?, ?, ?, ?, ?, ?)`).run(job, id, jobKey, now(), now(), preview, body.anonymous === true ? 1 : 0);
       const slots = [];
       tasks.forEach((size, task) => {
         for (let copy = 0; copy < copies; copy++) {
@@ -238,7 +304,7 @@ export function createRelay({
       const s = slotOf(slot);
       if (s.owner !== id) throw fail(404, "no slot");
       if (s.state !== "done") return { state: s.state };
-      return { state: "done", sealed: JSON.parse(s.sealed_result), tokens: s.tokens };
+      return { state: "done", sealed: JSON.parse(s.sealed_result), tokens: s.tokens, by: nameOf(s.helper) };
     }],
     // ?ready=1: this app takes requests by itself, so askers can be told someone is there.
     // ?watch=1: this app shows requests to its user, who may accept one.
@@ -248,19 +314,20 @@ export function createRelay({
       if (flag === "?watch=1") watching.set(id, now());
       // Never offer your own work, or a second copy of a task you already took.
       return {
-        slots: q(`SELECT slots.id, slots.size, slots.updated, jobs.preview, jobs.avoid FROM slots JOIN jobs ON jobs.id=slots.job
+        slots: q(`SELECT slots.id, slots.size, slots.updated, jobs.preview, jobs.avoid, jobs.owner, jobs.anonymous FROM slots JOIN jobs ON jobs.id=slots.job
           WHERE slots.state='open' AND jobs.owner<>? AND jobs.seen>=?
           AND NOT EXISTS (SELECT 1 FROM slots o WHERE o.job=slots.job AND o.task=slots.task AND o.helper=?)
           ORDER BY slots.updated LIMIT 50`).all(id, now() - POSTER_GONE_MS, id)
-          .filter((s) => !avoided(s).includes(id))
-          .map((s) => ({ slotId: s.id, size: s.size, postedAt: s.updated, preview: s.preview ?? undefined })),
+          // Not a request from another device of the same person either.
+          .filter((s) => !avoided(s).includes(id) && ledger(s.owner) !== ledger(id))
+          .map((s) => ({ slotId: s.id, size: s.size, postedAt: s.updated, preview: s.preview ?? undefined, by: s.anonymous ? undefined : nameOf(s.owner) })),
       };
     }],
     ["POST", /^\/v1\/slots\/([\w-]+)\/claim$/, (id, body, [slot]) => {
       member(id);
       const helperKey = rawKey(body.helperKey, SPKI_X25519, "helperKey");
       const s = slotOf(slot);
-      if (s.owner === id) throw fail(409, "own job");
+      if (s.owner === id || ledger(s.owner) === ledger(id)) throw fail(409, "own job");
       if (s.state !== "open" || avoided(s).includes(id)) throw fail(409, "taken");
       if (q(`SELECT COUNT(*) AS n FROM slots WHERE helper=? AND state IN ('claimed','sent')`).get(id).n) throw fail(409, "one at a time");
       if (q(`SELECT 1 FROM slots WHERE job=? AND task=? AND helper=?`).get(s.job, s.task, id)) throw fail(409, "taken");
@@ -282,8 +349,8 @@ export function createRelay({
       db.exec("BEGIN");
       try {
         q(`UPDATE slots SET state='done', sealed_result=?, sealed_task=NULL, tokens=?, updated=? WHERE id=?`).run(JSON.stringify(body.sealed), tokens, now(), slot);
-        q(`UPDATE users SET credits=credits+?, helped=helped+1 WHERE id=?`).run(tokens, id);
-        q(`UPDATE users SET credits=credits-?, used=used+? WHERE id=?`).run(tokens, tokens, s.owner);
+        q(`UPDATE users SET credits=credits+?, helped=helped+1 WHERE id=?`).run(tokens, ledger(id));
+        q(`UPDATE users SET credits=credits-?, used=used+? WHERE id=?`).run(tokens, tokens, ledger(s.owner));
         db.exec("COMMIT");
       } catch (e) {
         db.exec("ROLLBACK");
@@ -305,8 +372,8 @@ export function createRelay({
       const tokens = s.tokens ?? 0;
       db.exec("BEGIN");
       try {
-        q(`UPDATE users SET credits=credits-?, helped=MAX(0, helped-1) WHERE id=?`).run(tokens, s.helper);
-        q(`UPDATE users SET credits=credits+?, used=MAX(0, used-?) WHERE id=?`).run(tokens, tokens, id);
+        q(`UPDATE users SET credits=credits-?, helped=MAX(0, helped-1) WHERE id=?`).run(tokens, ledger(s.helper));
+        q(`UPDATE users SET credits=credits+?, used=MAX(0, used-?) WHERE id=?`).run(tokens, tokens, ledger(id));
         q(`UPDATE jobs SET avoid=? WHERE id=?`).run(JSON.stringify([...avoided(s), s.helper].slice(-20)), s.job);
         q(`UPDATE slots SET state='open', helper=NULL, helper_key=NULL, sealed_result=NULL, tokens=NULL, updated=? WHERE id=?`).run(now(), slot);
         db.exec("COMMIT");
@@ -354,7 +421,7 @@ export function createRelay({
       }
       for (const [method, pattern, fn] of routes) {
         const m = req.method === method && req.url.match(pattern);
-        if (m) return send(200, fn(id, body, m.slice(1), addressOf(req)));
+        if (m) return send(200, await fn(id, body, m.slice(1), addressOf(req)));
       }
       throw fail(404, "not found");
     } catch (error) {
@@ -362,6 +429,17 @@ export function createRelay({
     }
   }
   return { handle, db, sweep };
+}
+
+/** Ask GitHub whose token this is and which OAuth app it was issued to. The token is not kept. */
+async function githubUser(token) {
+  const res = await fetch("https://api.github.com/user", {
+    headers: { authorization: `Bearer ${token}`, accept: "application/vnd.github+json", "user-agent": "pumasi-relay" },
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!res.ok) throw new Error("github");
+  const data = await res.json();
+  return { id: data.id, login: data.login, clientId: res.headers.get("x-oauth-client-id") ?? "" };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
@@ -372,6 +450,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     grant: Number(process.env.PUMASI_GRANT ?? 20000),
     open: process.env.PUMASI_OPEN === "1",
     trustProxy: process.env.PUMASI_TRUST_PROXY === "1",
+    githubClientId: process.env.PUMASI_GITHUB_CLIENT_ID ?? "",
     log: (line) => console.log(line),
   });
   http.createServer(relay.handle).listen(Number(process.env.PORT ?? 8787), () => console.log("pumasi relay ready"));

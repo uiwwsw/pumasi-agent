@@ -25,6 +25,23 @@ export function PumasiPanel() {
   const [serverValue, setServerValue] = useState("");
   // Shown only after a relay refused to let this device join without one.
   const [needInvite, setNeedInvite] = useState(false);
+  // Signing in with GitHub: the code to type on github.com while it waits.
+  const [loginCode, setLoginCode] = useState("");
+  const [signingIn, setSigningIn] = useState(false);
+  useEffect(() => bridge?.onLoginCode?.((e) => setLoginCode(e.userCode)), [bridge]);
+  const handleLogin = async () => {
+    if (!bridge) return;
+    setMessage("");
+    setSigningIn(true);
+    try {
+      setState(await bridge.login());
+    } catch (e) {
+      fail(e);
+    } finally {
+      setSigningIn(false);
+      setLoginCode("");
+    }
+  };
 
   const fail = (e: unknown) =>
     setMessage(
@@ -241,6 +258,41 @@ export function PumasiPanel() {
         <p className="small-copy">
           {t("점수 {credits} · 도운 작업 {helped}개 · 쓴 토큰 {used}", state.me)}
         </p>
+      )}
+
+      {state && (
+        <div className="setting-row pumasi-account">
+          <span>
+            <strong>{state.me?.account ? `@${state.me.account}` : t("GitHub로 로그인")}</strong>
+            <small>
+              {state.me?.account
+                ? t("요청과 답에 이 이름이 보이고, 점수는 로그인한 모든 기기가 함께 씁니다. 대화와 API 키는 올라가지 않습니다.")
+                : signingIn && loginCode
+                  ? t("브라우저에 열린 GitHub 화면에 아래 코드를 입력하세요.")
+                  : t("로그인하면 요청과 답에 GitHub 이름이 보이고, 여러 기기에서 같은 점수를 씁니다. 로그인하지 않아도 쓸 수 있습니다.")}
+            </small>
+            {signingIn && loginCode && <code className="pumasi-login-code">{loginCode}</code>}
+          </span>
+          {state.me?.account ? (
+            <button
+              type="button"
+              title={t("점수는 계정에 남고, 이 기기는 점수 없이 다시 시작합니다.")}
+              onClick={() => {
+                bridge.logout().then(setState).catch(fail);
+              }}
+            >
+              {t("로그아웃")}
+            </button>
+          ) : signingIn ? (
+            <button type="button" onClick={() => void bridge.loginCancel()}>
+              {t("그만두기")}
+            </button>
+          ) : (
+            <button type="button" onClick={() => void handleLogin()}>
+              {t("로그인")}
+            </button>
+          )}
+        </div>
       )}
 
       {state?.joined && (

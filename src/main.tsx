@@ -278,6 +278,8 @@ function App() {
     /** Why this question may not be posted, when it may not. */
     blocked?: string;
     writing?: boolean;
+    /** Signed in, and chose to post this one without their name. */
+    anonymous?: boolean;
     waiting: boolean;
     stage?: "waiting" | "working" | "reviewing";
     tries?: number;
@@ -290,7 +292,7 @@ function App() {
   // Counts up to open the model list under the message box from elsewhere (settings).
   const [showModels, setShowModels] = useState(0);
   // What the user has to spend on help: earned by helping others, spent by asking.
-  const [points, setPoints] = useState<{ joined: boolean; credits?: number; helpers?: number; watching?: number } | null>(null);
+  const [points, setPoints] = useState<{ joined: boolean; credits?: number; helpers?: number; watching?: number; account?: string } | null>(null);
   const openHelp = (question: string) => {
     if (help?.waiting) return setNotice(t("이미 도움을 요청하는 중입니다."));
     const bridge = window.auroraAI?.pumasi;
@@ -300,7 +302,7 @@ function App() {
     if (!bridge) return;
     bridge
       .state()
-      .then((st) => setPoints({ joined: st.joined, credits: st.me?.credits, helpers: st.me?.helpers, watching: st.me?.watching }))
+      .then((st) => setPoints({ joined: st.joined, credits: st.me?.credits, helpers: st.me?.helpers, watching: st.me?.watching, account: st.me?.account }))
       .catch(() => setPoints(null));
     const mine = (h: typeof help) => (h && h.question === question && !h.waiting ? h : null);
     bridge
@@ -886,14 +888,14 @@ function App() {
     );
     const askedAt = Date.now();
     try {
-      const r = await bridge.ask(request);
+      const r = await bridge.ask(request, { anonymous: help.anonymous === true });
       appendAnswer({
         id: crypto.randomUUID(),
         role: "assistant",
         text: r.text,
         live: true,
         how: [
-          t("푸마시 · 다른 사용자의 앱이 푼 답"),
+          r.by ? t("푸마시 · @{name}의 앱이 푼 답", { name: r.by }) : t("푸마시 · 다른 사용자의 앱이 푼 답"),
           r.recomputed ? t("검수 통과, 다시 계산해 같은 값") : r.checked ? t("검수 통과") : t("검수하지 못함"),
           clock(Date.now() - askedAt),
         ].join(" · "),
@@ -1508,6 +1510,16 @@ function App() {
                         onChange={(e) => setHelp((h) => (h ? { ...h, request: e.target.value } : h))}
                         rows={4}
                       />
+                      {points?.account && (
+                        <label className="help-name">
+                          <input
+                            type="checkbox"
+                            checked={help?.anonymous === true}
+                            onChange={(e) => setHelp((h) => (h ? { ...h, anonymous: e.target.checked } : h))}
+                          />
+                          {t("이름(@{name}) 숨기고 올리기", { name: points.account })}
+                        </label>
+                      )}
                       <p className="small-copy">
                         {t("내 모델이 질문을 줄여 쓴 글입니다. 원래 질문, 첨부 파일, 앞선 대화는 나가지 않습니다. 고쳐 쓰면 올리기 전에 다시 확인합니다. 다른 사용자 화면에 30초 동안 뜨고, 받은 답은 검수한 뒤에 보여 드립니다.")}
                       </p>

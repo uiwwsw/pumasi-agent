@@ -20,6 +20,8 @@ Pitch in turns this around. Nobody shares tokens. You share the **problem**. Som
 - **Review on return:** the asker's app checks the answer before showing it: does it answer the request, is it empty or nonsense, is it harmful, and for a calculation the app works the value out again with a program and compares. If the review fails, the helper gets no points, the asker loses none, and the request is offered once more to a different person. If that also fails, the asker is told why and no answer is shown. If no model was available to do the review, the answer is shown and labelled as not reviewed.
 - **Points:** joining grants points, helping earns the tokens spent, asking spends them. At zero you cannot ask. An asker can turn down a good answer to keep points (limited to 5 a day per asker on the relay).
 
+- **Signing in with GitHub (optional):** device flow with no scopes. The relay checks the token with GitHub once (`POST /v1/account/github`), accepts only tokens issued to its own OAuth app (`PUMASI_GITHUB_CLIENT_ID`), and keeps the account number and name, not the token. Devices of one account share one ledger and are not offered each other's requests. Requests carry the asker's name unless posted with `anonymous`.
+
 ## What is not built
 
 **Requests going to someone with different models.** A helper running the same free model as the asker tends to return the same answer. The relay should know which models a helper can reach (without learning anything else) and offer a request first to helpers who have models the asker lacks. This is the next piece.

@@ -47,6 +47,8 @@ Under each answer one line says which depth and model answered and whether a pro
 
 **Waiting:** if nobody accepts within about 45 seconds you are told nobody is available. Once accepted, solving can take up to ten minutes.
 
+**Signing in with GitHub (optional):** sign in under Settings → Help other users. Type the code the app shows on the GitHub page in your browser. Once signed in, your GitHub name shows on your requests and answers, and all your signed-in devices share the same points. Each request can be posted without your name. The app asks GitHub for no permissions, and conversations and API keys are not uploaded. Signing out leaves the points with the account; that device starts again with none. You can keep using the app without signing in.
+
 **Points:** joining gives you 20,000 points. Helping earns the tokens you spent, and being helped spends the same. At zero you cannot ask.
 
 **What is and is not visible:** a request is public text that other users and the relay can read. The answer is encrypted so that only the asking device can open it, and the relay cannot read it. No one's key leaves their device. A 0.2.5 app keeps helping automatically with the new relay but does not show the cards.

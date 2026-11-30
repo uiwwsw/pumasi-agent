@@ -18,6 +18,7 @@ const fakeStorage = {
 };
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "pumasi-test-"));
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const pick = (me: any) => ({ credits: me.credits, account: me.account });
 // Built from parts so the repo secret scanner does not flag this fake value.
 const FAKE_KEY = ["nvapi", "fake", "donated", "value", "1234"].join("-");
 
@@ -662,4 +663,122 @@ test("askers are told how many apps would show their request right now", async (
   } finally {
     await r.close();
   }
+});
+
+test("signing in with GitHub: one account for a person's devices, their name on requests, other apps' tokens refused", async () => {
+  const dir = tmp();
+  // GitHub as the relay sees it: whose token, and which app it was issued to.
+  const people: Record<string, any> = {
+    "token-of-mina-from-our-app-000": { id: 101, login: "mina", clientId: "our-app" },
+    "token-of-joon-from-our-app-000": { id: 202, login: "joon", clientId: "our-app" },
+    "token-of-mina-from-another-app": { id: 101, login: "mina", clientId: "someone-elses-app" },
+  };
+  const asked: string[] = [];
+  const relay = createRelay({
+    file: path.join(dir, "relay.db"), invites: ["hello"], grant: 1000, githubClientId: "our-app",
+    github: async (token: string) => (asked.push(token), people[token] ?? (() => { throw new Error("bad token"); })()),
+  });
+  const server = http.createServer(relay.handle);
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => r()));
+  const url = `http://127.0.0.1:${(server.address() as any).port}`;
+  try {
+    const laptop = device(url);
+    const desktop = device(url);
+    const other = device(url);
+    for (const d of [laptop, desktop, other]) await d.api("POST", "/v1/join", { invite: "hello" });
+    const env = { NVIDIA_API_KEY: FAKE_KEY };
+    const quick = (ms: number) => sleep(Math.min(ms, 30));
+    // A token from some other app, a made-up token and a missing one prove nothing.
+    await assert.rejects(laptop.api("POST", "/v1/account/github", { token: "token-of-mina-from-another-app" }), (e: any) => e.code === "not ours");
+    await assert.rejects(laptop.api("POST", "/v1/account/github", { token: "made-up-token-0000000000000" }), (e: any) => e.code === "github");
+    await assert.rejects(laptop.api("POST", "/v1/account/github", {}), (e: any) => e.code === "token");
+    assert.equal((await laptop.api("GET", "/v1/me")).account, undefined);
+    // The first device brings its points; the second adds nothing of the starting grant.
+    assert.deepEqual(pick(await laptop.api("POST", "/v1/account/github", { token: "token-of-mina-from-our-app-000" })), { credits: 1000, account: "mina" });
+    assert.deepEqual(pick(await desktop.api("POST", "/v1/account/github", { token: "token-of-mina-from-our-app-000" })), { credits: 1000, account: "mina" });
+    // Signing in twice changes nothing.
+    assert.deepEqual(pick(await desktop.api("POST", "/v1/account/github", { token: "token-of-mina-from-our-app-000" })), { credits: 1000, account: "mina" });
+    await other.api("POST", "/v1/account/github", { token: "token-of-joon-from-our-app-000" });
+    other.settings.update({ donate: { nvidia: true } });
+    // The relay keeps no token.
+    assert.ok(!fs.readFileSync(path.join(dir, "relay.db")).toString("latin1").includes("token-of-mina"));
+
+    // A request from the laptop carries the name; the same person's desktop is not offered it.
+    const asking = pumasi.ask("17 × 23을 계산해 주세요.", { api: laptop.api, sleep: quick });
+    let slot: any;
+    for (let i = 0; i < 40 && !slot; i++) {
+      await sleep(30);
+      slot = (await other.api("GET", "/v1/open")).slots[0];
+    }
+    assert.equal(slot.by, "mina");
+    assert.equal((await desktop.api("GET", "/v1/open")).slots.length, 0);
+    await assert.rejects(desktop.api("POST", `/v1/slots/${slot.slotId}/claim`, { helperKey: pumasi.boxKeys().publicRaw }), (e: any) => e.code === "own job");
+    await pumasi.help(slot.slotId, { api: other.api, env, settings: other.settings, sleep: quick, preview: slot.preview, solve: async () => ({ text: "391", inputTokens: 30, outputTokens: 20 }) });
+    // The asker learns who helped, and both devices of the asker see the same points.
+    assert.equal((await asking).by, "joon");
+    assert.equal((await laptop.api("GET", "/v1/me")).credits, 950);
+    assert.equal((await desktop.api("GET", "/v1/me")).credits, 950);
+    assert.equal((await other.api("GET", "/v1/me")).credits, 1050);
+
+    // Posting without the name.
+    const hidden = pumasi.ask("23 × 17을 계산해 주세요.", { api: desktop.api, sleep: quick, anonymous: true, acceptMs: 600 });
+    slot = undefined;
+    for (let i = 0; i < 40 && !slot; i++) {
+      await sleep(30);
+      slot = (await other.api("GET", "/v1/open")).slots[0];
+    }
+    assert.equal(slot.by, undefined);
+    await assert.rejects(hidden, /받아 줄 사람이 없습니다/);
+
+    // Signing out: the points stay with the account, the device starts from none.
+    assert.deepEqual(pick(await desktop.api("POST", "/v1/account/signout", {})), { credits: 0, account: undefined });
+    assert.equal((await laptop.api("GET", "/v1/me")).credits, 950);
+    // Signing in again does not mint anything.
+    assert.deepEqual(pick(await desktop.api("POST", "/v1/account/github", { token: "token-of-mina-from-our-app-000" })), { credits: 950, account: "mina" });
+  } finally {
+    await new Promise((r) => server.close(r));
+  }
+});
+
+test("a relay with no GitHub app configured takes no sign-ins", async () => {
+  const r = await startRelay();
+  try {
+    const d = device(r.url);
+    await d.api("POST", "/v1/join", { invite: "hello" });
+    await assert.rejects(d.api("POST", "/v1/account/github", { token: "any-token-at-all-000000000" }), (e: any) => e.code === "no sign-in");
+  } finally {
+    await r.close();
+  }
+});
+
+test("GitHub device flow: shows the code, waits, and returns the token once the user approves", async () => {
+  const calls: string[] = [];
+  let polls = 0;
+  const fetchImpl = async (url: string, init: any) => {
+    calls.push(`${url} ${init.body}`);
+    const reply = url.endsWith("/device/code")
+      ? { device_code: "dev-1", user_code: "ABCD-1234", interval: 5, expires_in: 900 }
+      : ++polls < 3
+        ? { error: polls === 1 ? "authorization_pending" : "slow_down" }
+        : { access_token: "the-token" };
+    return { json: async () => reply };
+  };
+  const shown: any[] = [];
+  const waits: number[] = [];
+  const token = await pumasi.githubToken({ fetchImpl, clientId: "our-app", onCode: (c: any) => shown.push(c), sleep: async (ms: number) => void waits.push(ms) });
+  assert.equal(token, "the-token");
+  assert.deepEqual(shown, [{ userCode: "ABCD-1234", uri: "https://github.com/login/device" }]);
+  // No permissions are asked for, and GitHub's "slow down" is obeyed.
+  assert.ok(calls[0].endsWith("client_id=our-app"));
+  assert.deepEqual(waits, [5000, 5000, 10000]);
+  // Refused on GitHub, or stopped here.
+  await assert.rejects(
+    pumasi.githubToken({ fetchImpl: async (url: string) => ({ json: async () => (url.endsWith("/device/code") ? { device_code: "d", user_code: "U" } : { error: "access_denied" }) }), onCode: () => {}, sleep: async () => {} }),
+    /취소했습니다/,
+  );
+  const stop = new AbortController();
+  await assert.rejects(
+    pumasi.githubToken({ fetchImpl: async (url: string) => ({ json: async () => (url.endsWith("/device/code") ? { device_code: "d", user_code: "U" } : { error: "authorization_pending" }) }), onCode: () => stop.abort(), sleep: async () => {}, signal: stop.signal }),
+    (e: any) => e.stopped === true,
+  );
 });

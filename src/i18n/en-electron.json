@@ -153,5 +153,12 @@
   "답에 {what}이(가) 있어 보내지 않았습니다.": "The answer contains {what}, so it was not sent.",
   "열 수 없는 답": "an answer that could not be opened",
   "받은 답이 검수를 통과하지 못해 보여 드리지 않습니다. 이유: {why}": "The answer did not pass review and is not shown. Reason: {why}",
-  "지금은 받아 줄 사람이 없습니다. 잠시 뒤 다시 요청해 보세요.": "Nobody is available to take it right now. Try again in a little while."
+  "지금은 받아 줄 사람이 없습니다. 잠시 뒤 다시 요청해 보세요.": "Nobody is available to take it right now. Try again in a little while.",
+  "이 서버는 GitHub 로그인을 받지 않습니다.": "This server does not take GitHub sign-ins.",
+  "GitHub 로그인을 확인하지 못했습니다. 다시 로그인해 보세요.": "The GitHub sign-in could not be confirmed. Sign in again.",
+  "GitHub에 연결하지 못했습니다. 잠시 뒤 다시 해 보세요.": "Could not reach GitHub. Try again in a little while.",
+  "GitHub에서 로그인을 취소했습니다.": "The sign-in was cancelled on GitHub.",
+  "로그인을 그만두었습니다.": "Sign-in stopped.",
+  "시간 안에 코드가 입력되지 않았습니다. 다시 로그인해 보세요.": "The code was not entered in time. Sign in again.",
+  "이미 로그인하는 중입니다.": "A sign-in is already in progress."
 }

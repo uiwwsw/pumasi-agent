@@ -8,4 +8,6 @@ export function createRelay(options?: {
   joinsPerDay?: number;
   trustProxy?: boolean;
   log?: (line: string) => void;
+  githubClientId?: string;
+  github?: (token: string) => Promise<{ id: number; login: string; clientId: string }>;
 }): { handle: (req: any, res: any) => Promise<void>; db: any; sweep: () => void };
