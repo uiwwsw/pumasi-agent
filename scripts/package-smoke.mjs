@@ -55,9 +55,7 @@ try {
     .getByRole("button", { name: "설정", exact: true })
     .click();
   await page.locator("summary", { hasText: "고급: 모델" }).click();
-  await expect(page.getByLabel("답할 모델", { exact: true })).toHaveValue(
-    "auto-free",
-  );
+  await expect(page.getByText("답할 모델은 입력창 아래 메뉴의", { exact: false })).toBeVisible();
   await page.screenshot({
     path: `artifacts/installed-${process.platform}-${process.arch}.png`,
   });

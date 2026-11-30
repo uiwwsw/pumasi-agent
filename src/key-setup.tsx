@@ -3,21 +3,13 @@
 import React, { useEffect, useState } from "react";
 import { ArrowRight, KeyRound } from "lucide-react";
 import { t } from "./i18n";
-
-const SOURCES: { host: "groq" | "gemini" | "nvidia"; label: string; note: string }[] =
-  [
-    { host: "groq", label: "Groq", note: "GPT-OSS 120B" },
-    { host: "gemini", label: "Google AI Studio", note: "Gemini Flash" },
-    { host: "nvidia", label: "NVIDIA", note: "Nemotron Super" },
-  ];
+import { KeyAddForm, KeySources } from "./key-add";
 
 export function KeySetup({ onAdded }: { onAdded: (message: string) => void }) {
   const bridge = window.auroraAI?.secrets;
   const web = !window.auroraAI?.code;
-  const [value, setValue] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
   const [signingIn, setSigningIn] = useState(false);
+  const [signInError, setSignInError] = useState("");
   const clean = (e: unknown) =>
     String((e as Error)?.message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, "");
   // Web: a sign-in that just came back to this page.
@@ -25,45 +17,20 @@ export function KeySetup({ onAdded }: { onAdded: (message: string) => void }) {
     void bridge?.openRouterResult?.().then((r) => {
       if (!r) return;
       if (r.saved) onAdded(t("OpenRouter에 로그인해 키를 받았습니다."));
-      else setError(r.error ?? "");
+      else setSignInError(r.error ?? "");
     });
   }, []);
   const signIn = async () => {
     if (!bridge?.openRouterLogin || signingIn) return;
-    setError("");
+    setSignInError("");
     setSigningIn(true);
     try {
       await bridge.openRouterLogin();
       onAdded(t("OpenRouter에 로그인해 키를 받았습니다."));
     } catch (e) {
-      setError(clean(e));
+      setSignInError(clean(e));
     } finally {
       setSigningIn(false);
-    }
-  };
-  const add = async () => {
-    if (!bridge?.add || !value.trim() || busy) return;
-    setBusy(true);
-    setError("");
-    try {
-      const r = await bridge.add(value);
-      setValue("");
-      onAdded(
-        r.check === "ok"
-          ? t("{provider} 키를 확인하고 저장했습니다.", { provider: r.provider })
-          : t("{provider} 키를 저장했습니다. 이 회사는 미리 확인할 방법이 없어 첫 질문에서 확인됩니다.", {
-              provider: r.provider,
-            }),
-      );
-    } catch (e) {
-      setError(
-        String((e as Error)?.message ?? e).replace(
-          /^Error invoking remote method '[^']+': (Error: )?/,
-          "",
-        ),
-      );
-    } finally {
-      setBusy(false);
     }
   };
   return (
@@ -88,6 +55,9 @@ export function KeySetup({ onAdded }: { onAdded: (message: string) => void }) {
               <ArrowRight size={16} />
             </button>
           )}
+          {signInError && (
+            <p className="key-error" role="alert">{signInError}</p>
+          )}
           <small>
             {t("로그인하고 허락하면 키가 자동으로 들어옵니다. 무료 Nemotron Super를 바로 씁니다.")}
           </small>
@@ -96,45 +66,12 @@ export function KeySetup({ onAdded }: { onAdded: (message: string) => void }) {
           </div>
         </div>
       )}
-      <form
-        className="key-paste"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void add();
-        }}
-      >
-        <input
-          type="password"
-          aria-label={t("API 키")}
-          placeholder={t("키를 붙여 넣으세요")}
-          autoComplete="off"
-          spellCheck={false}
-          value={value}
-          onChange={(e) => setValue(e.target.value)}
-        />
-        <button type="submit" disabled={!value.trim() || busy}>
-          {busy ? t("확인 중…") : t("등록")}
-          {!busy && <ArrowRight size={15} />}
-        </button>
-      </form>
-      {error ? (
-        <p className="key-error" role="alert">
-          {error}
-        </p>
-      ) : (
-        <p className="key-hint">
-          {t("어느 회사 키인지는 알아서 알아봅니다. OpenAI·Anthropic 유료 키도 됩니다.")}
-        </p>
-      )}
-      <div className="key-sources">
-        <span>{t("무료 키 받기")}</span>
-        {SOURCES.filter((s) => !(web && s.host === "nvidia")).map((s) => (
-          <button key={s.host} type="button" onClick={() => void bridge?.openSignup(s.host)}>
-            <strong>{s.label}</strong>
-            <small>{s.note}</small>
-          </button>
-        ))}
-      </div>
+      <KeyAddForm
+        submitLabel={t("등록")}
+        unusable={web ? ["NVIDIA_API_KEY"] : []}
+        onSaved={(_, message) => onAdded(message)}
+      />
+      <KeySources web={web} />
       <p className="key-where">
         {web
           ? t("키는 이 브라우저에만 저장되고, 질문할 때 브라우저에서 그 회사로 바로 갑니다.")

@@ -7,75 +7,7 @@ import type {
   SecretName,
   SecretsState,
 } from "./routing";
-
-type Signup = FreeHost | "gemini" | "openai" | "anthropic";
-type Row = {
-  name: SecretName;
-  label: string;
-  hint: string;
-  /** What this key unlocks, in plain words. */
-  gives: string;
-  signup?: Signup;
-  envFlag?: (s: ProviderStatus) => boolean;
-};
-const FREE: Row[] = [
-  {
-    name: "NVIDIA_API_KEY",
-    label: "NVIDIA",
-    hint: t("nvapi-로 시작"),
-    gives: t("Nemotron Super·Ultra·Lightning 무료"),
-    signup: "nvidia",
-    envFlag: (s) => !!s.hosts?.nvidia,
-  },
-  {
-    name: "OPENROUTER_API_KEY",
-    label: "OpenRouter",
-    hint: t("sk-or-로 시작"),
-    gives: t("Nemotron 무료 예비 경로"),
-    signup: "openrouter",
-    envFlag: (s) => !!s.hosts?.openrouter,
-  },
-  {
-    name: "GROQ_API_KEY",
-    label: "Groq",
-    hint: t("gsk_로 시작"),
-    gives: t("GPT-OSS 120B 무료"),
-    signup: "groq",
-    envFlag: (s) => !!s.hosts?.groq,
-  },
-  {
-    name: "GEMINI_API_KEY",
-    label: "Gemini (Google AI Studio)",
-    hint: t("AIza로 시작"),
-    gives: t("Gemini Flash·Flash Lite 무료 한도"),
-    signup: "gemini",
-    envFlag: (s) => s.gemini,
-  },
-];
-const PAID: Row[] = [
-  {
-    name: "OPENAI_API_KEY",
-    label: "OpenAI",
-    hint: t("sk-로 시작"),
-    gives: t("GPT 모델 (유료)"),
-    signup: "openai",
-    envFlag: (s) => s.openai,
-  },
-  {
-    name: "ANTHROPIC_API_KEY",
-    label: "Claude (Anthropic)",
-    hint: t("sk-ant-로 시작"),
-    gives: t("Claude 모델 (유료)"),
-    signup: "anthropic",
-    envFlag: (s) => s.anthropic,
-  },
-];
-const CUSTOM: Row = {
-  name: "AURORA_OPENAI_COMPAT_KEY",
-  label: t("직접 넣은 서버"),
-  hint: t("서버에서 받은 키"),
-  gives: t("아래 주소의 OpenAI 호환 서버"),
-};
+import { SERVICES, KeyAddForm, KeySources, modelsLine } from "./key-add";
 
 const day = (iso?: string | null) => {
   if (!iso) return "";
@@ -91,24 +23,25 @@ const day = (iso?: string | null) => {
 export function SecretSettings({
   status,
   onChanged,
+  onPickModel,
 }: {
   status: ProviderStatus;
   onChanged: () => void;
+  /** Close settings and open the model list under the message box. */
+  onPickModel?: () => void;
 }) {
   const bridge = window.auroraAI?.secrets;
   const [state, setState] = useState<SecretsState | null>(null);
-  const [editing, setEditing] = useState<SecretName | null>(null);
-  const [draft, setDraft] = useState("");
-  const [url, setUrl] = useState("");
   const [message, setMessage] = useState("");
-  const [saving, setSaving] = useState(false);
+  const [adding, setAdding] = useState(false);
+  // Right after a key is saved: offer the way to the model list.
+  const [justSaved, setJustSaved] = useState(false);
 
   useEffect(() => {
     bridge
       ?.list()
       .then((s) => {
         setState(s);
-        setUrl(s.compatUrl);
       })
       .catch(() => setMessage(t("키 상태를 읽지 못했습니다.")));
   }, []);
@@ -122,12 +55,13 @@ export function SecretSettings({
     );
   }
 
-  const done = (s: SecretsState, text: string) => {
-    setState(s);
-    setUrl(s.compatUrl);
+  const done = (s: SecretsState | null, text: string) => {
+    if (s) setState(s);
+    setJustSaved(false);
     setMessage(text);
     onChanged();
   };
+
   const fail = (e: unknown) =>
     setMessage(
       String((e as Error)?.message ?? e).replace(
@@ -136,142 +70,37 @@ export function SecretSettings({
       ),
     );
 
-  const save = async (name: SecretName, label: string) => {
-    if (!draft.trim() || saving) return;
-    setSaving(true);
-    try {
-      done(
-        await bridge.set(name, draft),
-        t("{label} 키를 암호화해 저장했습니다.", { label }),
-      );
-      setEditing(null);
-    } catch (e) {
-      fail(e);
-    } finally {
-      // The typed key does not stay in the window after the attempt.
-      setDraft("");
-      setSaving(false);
-    }
-  };
   const remove = async (name: SecretName, label: string) => {
     try {
-      done(await bridge.remove(name), t("{label} 키를 지웠습니다.", { label }));
-    } catch (e) {
-      fail(e);
-    }
-  };
-  const saveUrl = async () => {
-    try {
-      const before = state?.keys.AURORA_OPENAI_COMPAT_KEY.set;
-      const s = await bridge.setCompatUrl(url);
-      done(
-        s,
-        before && !s.keys.AURORA_OPENAI_COMPAT_KEY.set
-          ? t(
-              "주소가 바뀌어 저장된 호환 서버 키를 지웠습니다. 새 주소의 키를 다시 넣으세요.",
-            )
-          : t("호환 서버 주소를 저장했습니다."),
-      );
+      const s = await bridge.remove(name);
+      // If it's the custom server, also clear the URL
+      if (name === "AURORA_OPENAI_COMPAT_KEY") {
+        const s2 = await bridge.setCompatUrl("");
+        done(s2, t("{label} 키를 지웠습니다.", { label }));
+      } else {
+        done(s, t("{label} 키를 지웠습니다.", { label }));
+      }
     } catch (e) {
       fail(e);
     }
   };
 
-  const renderRow = (row: Row) => {
-    const saved = state?.keys[row.name];
-    const fromEnv = !saved?.set && !!row.envFlag?.(status);
-    const label = saved?.set
-      ? t("저장됨 · {date}", { date: day(saved.savedAt) })
-      : saved?.stale
-        ? t("저장된 키를 열 수 없어 다시 넣어야 합니다")
-        : fromEnv
-          ? t("환경 변수에서 사용 중")
-          : t("없음");
-    return (
-      <div className="secret-row" key={row.name}>
-        <div className="secret-head">
-          <strong>{row.label}</strong>
-          <small>{row.gives}</small>
-          <small className={saved?.set ? "on" : ""}>{label}</small>
-          {state?.unusable?.includes(row.name) && (
-            <small className="secret-note">
-              {t("웹에서는 NVIDIA가 브라우저 호출을 막아 이 키를 쓸 수 없습니다. 같은 Nemotron 모델을 OpenRouter 키로 쓸 수 있습니다.")}
-            </small>
-          )}
-        </div>
-        {editing === row.name ? (
-          <form
-            className="secret-form"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void save(row.name, row.label);
-            }}
-          >
-            <input
-              type="password"
-              aria-label={t("{label} API 키", { label: row.label })}
-              placeholder={row.hint}
-              autoComplete="off"
-              spellCheck={false}
-              autoFocus
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-            />
-            <button
-              type="submit"
-              disabled={!draft.trim() || saving || state?.encryption === false}
-            >
-              {t("저장")}
-            </button>
-            <button
-              type="button"
-              className="quiet"
-              onClick={() => {
-                setDraft("");
-                setEditing(null);
-              }}
-            >
-              {t("취소")}
-            </button>
-          </form>
-        ) : (
-          <div className="secret-actions">
-            <button
-              type="button"
-              disabled={state?.encryption === false}
-              onClick={() => {
-                setDraft("");
-                setMessage("");
-                setEditing(row.name);
-              }}
-            >
-              {saved?.set ? t("바꾸기") : t("키 넣기")}
-            </button>
-            {saved?.set ? (
-              <button
-                type="button"
-                className="quiet"
-                onClick={() => void remove(row.name, row.label)}
-              >
-                {t("지우기")}
-              </button>
-            ) : (
-              row.signup && (
-                <button
-                  type="button"
-                  className="quiet"
-                  onClick={() =>
-                    void bridge.openSignup(row.signup!).catch(fail)
-                  }
-                >
-                  {t("키 받기")}
-                </button>
-              )
-            )}
-          </div>
-        )}
-      </div>
-    );
+  const closeAdd = () => {
+    setAdding(false);
+    setMessage("");
+  };
+
+  const handleSaved = (s: SecretsState | null, text: string) => {
+    if (s) {
+      setState(s);
+    } else {
+      // If state is null, reload from bridge
+      bridge?.list().then((fresh) => setState(fresh));
+    }
+    setMessage(text);
+    setJustSaved(true);
+    onChanged();
+    setAdding(false);
   };
 
   return (
@@ -296,54 +125,121 @@ export function SecretSettings({
           )}
         </p>
       )}
-      <h4>{t("무료 모델 제공자")}</h4>
-      <p className="small-copy">
-        {t("키를 하나 이상 넣으면 무료 모델을 쓸 수 있습니다.")}{" "}
-        {t(
-          "같은 모델을 여러 곳에서 주면, 한 곳이 한도에 걸렸을 때 앱이 알아서 다른 곳으로 넘깁니다.",
-        )}{" "}
-        {t("키는 각 회사에서 무료로 받습니다.")}
-      </p>
-      {FREE.map(renderRow)}
-      <h4>{t("유료 모델")}</h4>
-      {PAID.map(renderRow)}
-      <h4>{t("직접 넣은 서버")}</h4>
-      {renderRow(CUSTOM)}
-      <form
-        className="secret-row secret-url"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void saveUrl();
-        }}
-      >
-        <label className="secret-head" htmlFor="compat-url">
-          <strong>{t("OpenAI 호환 서버 주소")}</strong>
-          <small>
-            {t(
-              "예: OpenRouter, NVIDIA. 주소를 바꾸면 저장된 호환 서버 키는 지워집니다.",
-            )}
-          </small>
-        </label>
-        <div className="secret-form">
-          <input
-            id="compat-url"
-            type="url"
-            placeholder="https://…/v1/chat/completions"
-            autoComplete="off"
-            spellCheck={false}
-            value={url}
-            onChange={(e) => setUrl(e.target.value)}
-          />
-          <button type="submit" disabled={url === (state?.compatUrl ?? "")}>
-            {t("저장")}
-          </button>
-        </div>
-      </form>
-      {message && (
-        <p className="small-copy" role="status">
-          {message}
+      <h4>{t("연결된 키")}</h4>
+      {state ? (
+        <>
+          {(() => {
+            const rows = [];
+            for (const entry of SERVICES) {
+              const saved = state?.keys[entry.name];
+              const fromEnv = !saved?.set && !!entry.envFlag?.(status);
+              const isCustom = entry.name === "AURORA_OPENAI_COMPAT_KEY";
+              const hasCustomUrl = state?.compatUrl && state.compatUrl.length > 0;
+              const showRow =
+                saved?.set ||
+                saved?.stale ||
+                fromEnv ||
+                (isCustom && hasCustomUrl);
+              if (!showRow) continue;
+              let labelText: string;
+              if (saved?.set) {
+                labelText = t("저장됨 · {date}", { date: day(saved.savedAt) });
+              } else if (saved?.stale) {
+                labelText = t("저장된 키를 열 수 없어 다시 넣어야 합니다");
+              } else if (fromEnv) {
+                labelText = t("환경 변수에서 사용 중");
+              } else if (isCustom && hasCustomUrl) {
+                labelText = t("키 없이 주소만 저장됨");
+              } else {
+                labelText = t("없음");
+              }
+              rows.push(
+                <div className="secret-row" key={entry.name}>
+                  <div className="secret-head">
+                    <strong>{entry.label}</strong>
+                    <small>{entry.gives}</small>
+                    <small className={saved?.set ? "on" : ""}>{labelText}</small>
+                    {isCustom && hasCustomUrl && (
+                      <small>{state.compatUrl}</small>
+                    )}
+                    {!state?.unusable?.includes(entry.name) && modelsLine(entry.name) && (
+                      <small className="secret-models">{modelsLine(entry.name)}</small>
+                    )}
+                    {state?.unusable?.includes(entry.name) && (
+                      <small className="secret-note">
+                        {t("웹에서는 NVIDIA가 브라우저 호출을 막아 이 키를 쓸 수 없습니다. 같은 Nemotron 모델을 OpenRouter 키로 쓸 수 있습니다.")}
+                      </small>
+                    )}
+                  </div>
+                  <div className="secret-actions">
+                    {(saved?.set || (isCustom && hasCustomUrl)) && (
+                      <button
+                        type="button"
+                        className="quiet"
+                        aria-label={t("{label} 키 지우기", { label: entry.label })}
+                        onClick={() => void remove(entry.name, entry.label)}
+                        disabled={state?.encryption === false}
+                      >
+                        {t("지우기")}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            }
+            return rows;
+          })()}
+          {state && Object.keys(state.keys).length > 0 && SERVICES.every((entry) => {
+            const saved = state?.keys[entry.name];
+            const fromEnv = !saved?.set && !!entry.envFlag?.(status);
+            const isCustom = entry.name === "AURORA_OPENAI_COMPAT_KEY";
+            const hasCustomUrl = state?.compatUrl && state.compatUrl.length > 0;
+            return !(saved?.set || saved?.stale || fromEnv || (isCustom && hasCustomUrl));
+          }) && (
+            <p className="small-copy">
+              {t("아직 연결된 키가 없습니다. 무료 키 하나면 시작할 수 있습니다.")}
+            </p>
+          )}
+        </>
+      ) : (
+        <p className="small-copy">
+          {t("아직 연결된 키가 없습니다. 무료 키 하나면 시작할 수 있습니다.")}
         </p>
       )}
+      {!adding ? (
+        <button
+          type="button"
+          className="key-add-open"
+          disabled={state?.encryption === false}
+          onClick={() => setAdding(true)}
+        >
+          {t("키 추가")}
+        </button>
+      ) : (
+        <KeyAddForm
+          submitLabel={t("저장")}
+          autoFocus
+          compatUrl={state?.compatUrl}
+          unusable={state?.unusable}
+          disabled={state?.encryption === false}
+          onCancel={closeAdd}
+          onSaved={handleSaved}
+        />
+      )}
+      {message && (
+        <p className="small-copy secret-message" role="status">
+          {message}
+          {justSaved && onPickModel && (
+            <button type="button" className="text-button" onClick={onPickModel}>
+              {t("모델 고르기")}
+            </button>
+          )}
+        </p>
+      )}
+      <KeySources web={!!state?.browser} />
+      <p className="small-copy">
+        {t("무료 키를 여러 개 넣어 두면 한 곳이 한도에 걸려도 다른 곳으로 넘어갑니다.")}
+      </p>
     </section>
   );
 }
