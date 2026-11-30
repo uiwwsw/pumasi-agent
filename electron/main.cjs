@@ -251,6 +251,9 @@ else
         usedToday: s.usedToday,
         auto: s.auto,
         notify: s.notify,
+        // Whether the window may join by itself. Test profiles do not, unless a test asks for it:
+        // a test run must not register itself on the public relay.
+        autoJoin: !process.env.AURORA_QA_DATA || process.env.AURORA_QA_AUTOJOIN === "1",
         // Whether the system opens the app at login; null where the app cannot set that.
         openAtLogin: loginItem ? app.getLoginItemSettings().openAtLogin : null,
         keys,
@@ -454,10 +457,21 @@ else
       settings.update({ joined: true });
       return pumasiState();
     });
-    ipcMain.handle("aurora:pumasi-open", async (event) => {
+    // watch: the window will show these requests to the user, so askers can be told someone sees them.
+    let watchRoute = "/v1/open?watch=1";
+    ipcMain.handle("aurora:pumasi-open", async (event, watch) => {
       if (!authorized(event)) throw forbiddenError();
       const { mod, api } = pumasi();
-      const { slots } = await api("GET", "/v1/open");
+      let listed;
+      try {
+        listed = await api("GET", watch === true ? watchRoute : "/v1/open");
+      } catch (error) {
+        // An older relay does not know ?watch=1: ask it the plain way from then on.
+        if (watch !== true || error?.status !== 404 || watchRoute === "/v1/open") throw error;
+        watchRoute = "/v1/open";
+        listed = await api("GET", "/v1/open");
+      }
+      const { slots } = listed;
       // A public request that looks private is not shown to anyone here, whatever sent it.
       const shown = slots.filter((slot) => typeof slot.preview !== "string" || !mod.privateReason(slot.preview));
       for (const slot of shown) if (typeof slot.preview === "string") previews.set(slot.slotId, slot.preview);

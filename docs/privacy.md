@@ -14,6 +14,12 @@ When a provider request is explicitly executed, the selected provider receives t
 
 Direct-download builds contact GitHub Releases to check for and download updates. Store builds delegate updates to Microsoft Store. Network services can receive connection metadata such as the device's IP address. Pumasi Agent does not configure a separate analytics or crash-reporting service in this release.
 
+## Pumasi relay
+
+Once a free provider key is connected, the app registers with the Pumasi relay (`pumasi-agent.duckdns.org` by default) under an anonymous device id: a public key made on the device, with no name, email address or account. While the app is open it asks the relay every few seconds whether other users have posted requests, so the relay sees that this device is online and its network address, like any server does. Turning off "Show request cards" under Settings → Help other users stops both the registration and the asking; a device that already registered keeps its id and points.
+
+A request you post with Pumasi mode is public text: other members and the relay can read it. The app refuses to post text that looks like contact details, id or card numbers, written-out passwords, street addresses or keys, and your own model judges whether the subject is sensitive; these checks can miss things. Answers are encrypted for the asking device, and the relay cannot read them. None of your keys is used for someone else's request until you accept it or turn on helping automatically, and paid keys are never used for that.
+
 ## Support and rights
 
 Use [GitHub Issues](https://github.com/uiwwsw/pumasi-agent/issues) for product support. Do not post private conversations, credentials or personal records in a public issue.

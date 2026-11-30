@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import http from "node:http";
 import { _electron as electron, expect } from "@playwright/test";
-import { mkdtemp } from "node:fs/promises";
+import { mkdtemp, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { tmpdir } from "node:os";
 import { createRelay } from "../relay/server.mjs";
@@ -18,8 +18,11 @@ const relayUrl = `http://127.0.0.1:${server.address().port}`;
 // Built from parts so the repo secret scanner does not flag this fake value.
 const FAKE_KEY = ["nvapi", "fake", "e2e", "value", "1234"].join("-");
 
-async function launch(answer) {
+// joinsByItself: the app is pointed at this relay before it starts and may join on its own, the
+// way an installed app does once a free key is connected.
+async function launch(answer, { joinsByItself = false } = {}) {
   const profile = await mkdtemp(path.join(tmpdir(), "pumasi-e2e-"));
+  if (joinsByItself) await writeFile(path.join(profile, "pumasi.json"), JSON.stringify({ server: relayUrl }));
   const app = await electron.launch({
     args: [".", "--lang=ko"],
     env: {
@@ -35,6 +38,7 @@ async function launch(answer) {
       GROQ_API_KEY: "",
       OPENROUTER_API_KEY: "",
       NVIDIA_API_KEY: FAKE_KEY,
+      ...(joinsByItself ? { AURORA_QA_AUTOJOIN: "1" } : {}),
     },
   });
   // Every model call from this app gets the same canned reply; the relay is reached for real.
@@ -80,7 +84,7 @@ async function launch(answer) {
 }
 
 const asker = await launch("처음 답: 381");
-const helper = await launch("도운 답: 17 × 23 = 391");
+const helper = await launch("도운 답: 17 × 23 = 391", { joinsByItself: true });
 const PROGRAM = "```js\n// RUN\nconsole.log(17 * 23)\n```";
 const state = (who) => who.page.evaluate(() => window.auroraAI.pumasi.state());
 const openSlots = (who) => who.page.evaluate(() => window.auroraAI.pumasi.open());
@@ -93,12 +97,12 @@ async function openRequest() {
 const post = () => asker.page.getByRole("button", { name: "공개하고 요청" }).click();
 const card = helper.page.locator(".pumasi-request");
 try {
-  // Both use the same relay. Only the helper joins, with no invite. It lends nothing in settings:
-  // accepting a request by hand is what lets its free key be used for that request.
-  for (const { page } of [asker, helper])
-    await page.evaluate((url) => window.auroraAI.pumasi.update({ server: url }), relayUrl);
-  assert.equal((await helper.page.evaluate(() => window.auroraAI.pumasi.join(""))).joined, true);
-  await helper.page.reload();
+  // Both use the same relay. The helper has a free key, so it joins by itself: nobody opened its
+  // settings. It lends nothing there: accepting a request by hand is what lets its free key be
+  // used for that request. The asker has not joined yet.
+  await asker.page.evaluate((url) => window.auroraAI.pumasi.update({ server: url }), relayUrl);
+  await expect.poll(async () => (await state(helper)).joined, { timeout: 20000 }).toBe(true);
+  assert.equal((await state(asker)).joined, false);
   const before = { helper: (await state(helper)).me };
 
   // The depth menu names depths, not Pumasi mode.
@@ -214,7 +218,7 @@ try {
   await expect.poll(async () => (await state(asker)).me.helpers, { timeout: 40000 }).toBe(1);
   await openRequest();
   await expect(asker.page.locator(".help-points")).toContainText("내 점수 19,900");
-  await expect(asker.page.locator(".help-helpers")).toContainText("지금 자동으로 돕는 앱이 1개 있습니다.");
+  await expect(asker.page.locator(".help-helpers")).toContainText("지금 요청이 뜨는 앱 1개, 자동으로 돕는 앱 1개.");
   await post();
   await expect(asker.page.locator(".message.assistant")).toHaveCount(3, { timeout: 60000 });
   await expect(asker.page.locator(".message.assistant").last()).toContainText("도운 답: 17 × 23 = 391");

@@ -19,6 +19,7 @@ const MAX_SEALED = 400_000;
 const MAX_TOKENS = 32_000;
 const RATE_PER_MIN = 240;
 const READY_MS = 60_000; // an app that helps by itself asks for work at least this often
+const WATCH_MS = 20_000; // an app that shows requests to its user looks every few seconds
 const DAY_MS = 86_400_000;
 const MAX_PREVIEW = 1500; // a public request is a short summary, not the whole conversation
 const REJECTS_PER_DAY = 5; // how often one asker may turn an answer down and get the points back
@@ -88,6 +89,7 @@ export function createRelay({
   const seen = new Map(); // recent signatures, to refuse replays inside the clock window
   const hits = new Map(); // requests per id per minute
   const ready = new Map(); // id -> when it last asked for work to do by itself
+  const watching = new Map(); // id -> when it last looked for requests to show its user
   const joins = { day: 0, total: 0, by: new Map() }; // joins without an invite, today
   const rejects = { day: 0, by: new Map() }; // answers turned down per asker, today
   function countJoin(address) {
@@ -112,6 +114,7 @@ export function createRelay({
     for (const [sig, at] of seen) if (at < t - CLOCK_SKEW_MS * 2) seen.delete(sig);
     for (const [id, h] of hits) if (h.minute !== Math.floor(t / 60000)) hits.delete(id);
     for (const [id, at] of ready) if (at < t - READY_MS) ready.delete(id);
+    for (const [id, at] of watching) if (at < t - WATCH_MS) watching.delete(id);
   }
   function dropJob(id) {
     q(`DELETE FROM slots WHERE job=?`).run(id);
@@ -164,6 +167,8 @@ export function createRelay({
     helped: u.helped,
     used: u.used,
     helpers: [...ready].filter(([id, at]) => id !== u.id && at >= now() - READY_MS).length,
+    // watching: other apps that would show a request to their user right now.
+    watching: [...watching].filter(([id, at]) => id !== u.id && at >= now() - WATCH_MS).length,
   });
 
   const routes = [
@@ -236,9 +241,11 @@ export function createRelay({
       return { state: "done", sealed: JSON.parse(s.sealed_result), tokens: s.tokens };
     }],
     // ?ready=1: this app takes requests by itself, so askers can be told someone is there.
-    ["GET", /^\/v1\/open(\?ready=1)?$/, (id, _b, [auto]) => {
+    // ?watch=1: this app shows requests to its user, who may accept one.
+    ["GET", /^\/v1\/open(\?(?:ready|watch)=1)?$/, (id, _b, [flag]) => {
       member(id);
-      if (auto) ready.set(id, now());
+      if (flag === "?ready=1") ready.set(id, now());
+      if (flag === "?watch=1") watching.set(id, now());
       // Never offer your own work, or a second copy of a task you already took.
       return {
         slots: q(`SELECT slots.id, slots.size, slots.updated, jobs.preview, jobs.avoid FROM slots JOIN jobs ON jobs.id=slots.job

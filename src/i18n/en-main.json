@@ -241,8 +241,6 @@
   "자동으로 돕기": "Help automatically",
   "직접 골라서 도우려면 먼저 가입합니다. 초대 코드는 필요 없습니다.": "Join first to pick requests yourself. No invite code is needed.",
   "처음 요청하면 바로 가입됩니다. 가입할 때 받는 점수로 도움을 요청하고, 다른 사람을 도우면 점수가 쌓입니다.": "Your first request joins you. You ask with the points you get on joining, and helping others earns more.",
-  "지금 자동으로 돕는 앱이 {n}개 있습니다.": "{n} apps are helping automatically right now.",
-  "지금 자동으로 돕는 앱이 없습니다. 요청은 올라가지만 답이 오지 않을 수 있습니다.": "No app is helping automatically right now. Your request will be posted, but an answer may not come.",
   "자동으로 돕기를 켜면 다른 사용자의 요청을 내 무료 키로 풀고 점수를 모읍니다.": "Turn on Help automatically to solve other users' requests with your free keys and earn points.",
   "켜 두면 기다리는 요청을 알아서 풉니다. 창을 닫아도 앱을 끝내지 않으면 계속 돕습니다. 무료 키만 쓰고, 아래 하루 한도를 넘지 않습니다.": "It takes waiting requests by itself, and keeps helping after you close the window as long as the app is not quit. It uses free keys only and stays under the daily limit below.",
   "로그인할 때 앱 열기": "Open the app at login",
@@ -265,7 +263,6 @@
   "누군가 수락하면 그 사람의 앱이 풀어서 답을 보내 줍니다.": "If someone accepts, their app solves it and sends the answer back.",
   "공개할 요청": "Request to post",
   "내 모델이 질문을 줄여 쓴 글입니다. 원래 질문, 첨부 파일, 앞선 대화는 나가지 않습니다. 고쳐 쓰면 올리기 전에 다시 확인합니다. 다른 사용자 화면에 30초 동안 뜨고, 받은 답은 검수한 뒤에 보여 드립니다.": "Your model wrote this from your question. The original question, attachments and earlier conversation are not sent. If you edit it, it is checked again before posting. It shows on other users' screens for 30 seconds, and the answer is reviewed before you see it.",
-  "지금 자동으로 돕는 앱이 없습니다. 30초 안에 수락하는 사람이 없으면 알려 드립니다.": "No app is helping automatically right now. You will be told if nobody accepts within 30 seconds.",
   "공개하고 요청": "Post request",
   "푸마시는 데스크톱 앱에서만 쓸 수 있습니다.": "Pumasi mode is only available in the desktop app.",
   "다른 사용자의 요청을 내 무료 키로 풀고 점수를 모읍니다.": "Solve other users' requests with your free keys and earn points.",
@@ -281,7 +278,6 @@
   "내 앱이 푸는 중입니다. 끝나면 바로 보냅니다.": "Your app is working on it. The answer is sent as soon as it is done.",
   "다른 사용자가 푸마시로 올린 요청을 내 앱이 내 무료 키로 풀어 답을 돌려줍니다. 요청이나 답에 개인정보나 내 컴퓨터 정보가 있으면 풀지도 보내지도 않습니다. 도운 만큼 점수가 쌓이고, 그 점수로 나도 요청합니다.": "Your app solves requests other users posted with Pumasi mode, using your free keys, and returns the answer. If a request or an answer contains personal data or details of your computer, it is neither solved nor sent. Helping earns points, and you spend them on your own requests.",
   "요청 카드 받기": "Show request cards",
-  "다른 사용자의 요청이 화면 오른쪽 위에 30초 동안 뜹니다. 수락을 눌러야 내 앱이 풉니다. 가입한 뒤부터 보입니다.": "Other users' requests appear at the top right for 30 seconds. Your app works on one only after you press Accept. They show once you have joined.",
   "답할 모델은 입력창 아래 메뉴의 \"모델 고르기\"에서 정합니다. 여기서는 자동일 때 쓰는 순서를 정합니다.": "The answering model is set under the message box, in \"Choose a model\". Here you set the order used when it is automatic.",
   "모델 고르기": "Choose a model",
   "연결된 모델을 알아서 고릅니다.": "Picks from your connected models.",
@@ -290,5 +286,9 @@
   "고른 모델: {name}": "Chosen model: {name}",
   "자동 대신 한 모델만 쓰게 합니다.": "Use one model instead of automatic.",
   "자동": "Automatic",
-  "푸마시": "Pumasi mode"
+  "푸마시": "Pumasi mode",
+  "다른 사용자의 요청이 화면 오른쪽 위에 30초 동안 뜹니다. 수락을 눌러야 내 앱이 풉니다. 무료 키를 연결하면 이름 없는 기기 번호로 등록돼 보이기 시작합니다.": "Other users' requests appear at the top right for 30 seconds. Your app works on one only after you press Accept. Once a free key is connected, the app registers an anonymous device id and the cards start to show.",
+  "푸마시 요청이 왔습니다": "A Pumasi request came in",
+  "지금 요청이 뜨는 앱 {w}개, 자동으로 돕는 앱 {h}개.": "Right now {w} apps are showing requests and {h} are helping automatically.",
+  "지금 요청을 받을 앱이 없습니다. 올려도 수락할 사람이 없을 수 있습니다.": "No app is taking requests right now. A posted request may find nobody to accept it."
 }
