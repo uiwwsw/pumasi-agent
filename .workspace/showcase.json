@@ -1,20 +1,20 @@
 {
   "schema": 1,
-  "id": "aurora",
+  "id": "pumasi-agent",
   "name": "Pumasi Agent",
   "en": "Pumasi Agent",
   "category": "개발 도구",
   "symbol": "✦",
   "color": "#c0cfa5",
-  "summary": "Free AI models, working as a team",
-  "description": "A macOS and Windows app where a lead model splits the job and free models do the work. With Pumasi, other users can take a task off your hands with their own free keys, sealed so no one in between can read it. A free model you can run here, Nemotron 3.5 Super, outscored ChatGPT's free tier on three program-graded exams.",
+  "summary": "Free AI models that keep going, and people who help",
+  "description": "A macOS, Windows and web app that connects free AI models from several providers, so when one hits its limit the next carries on. When an answer is not good enough, Pumasi mode posts a short request that other users can accept; their app solves it with their own free keys. Requests with personal details are refused, and answers are reviewed before you see them.",
   "features": [
-    "Team mode: a lead splits work, free models do it",
-    "Pumasi: others run your tasks on their free keys",
-    "Free Nemotron Super beat ChatGPT free on 3 exams",
-    "Switches free providers when one hits its limit",
-    "Keys locked in the OS keychain, never shown again",
-    "English and Korean, macOS and Windows"
+    "Carries on with the next free model at a limit",
+    "Pumasi mode: ask other users for help",
+    "Personal details are kept out of public requests",
+    "Answers from others are reviewed before shown",
+    "Code mode (beta): edits files after you approve",
+    "English and Korean, on macOS, Windows and the web"
   ],
   "status": "development",
   "links": [
@@ -24,7 +24,7 @@
     },
     {
       "platform": "package",
-      "url": "https://github.com/uiwwsw/pumasi-agent/releases/tag/v0.1.10"
+      "url": "https://github.com/uiwwsw/pumasi-agent/releases/tag/v0.2.6"
     },
     {
       "platform": "web",
@@ -32,8 +32,8 @@
     }
   ],
   "evidence": {
-    "verifiedAt": "2026-11-26",
-    "note": "Measurements in bench/README.md: Nemotron 3.5 Super alone (free API) 30/30 on a fresh reasoning exam, 28/30 on AIME 2026, 23/25 on LiveBench logic; ChatGPT free 23, 24, 13.4. Asking several models the same question did not beat Super alone. Pumasi ships in v0.1.10."
+    "verifiedAt": "2026-11-30",
+    "note": "v0.2.6 published on GitHub Releases on 2026-11-30 (macOS builds signed and notarized, Windows EXE). Web app checked live at pumasi-agent.vercel.app/app. Pumasi mode's request, refusal and review flow is covered by tests/pumasi.test.ts and scripts/help-e2e.mjs."
   },
   "visibility": "public"
 }
