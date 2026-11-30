@@ -85,6 +85,7 @@ function partLine(p: AskPart, now: number) {
     return t("{why} {model}(으)로 넘김", { why: why(p.reason), model: name(p.model) });
   if (p.state === "retry") return t("{why} 다시 묻는 중", { why: why(p.reason) });
   if (p.state === "computing") return t("프로그램을 실행하는 중");
+  if (p.state === "reconciling") return t("답이 달라 서로의 풀이를 보고 다시 푸는 중");
   return t("{model} · {time}", { model: name(p.model), time: clock(now - (p.startedAt ?? now)) });
 }
 
@@ -208,7 +209,7 @@ export function howLine(r: AskResult): string {
     const agreed = r.parts?.filter((p) => p.agreed).length ?? 0;
     const disputed = r.parts?.filter((p) => p.disputed).length ?? 0;
     return [
-      r.depth === "deep" ? "Team (Beta)" : modeName(),
+      r.depth === "deep" ? t("집중") : modeName(),
       t("{n}개로 나눠 풂", { n }),
       agreed ? t("{n}개는 두 모델의 답이 같음", { n: agreed }) : "",
       disputed ? t("{n}개는 확인되지 않음", { n: disputed }) : "",
@@ -231,10 +232,10 @@ export function howLine(r: AskResult): string {
           : t("{model}이(가) 검수했지만 확신하지 못함", { model: name(r.check.model) }),
     ].join(" · ");
   return [
-    r.depth === "light" ? t("얕게") : r.depth === "deep" ? "Team (Beta)" : "",
+    r.depth === "light" ? t("얕게") : r.depth === "deep" ? t("집중") : "",
     model,
     r.computed ? t("프로그램으로 계산") : "",
-    r.agreed ? t("모델 {n}개의 답이 같음", { n: r.agreed }) : "",
+    r.reconciled ? t("답이 달라 다시 풀었고 같아짐") : r.agreed ? t("모델 {n}개의 답이 같음", { n: r.agreed }) : "",
     r.disputed ? t("모델마다 답이 달라 확인되지 않음") : "",
   ]
     .filter(Boolean)

@@ -27,10 +27,9 @@ export const MODES: {
   },
   {
     id: "deep",
-    name: () => "Team",
-    about: () => t("여러 모델이 각자 풀고 답을 맞춰 봅니다. 토큰을 많이 쓰고 오래 걸립니다."),
+    name: () => t("집중"),
+    about: () => t("모델 둘이 따로 풀어 답을 맞춰 보고, 다르면 다시 풉니다. 토큰과 시간을 3배쯤 씁니다."),
     Icon: Telescope,
-    beta: true,
   },
 ];
 export const modeOf = (depth: Depth) => MODES.find((m) => m.id === depth) ?? MODES[1];

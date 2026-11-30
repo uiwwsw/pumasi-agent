@@ -299,11 +299,29 @@ test("team: a computed answer is worked out again by a different model and the t
   assert.notEqual(solvers[0], solvers[1]);
   assert.deepEqual([a.agreed, a.disputed, a.computed], [2, undefined, true]);
   assert.ok(a.text.startsWith("391\n"));
-  // The first is the odd one out: the third settles it, and the majority's answer is used.
+  // They differ: each is shown the other's program once. Here the first sees its slip and both
+  // end on the same value, so no third model is asked.
+  const SEEN = "Two programs written for this request printed different results.";
+  const mended = world((kind, user, model) =>
+    kind === "triage"
+      ? JSON.stringify({ mode: "direct", effort: "mid" })
+      : "```js\n// RUN\nconsole.log('" + (user.includes(SEEN) ? "fixed" : model) + "')\n```",
+  );
+  const mendedRun = async (code: string) => ({ ok: true, out: code.includes("'fixed'") ? "391" : code.includes(SUPER) ? "381" : "391" });
+  const m = await run({ text, context: [], model: "auto-free", depth: "deep" }, { ...mended.io, runCode: mendedRun });
+  const asked = mended.calls.filter((c) => c.kind === "answer");
+  assert.equal(asked.length, 4);
+  // What each one reads the second time: the request, its own program and the other's, with results.
+  const again = asked.filter((c) => c.user.includes(SEEN));
+  assert.equal(again.length, 2);
+  assert.ok(again.every((c) => c.user.startsWith(text) && c.user.includes("It printed:\n381") && c.user.includes("It printed:\n391")));
+  assert.deepEqual([m.agreed, m.reconciled, m.disputed], [2, true, undefined]);
+  assert.ok(m.text.startsWith("391\n"));
+  // Still apart after that: a third model settles it, and the majority's answer is used.
   const split = make((model) => (model === SUPER ? "381" : "정답: 391"));
   const b = await run({ text, context: [], model: "auto-free", depth: "deep" }, { ...split.w.io, runCode: split.runCode });
-  assert.equal(split.w.calls.filter((c) => c.kind === "answer").length, 3);
-  assert.equal(b.agreed, 2);
+  assert.equal(split.w.calls.filter((c) => c.kind === "answer").length, 5);
+  assert.deepEqual([b.agreed, b.reconciled], [2, undefined]);
   assert.ok(b.text.startsWith("정답: 391\n"));
   assert.notEqual(b.model, SUPER);
   // Three different values: the first answer stays, marked as not confirmed, with the others shown.

@@ -104,6 +104,18 @@ const CODE_NOTE = [
 const CODE_FIX =
   "That program did not produce an answer. Fix it and reply with the whole program again, as one ```js code block whose first line is `// RUN`.";
 
+/** What a model reads when its program and another model's printed different results. */
+function reconcileNote(mine, theirs) {
+  const block = (v) => `\`\`\`js\n${v.code}\n\`\`\`\nIt printed:\n${String(v.output).slice(0, 1500)}`;
+  return [
+    "Two programs written for this request printed different results.",
+    `Your program:\n${block(mine)}`,
+    `The other program:\n${block(theirs)}`,
+    "Read the request again, line by line. Find the place where one of the two programs does not do what the request says: a condition left out, a rule read the other way, data copied wrongly, the wrong thing printed. Do not assume yours is the correct one.",
+    "Then reply with the correct program in full, as one ```js code block whose first line is `// RUN`. If yours was right, send it again unchanged.",
+  ].join("\n\n");
+}
+
 /**
  * Whether two programs printed the same result. Labels, spacing and the order of a list do not
  * count: "정답 3: 1,174" and "1174" are the same, and so are "a, b" and "b,a".
@@ -122,6 +134,9 @@ function sameResult(a, b) {
   const x = key(a);
   return x !== "" && x === key(b);
 }
+
+/** A reply that has begun as a runnable block. */
+const PROGRAM_START = /^\s*```(?:js|javascript)[ \t]*\n[ \t]*\/\/[ \t]*RUN\b/;
 
 /** The program in a reply that is nothing but one runnable block, or null. */
 function runnable(text) {
@@ -209,11 +224,13 @@ async function run(p, io = {}) {
     stats,
   );
   /** One piece of work with retries and the next model on failure. Returns the reply or throws. */
-  const solve = async (id, title, prompt, { ctx = [], onDelta, models = chain, signal } = {}) => {
-    const report = (state, extra = {}) => onProgress({ stage: "part", id, title, state, ...extra });
+  // quiet: a second opinion works out of sight; only the first answer's progress is shown.
+  const solve = async (id, title, prompt, { ctx = [], onDelta, models = chain, signal, quiet = false } = {}) => {
+    const report = (state, extra = {}) => quiet || onProgress({ stage: "part", id, title, state, ...extra });
     // The model's own reasoning while it works: the last stretch only, a few times a second.
     let thoughtAt = 0;
     const onThinking = (text) => {
+      if (quiet) return;
       const t = now();
       if (t - thoughtAt < 300) return;
       thoughtAt = t;
@@ -271,7 +288,7 @@ async function run(p, io = {}) {
     if (!code || done.incomplete) return done;
     for (let attempt = 0; attempt < 2; attempt++) {
       if (io.skipped?.(id)) return done;
-      onProgress({ stage: "part", id, title, state: "computing", model: done.model });
+      if (!opts.quiet) onProgress({ stage: "part", id, title, state: "computing", model: done.model });
       let ran;
       try {
         ran = await io.runCode(code);
@@ -284,6 +301,7 @@ async function run(p, io = {}) {
           text: `${String(ran.out).trim()}\n\n${tr("계산에 쓴 프로그램:")}\n\n\`\`\`js\n${code.trim()}\n\`\`\``,
           computed: true,
           output: String(ran.out).trim(),
+          code: code.trim(),
         };
       if (attempt === 1) break;
       const why = ran?.error ? String(ran.error).slice(0, 500) : tr("출력이 없습니다.");
@@ -303,40 +321,86 @@ async function run(p, io = {}) {
   };
 
   /**
-   * Team (beta, depth "deep"): a computed answer is worked out again by a different model with a
-   * program of its own. The same result twice is taken; if they differ a third model decides by
-   * majority, and with no majority the first answer is kept and the others are shown beside it.
+   * Team (depth "deep"): two different models each write their own program for the same request,
+   * at the same time. The same result twice is taken. If they differ, each is shown the other's
+   * program and result once and asked to find which one does not do what the request says; the
+   * same result after that is taken. Still apart, a third model settles it by majority, and with
+   * no majority the first answer is kept and marked as not confirmed.
    * An answer that was not computed cannot be compared this way and is returned as it is.
    */
   const together = async (id, title, prompt, opts = {}) => {
-    const first = await answer(id, title, prompt, opts);
-    if (depth !== "deep" || !first.computed) return first;
-    const others = providers.autoCandidates(env, order).filter((m) => m !== first.model);
-    const votes = [first];
-    for (const model of others.slice(0, 2)) {
-      if (io.skipped?.(id)) break;
-      let next;
-      try {
-        // Nothing streams from here on: the first answer is already on screen.
-        next = await answer(id, title, prompt, { ctx: opts.ctx, models: [model], signal: opts.signal });
-      } catch (error) {
+    if (depth !== "deep") return answer(id, title, prompt, opts);
+    const second = { ctx: opts.ctx, signal: opts.signal, quiet: true };
+    // The model the first answer will most likely come from: the chosen one, or the first candidate.
+    const candidates = providers.autoCandidates(env, order);
+    const lead = chain[0] === "auto-free" ? candidates[0] : chain[0];
+    const others = candidates.filter((m) => m !== lead);
+    const ask = (model, text = prompt) =>
+      answer(id, title, text, { ...second, models: [model] }).catch((error) => {
         if (error?.stopped) throw error;
-        continue;
-      }
-      // Only a different model's own program counts as a second opinion.
-      if (!next.computed || votes.some((v) => v.model === next.model)) continue;
-      votes.push(next);
-      const same = votes.filter((v) => sameResult(v.output, next.output));
-      if (same.length >= 2) return { ...same[0], agreed: same.length, of: votes.length };
+        return null;
+      });
+    // The second opinion starts as soon as the first reply turns out to be a program, while that
+    // program is still being written. A reply that is not a program is never asked for twice.
+    const stop = new AbortController();
+    let beside = null;
+    const startBeside = () =>
+      (beside ??= others[0]
+        ? answer(id, title, prompt, { ...second, models: [others[0]], signal: anySignal(opts.signal, stop.signal) }).catch(() => null)
+        : Promise.resolve(null));
+    const watch = (text) => {
+      if (!beside && PROGRAM_START.test(text)) startBeside();
+      opts.onDelta?.(text);
+    };
+    let first;
+    try {
+      first = await answer(id, title, prompt, { ...opts, onDelta: watch });
+    } catch (error) {
+      stop.abort();
+      throw error;
     }
-    if (votes.length === 1) return first;
-    const beside = votes
+    if (!first.computed) {
+      stop.abort();
+      return first;
+    }
+    // Only a different model's own program counts as a second opinion.
+    const counts = (v) => v?.computed && v.model !== first.model;
+    let other = await startBeside();
+    let used = 1;
+    if (!counts(other) && others[1] && !io.skipped?.(id)) {
+      other = await ask(others[1]);
+      used = 2;
+    }
+    if (!counts(other)) return first;
+    let votes = [first, other];
+    if (sameResult(first.output, other.output)) return { ...first, agreed: 2, of: 2 };
+
+    // Apart: each sees the other's program once.
+    if (!io.skipped?.(id)) {
+      onProgress({ stage: "part", id, title, state: "reconciling", model: first.model });
+      const again = await Promise.all(
+        votes.map((mine, k) => ask(mine.model, `${prompt}\n\n${reconcileNote(mine, votes[1 - k])}`)),
+      );
+      votes = votes.map((v, k) => (again[k]?.computed ? { ...again[k], model: v.model } : v));
+      if (sameResult(votes[0].output, votes[1].output)) return { ...votes[0], agreed: 2, of: 2, reconciled: true };
+    }
+    // Still apart: one more model, if there is one, and the majority wins.
+    const third = others[used];
+    if (third && !io.skipped?.(id)) {
+      const tie = await ask(third);
+      if (tie?.computed && !votes.some((v) => v.model === tie.model)) {
+        const same = votes.filter((v) => sameResult(v.output, tie.output));
+        if (same.length) return { ...same[0], agreed: 2, of: 3 };
+        votes.push(tie);
+      }
+    }
+    const shown = votes
       .slice(1)
       .map((v) => `- ${v.model}: ${v.output.replace(/\s+/g, " ").slice(0, 300)}`)
       .join("\n");
     return {
-      ...first,
-      text: `${first.text}\n\n${tr("다른 모델의 프로그램은 다른 값을 냈습니다. 이 답은 확인되지 않았습니다.")}\n${beside}`,
+      ...votes[0],
+      text: `${votes[0].text}\n\n${tr("다른 모델의 프로그램은 다른 값을 냈습니다. 이 답은 확인되지 않았습니다.")}\n${shown}`,
       disputed: true,
       of: votes.length,
     };
@@ -450,6 +514,7 @@ async function run(p, io = {}) {
         incomplete: !!results[i].incomplete,
         computed: !!results[i].computed,
         ...(results[i].agreed ? { agreed: results[i].agreed } : {}),
+        ...(results[i].reconciled ? { reconciled: true } : {}),
         ...(results[i].disputed ? { disputed: true } : {}),
       })),
       usage,
@@ -469,6 +534,7 @@ async function run(p, io = {}) {
     incomplete: !!answered.incomplete,
     computed: !!answered.computed,
     ...(answered.agreed ? { agreed: answered.agreed } : {}),
+    ...(answered.reconciled ? { reconciled: true } : {}),
     ...(answered.disputed ? { disputed: true } : {}),
     check: null,
     usage,

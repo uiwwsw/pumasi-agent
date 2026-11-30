@@ -31,11 +31,11 @@
 
 **A program does the computing.** When a problem needs exact computation, the model writes a JavaScript program and the app runs it in a sandbox with no network and no files; what it prints is the answer. The program is shown under the answer. On nine hard computation problems this got 9 right where the earlier way, without programs, got 6, with 224k output tokens against 409k. Each was measured once; the problems and answers are in [bench/](bench/README.md).
 
-**Two depths and Team**, picked under the message box:
+**Three depths**, picked under the message box:
 
 - Shallow: one fast model answers straight away.
 - Deep (the default): the app looks at the question and decides. Several separate problems are split and solved at the same time, and a program is used where computing is needed.
-- Team (Beta): an answer computed by a program is worked out again by a different model with a program of its own, and the two are compared. The answer is marked as agreed, or as not confirmed when they differ. It uses many tokens and takes longer. It has not been measured to be more accurate than Deep.
+- Focus: an answer computed by a program is worked out separately by a different model with a program of its own, and the two are compared. If they differ, each model sees the other's work and solves it once more; if they still differ, a third model solves it. An answer that never settles is marked as not confirmed. On 30 hard computation problems solved twice each, Deep was right 47 times out of 60 and Focus 55, for about three times the tokens and time.
 
 **Help when you are stuck (Pumasi mode).** If an answer is not good enough or takes more than 45 seconds, press Ask Pumasi. Your model writes a short request from the question; you read it and approve it, and it shows on other users' screens for 30 seconds. If someone accepts, their app solves it with their own free key and sends the answer. A request with personal or sensitive content cannot be posted, an answer that carries the helper's keys or details of their computer is not sent, and your app reviews the answer before showing it. The request is public text; the answer is encrypted so only your device can open it. There is no sign-up.
 
@@ -68,7 +68,7 @@ What the app has today: another user's app answers one whole question. Not built
 - How fast an answer comes depends on the free model in use and its provider, and takes longer when a limit pushes the work to the next model. Speed has not been measured against ChatGPT's free tier.
 - Pumasi mode gets an answer only when another user accepts. There are few users today, so an answer may not come; the request dialog says how many apps are helping automatically right now. A helper running the same free model as you may give a similar answer.
 - Joining without an invite and Help automatically arrive in 0.2.5; request cards and the review of answers arrive in 0.2.6. New sign-ups are limited per network address and per day.
-- Team (Beta) adds an agreed or not-confirmed mark to an answer; it has not been shown to be more accurate. Two models that misread a problem the same way will agree on a wrong answer.
+- An "agreed" mark from Focus does not guarantee the answer. Two models that misread a problem the same way will agree on a wrong one: in the measurement, 1 of the 41 answers marked as agreed was wrong. For a question that is not computed by a program, no second model is called.
 - Code mode is a beta: one folder at a time, each command limited to two minutes, and Pumasi mode does not work there.
 - The model order comes from one measurement, the reasoning exam. Code and writing have not been ranked separately.
 - Most measurements were taken once and cover the published exams only. This is a developer preview built by one person.
@@ -84,7 +84,7 @@ Only what a measurement supports goes in. Taken out so far: a team mode where a 
 
 ## Use it
 
-**On the web:** [pumasi-agent.vercel.app/app](https://pumasi-agent.vercel.app/app/). Chat and the two depths and Team, with your own keys. Keys are stored in that browser only and your questions go from the browser straight to each provider, never through our server. NVIDIA blocks calls from web pages, so on the web the Nemotron models run through an OpenRouter key. On the web Pumasi mode can ask but not help; helping others and code mode need the desktop app.
+**On the web:** [pumasi-agent.vercel.app/app](https://pumasi-agent.vercel.app/app/). Chat and the three depths, with your own keys. Keys are stored in that browser only and your questions go from the browser straight to each provider, never through our server. NVIDIA blocks calls from web pages, so on the web the Nemotron models run through an OpenRouter key. On the web Pumasi mode can ask but not help; helping others and code mode need the desktop app.
 
 **Desktop (macOS, Windows):** [yatko.app/uiwwsw/pumasi-agent](https://yatko.app/uiwwsw/pumasi-agent) picks the installer for your computer from the latest release. Every version and file is on the [releases page](https://github.com/uiwwsw/pumasi-agent/releases).
 

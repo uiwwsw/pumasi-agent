@@ -280,6 +280,8 @@ export type AskResult = {
   agreed?: number;
   /** Team: the models' programs printed different results and none won. */
   disputed?: boolean;
+  /** Focus: the two results differed, and matched after each model saw the other's work. */
+  reconciled?: boolean;
   parts?: { title: string; model: string | null; failed: boolean; skipped: boolean; incomplete: boolean; computed?: boolean; agreed?: number; disputed?: boolean }[];
   check?: { model: string; verdict: "right" | "wrong" | "unsure"; revised: boolean } | null;
   usage: Record<"route" | "work" | "check", { in: number; out: number }>;
@@ -292,7 +294,7 @@ export type AskProgress =
       stage: "part";
       id: string;
       title: string;
-      state: "waiting" | "running" | "retry" | "switch" | "substituted" | "computing" | "done" | "failed" | "skipped";
+      state: "waiting" | "running" | "retry" | "switch" | "substituted" | "computing" | "reconciling" | "done" | "failed" | "skipped";
       model?: string;
       from?: string;
       reason?: string;
