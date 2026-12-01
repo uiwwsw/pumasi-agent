@@ -478,20 +478,40 @@ function App() {
       setStorageError(true);
     }
   }, [workspace]);
+  // The conversation stays at the bottom while it grows, until the reader scrolls up; scrolling
+  // back down picks it up again. Growth is watched on the list itself, so a streamed answer, the
+  // progress panel and a late-rendered table are all followed the same way.
+  const pinned = useRef(true);
+  const listed = Boolean(messages.length || sending || aiError);
   useEffect(() => {
-    end.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages.length, sending]);
-  // Follow a streaming answer only while the reader is already at the bottom.
+    const box = end.current?.closest<HTMLElement>(".conversation");
+    const list = end.current?.parentElement;
+    if (!box || !list) return;
+    const toEnd = () => {
+      box.scrollTop = box.scrollHeight;
+    };
+    const onScroll = () => {
+      pinned.current = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+    };
+    const grown = new ResizeObserver(() => {
+      if (pinned.current) toEnd();
+    });
+    grown.observe(list);
+    box.addEventListener("scroll", onScroll, { passive: true });
+    toEnd();
+    return () => {
+      grown.disconnect();
+      box.removeEventListener("scroll", onScroll);
+    };
+  }, [listed, legacyId, appMode, filter]);
+  // Sending a request always goes to the bottom. A finished answer does not: the reader may have
+  // scrolled up to read while it was written.
   useEffect(() => {
-    const box = end.current?.closest(".conversation");
-    if (!streamed || !box) return;
-    if (box.scrollHeight - box.scrollTop - box.clientHeight < 160)
-      end.current?.scrollIntoView({ block: "end" });
-  }, [streamed]);
-  // When the work is laid out (how it is split, who checks), bring it into view.
-  useEffect(() => {
-    if (sending) end.current?.scrollIntoView({ block: "end" });
-  }, [sending, run.stage, run.parts.length]);
+    if (!sending) return;
+    const box = end.current?.closest<HTMLElement>(".conversation");
+    pinned.current = true;
+    if (box) box.scrollTop = box.scrollHeight;
+  }, [sending]);
   useEffect(() => {
     const listener = (e: KeyboardEvent) => {
       if (busyRef.current) return;
