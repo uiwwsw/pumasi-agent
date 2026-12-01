@@ -8,6 +8,8 @@ const MAX_RESULTS = 5;
 const PAGES_READ = 3;
 const PAGE_BYTES = 400_000;
 const PAGE_CHARS = 2500;
+// A page the user asked about is read further than a search result.
+const ONE_PAGE_CHARS = 8000;
 const SEARCH_MS = 8000;
 const PAGE_MS = 6000;
 
@@ -133,6 +135,30 @@ async function search(query, io = {}) {
   return { query: q, results: results.map((x) => ({ text: "", ...x })) };
 }
 
+/**
+ * One page the user named. Returns {url, title, text}; throws when it is not a public page or
+ * cannot be read.
+ */
+async function readPage(link, io = {}) {
+  const fetchImpl = io.fetchImpl ?? fetch;
+  let url = String(link ?? "").trim().replace(/[)>.,]+$/, "");
+  if (!/^https?:\/\//i.test(url)) url = `https://${url}`;
+  if (!publicUrl(url)) throw new Error("not a public page");
+  const signal = io.signal ? AbortSignal.any([io.signal, AbortSignal.timeout(SEARCH_MS)]) : AbortSignal.timeout(SEARCH_MS);
+  const page = await fetchImpl(url, { headers: { "User-Agent": AGENT, "Accept-Language": "ko,en;q=0.8" }, signal, redirect: "follow" });
+  if (!page.ok) throw new Error(`page failed: ${page.status}`);
+  if (page.url && !publicUrl(page.url)) throw new Error("not a public page");
+  const type = String(page.headers?.get?.("content-type") ?? "");
+  if (type && !/text\/html|text\/plain|application\/xhtml/i.test(type)) throw new Error("not a text page");
+  const html = await limited(page, PAGE_BYTES);
+  const title = pageText(/<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1] ?? "").slice(0, 200);
+  // The title is given on its own line; the text is the body only.
+  const text = pageText(html.replace(/<head\b[\s\S]*?<\/head>/i, " ")).slice(0, ONE_PAGE_CHARS);
+  if (!text) throw new Error("empty page");
+  const final = page.url || url;
+  return { url: final, title: title || new URL(final).hostname, text };
+}
+
 /** What the model is given to answer from. */
 function asReference(found) {
   return found.results
@@ -140,4 +166,4 @@ function asReference(found) {
     .join("\n\n");
 }
 
-module.exports = { search, readResults, pageText, publicUrl, asReference };
+module.exports = { search, readPage, readResults, pageText, publicUrl, asReference };

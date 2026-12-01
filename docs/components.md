@@ -17,7 +17,8 @@ pumasi-agent/
 │   ├── preload.cjs            # 화면(renderer)에 window.auroraAI만 노출하는 다리
 │   ├── providers.cjs          # 제공자 호출 어댑터, 무료 모델 순서, 프롬프트
 │   ├── smart.cjs              # 답 만들기: 살펴보기, 나눠 풀기, 프로그램으로 계산, 집중의 비교
-│   ├── search.cjs             # 키 없는 인터넷 검색: 검색 결과와 앞쪽 페이지 읽기
+│   ├── tools.cjs              # 모델이 부탁할 수 있는 도구 목록과 권한 단계
+│   ├── search.cjs             # 키 없는 인터넷 검색과 페이지 읽기
 │   ├── pumasi.cjs             # 푸마시: 암호화, 중계 서버 호출, 자동으로 돕기
 │   ├── agent.cjs, workspace.cjs  # 코드 모드: 폴더 하나 안에서 읽기·고치기·명령 실행
 │   ├── run-command.cjs, code-folders.cjs  # 코드 모드: 승인된 명령 실행(터미널과 같은 PATH), 고른 폴더 기억
