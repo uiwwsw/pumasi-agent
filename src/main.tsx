@@ -1027,15 +1027,13 @@ function App() {
       <aside className="sidebar" aria-label={t("사이드바")}>
         <div className="window-space" />
         <div className="brand">
-          {/* The app icon: three overlapping circles and a spark. */}
+          {/* The app icon: ㅍ, the first letter of 푸마시, drawn as two posts carrying a beam. */}
           <svg className="brand-mark" viewBox="0 0 1024 1024" aria-hidden="true">
             <rect x="18" y="18" width="988" height="988" rx="222" fill="currentColor" />
-            <g fill="none" stroke="#fffdf6" strokeWidth="58">
-              <circle cx="404" cy="604" r="168" />
-              <circle cx="620" cy="604" r="168" />
-              <circle cx="512" cy="418" r="168" />
-            </g>
-            <path d="M776 178l25 70 70 25-70 25-25 70-25-70-70-25 70-25z" fill="#e2ebcf" />
+            <rect x="245" y="267" width="534" height="106" rx="53" fill="#fffdf6" />
+            <rect x="203" y="651" width="618" height="106" rx="53" fill="#fffdf6" />
+            <rect x="341" y="352" width="106" height="320" fill="#fffdf6" />
+            <rect x="577" y="352" width="106" height="320" fill="#fffdf6" />
           </svg>
           <strong>{appName()}</strong>
           <button
