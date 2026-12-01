@@ -16,7 +16,7 @@ pumasi-agent/
 │   ├── main.cjs               # 창 생성, aurora:// 프로토콜, IPC 처리, 메뉴
 │   ├── preload.cjs            # 화면(renderer)에 window.auroraAI만 노출하는 다리
 │   ├── providers.cjs          # 제공자 호출 어댑터, 무료 모델 순서, 프롬프트
-│   ├── smart.cjs              # 답 만들기: 살펴보기, 나눠 풀기, 프로그램으로 계산, Team 비교
+│   ├── smart.cjs              # 답 만들기: 살펴보기, 나눠 풀기, 프로그램으로 계산, 집중의 비교
 │   ├── pumasi.cjs             # 푸마시: 암호화, 중계 서버 호출, 자동으로 돕기
 │   ├── agent.cjs, workspace.cjs  # 코드 모드: 폴더 하나 안에서 읽기·고치기·명령 실행
 │   ├── secrets.cjs            # 키를 OS 키체인으로 암호화해 저장, 답과 오류에서 키 가리기
@@ -26,7 +26,7 @@ pumasi-agent/
 │   └── updates.cjs            # electron-updater 연결, 업데이트 확인·재시작 안내
 ├── src/                       # 화면 (React)
 │   ├── main.tsx               # 대화·설정 화면
-│   ├── modes.tsx              # 모드 고르기 (얕게/깊게/Team)
+│   ├── modes.tsx              # 모드 고르기 (얕게/깊게/집중)
 │   ├── ask-progress.tsx       # 답을 기다리는 동안의 진행 표시
 │   ├── code-sandbox.ts        # 모델이 쓴 프로그램을 격리된 프레임에서 실행
 │   ├── pumasi.tsx             # 다른 사용자 돕기 설정

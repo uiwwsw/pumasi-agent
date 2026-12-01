@@ -1,0 +1,22 @@
+{
+  "date": "2026-11-30",
+  "what": "Deep (one model) against Focus (two models compare program results) on new hard computation problems",
+  "problems": "30 per set from reasoning/generate_hard.py, 5 per kind, level 3 except zebra at level 2 (the 6x6 generator did not finish in 13 hours); one problem per request; two runs per arm",
+  "criteria_written_before_runs": {
+    "A_right": "Focus >= Deep pooled, and not lower in either run by more than 1",
+    "B_wrong_without_warning": "Focus <= half of Deep's wrong answers pooled, and lower in each run",
+    "C_right_but_warned": "at most 1 in 5 of Focus's right answers",
+    "D_output_tokens": "Focus <= 1.5 x Deep"
+  },
+  "set1_seed_20261129_before_change": {
+    "deep": { "right": [24, 24], "wrong": [6, 6], "output_tokens": 397000, "seconds": 7863 },
+    "focus": { "right": [27, 26], "wrong": [3, 4], "wrong_without_warning": [2, 4], "right_but_warned": [3, 2], "agreed": [23, 16], "agreed_but_wrong": [1, 2], "output_tokens": 1132000, "seconds": 15905 },
+    "verdict": { "A": "pass", "B": "pass", "C": "pass", "D": "fail (2.85x)" }
+  },
+  "set2_seed_20261130_after_change": {
+    "deep": { "right": [22, 25], "wrong": [8, 5], "output_tokens": 434000, "seconds": 4971 },
+    "focus": { "right": [26, 29], "wrong": [4, 1], "wrong_without_warning": [4, 1], "right_but_warned": [4, 2], "agreed": [17, 24], "agreed_but_wrong": [0, 1], "output_tokens": 1327000, "seconds": 14404 },
+    "verdict": { "A": "pass", "B": "pass", "C": "pass", "D": "fail (3.06x)" }
+  },
+  "decision": "Criterion D is not met and was not changed. The mode stays as a depth the user picks on purpose, described with its measured cost."
+}

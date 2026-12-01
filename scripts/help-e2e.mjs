@@ -109,7 +109,7 @@ try {
   await asker.page.locator(".mode-picker > button").click();
   await expect(asker.page.locator(".mode-menu")).toContainText("얕게");
   await expect(asker.page.locator(".mode-menu")).toContainText("깊게");
-  await expect(asker.page.locator(".mode-menu")).toContainText("Team");
+  await expect(asker.page.locator(".mode-menu")).toContainText("집중");
   await expect(asker.page.locator(".mode-menu")).not.toContainText("Pumasi mode");
   await asker.page.keyboard.press("Escape");
 
