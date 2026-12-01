@@ -223,7 +223,7 @@ try {
 
   // The web version shows nothing for helping: no request cards, no helper settings.
   await expect(page.locator(".pumasi-request")).toHaveCount(0);
-  await page.locator(".account").click();
+  await page.locator(".account:not(.pumasi-status)").click();
   await expect(page.locator("summary", { hasText: "다른 사용자 돕기" })).toHaveCount(0);
 
   assert.deepEqual(errors, []);

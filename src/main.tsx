@@ -35,6 +35,7 @@ import {
   ATTACH_TOTAL,
   type Attachment,
   restoreWorkspace,
+  type TrailStep,
 } from "./domain";
 import {
   models,
@@ -294,6 +295,8 @@ function App() {
     waiting: boolean;
     stage?: "waiting" | "working" | "reviewing";
     tries?: number;
+    /** When the request was posted. */
+    since?: number;
     /** Why Pumasi mode cannot be used in this browser at all (web only). */
     unusable?: string;
   } | null>(null);
@@ -932,11 +935,26 @@ function App() {
     const request = help.request.trim();
     if (!request || help.blocked) return;
     setDialog(null);
-    setHelp({ ...help, waiting: true, stage: "waiting", tries: 0 });
-    const off = bridge.onAskProgress((e) =>
-      setHelp((h) => (h?.waiting ? { ...h, stage: e.state, tries: e.tries } : h)),
-    );
+    setHelp({ ...help, waiting: true, stage: "waiting", tries: 0, since: Date.now() });
     const askedAt = Date.now();
+    // What happened between posting and the answer, kept with the answer like any work log.
+    const steps: TrailStep[] = [{ label: t("요청을 공개로 올림"), at: 0 }];
+    let stage = "waiting";
+    const off = bridge.onAskProgress((e) => {
+      if (e.state !== stage) {
+        stage = e.state;
+        steps.push({
+          at: Math.floor((Date.now() - askedAt) / 1000),
+          label:
+            e.state === "working"
+              ? t("다른 사용자의 앱이 수락해 풀기 시작함")
+              : e.state === "reviewing"
+                ? t("답이 도착해 내 앱이 검수함")
+                : t("받은 답이 검수에서 떨어져 다른 사람을 다시 기다림"),
+        });
+      }
+      setHelp((h) => (h?.waiting ? { ...h, stage: e.state, tries: e.tries } : h));
+    });
     try {
       const r = await bridge.ask(request, { anonymous: help.anonymous === true });
       setPumasiUsed(true);
@@ -945,6 +963,8 @@ function App() {
         role: "assistant",
         text: r.text,
         live: true,
+        pumasi: true,
+        trail: steps.length > 1 ? steps : undefined,
         how: [
           r.by ? t("푸마시 · @{name}의 앱이 푼 답", { name: r.by }) : t("푸마시 · 다른 사용자의 앱이 푼 답"),
           r.recomputed ? t("검수 통과, 다시 계산해 같은 값") : r.checked ? t("검수 통과") : t("검수하지 못함"),
@@ -1123,7 +1143,19 @@ function App() {
         )}
         <div className="sidebar-bottom">
           {/* Pumasi is what the app is for: its state is always in view, not inside settings. */}
-          <button className="account pumasi-status" onClick={() => setDialog("settings")}>
+          <button
+            className="account pumasi-status"
+            onClick={() => {
+              setDialog("settings");
+              // Straight to the Pumasi part of settings, opened.
+              setTimeout(() => {
+                const part = document.getElementById("settings-pumasi") as HTMLDetailsElement | null;
+                if (!part) return;
+                part.open = true;
+                part.scrollIntoView({ block: "start" });
+              }, 60);
+            }}
+          >
             <PumasiMark size={18} />
             <span>
               <strong>{getLang() === "en" ? "Pumasi" : "푸마시"}</strong>
@@ -1700,7 +1732,7 @@ function App() {
                   }}
                 />
                 {window.auroraAI?.pumasi && !window.auroraAI.pumasi.askOnly && (
-                  <details className="routing-settings">
+                  <details className="routing-settings" id="settings-pumasi">
                     <summary>
                       {t("다른 사용자 돕기")}
                       <small>
@@ -1914,7 +1946,8 @@ function MessageView({
     : t("로컬 미리보기");
   const who = (
     <>
-      {crew.length > 0 && (
+      {message.pumasi && <PumasiMark size={16} />}
+      {!message.pumasi && crew.length > 0 && (
         <span className="token-stack">
           {crew.map((id) => (
             <ModelToken key={id} id={id} />
@@ -1925,7 +1958,7 @@ function MessageView({
     </>
   );
   return (
-    <article className="message assistant">
+    <article className={`message assistant${message.pumasi ? " from-pumasi" : ""}`}>
       {message.trail?.length ? (
         <details className="trail">
           <summary className="message-meta">{who}</summary>
