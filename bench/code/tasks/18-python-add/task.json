@@ -1,0 +1,5 @@
+{
+  "id": "18-python-add",
+  "prompt": "durations.py에 parse_duration(text) 함수를 추가해 주세요. format_duration의 반대입니다: '1h30m'은 5400, '45s'는 45, '1h2m3s'는 3723을 돌려줍니다. 단위는 h, m, s 순서로만 올 수 있고 각각 한 번까지입니다. 빈 문자열이나 '10', 'abc', '5m1h'처럼 형식에 맞지 않으면 ValueError를 냅니다.",
+  "check": "python3 __check__/check_test.py"
+}

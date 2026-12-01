@@ -259,6 +259,7 @@ export type AgentEvent =
   | { type: "edit-done"; id: number; saved: boolean }
   | { type: "run"; id: number; command: string }
   | { type: "run-done"; id: number; code?: number | null; output?: string; declined?: boolean }
+  | { type: "retry"; reason: string }
   | { type: "stopped" }
   | { type: "limit"; steps: number }
   | { type: "done"; usage: { in: number; out: number }; steps: number };
@@ -320,6 +321,8 @@ export interface AIBridge {
   /** Code mode: files inside the one folder the user picked. */
   code?: {
     open(): Promise<CodeFolder | null>;
+    /** Open a folder the user picked before, for a saved conversation. Null when it cannot be. */
+    reopen(root: string): Promise<CodeFolder | null>;
     current(): Promise<CodeFolder | null>;
     list(rel: string): Promise<CodeEntry[]>;
     read(rel: string): Promise<{ path: string; text: string; size: number }>;

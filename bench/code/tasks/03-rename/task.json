@@ -1,0 +1,5 @@
+{
+  "id": "03-rename",
+  "prompt": "getUsr 함수 이름을 getUser로 바꿔 주세요. 이 함수를 쓰는 곳도 전부 바꿔야 합니다.",
+  "check": "node --test __check__/check.test.mjs"
+}

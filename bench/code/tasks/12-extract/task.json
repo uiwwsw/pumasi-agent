@@ -1,0 +1,5 @@
+{
+  "id": "12-extract",
+  "prompt": "src/invoice.js와 src/receipt.js에 똑같은 formatMoney 함수가 두 번 들어 있습니다. src/util/format.js로 옮겨 export 하고, 두 파일은 그것을 import 해서 쓰게 해 주세요. 동작은 그대로여야 합니다.",
+  "check": "node --test __check__/check.test.mjs"
+}

@@ -1,0 +1,5 @@
+{
+  "id": "15-two-failures",
+  "prompt": "npm test에서 실패하는 테스트가 있습니다. 전부 통과하도록 src 안의 코드를 고쳐 주세요. 테스트 파일은 고치지 마세요.",
+  "check": "node --test __check__/check.test.mjs"
+}

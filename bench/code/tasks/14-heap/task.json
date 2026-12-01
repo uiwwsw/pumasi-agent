@@ -1,0 +1,5 @@
+{
+  "id": "14-heap",
+  "prompt": "src/queue.js의 PriorityQueue에서 pop()이 가끔 틀린 순서로 나옵니다. 항상 작은 숫자가 먼저 나와야 합니다. 원인을 찾아 고쳐 주세요.",
+  "check": "node --test __check__/check.test.mjs"
+}

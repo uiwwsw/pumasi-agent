@@ -1,0 +1,5 @@
+{
+  "id": "19-csv-script",
+  "prompt": "scripts/summarize.js를 만들어 주세요. `node scripts/summarize.js`를 실행하면 data/sales.csv를 읽어 지역(region)별 금액(amount) 합계를 JSON 한 줄로 출력합니다. 예: {\"east\":120,\"north\":80}. 키는 알파벳 순서로 정렬합니다. 외부 패키지는 쓰지 않습니다.",
+  "check": "node --test __check__/check.test.mjs"
+}

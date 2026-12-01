@@ -1,7 +1,7 @@
 // Code mode: a coding agent working in one folder. It looks around and reads on its own;
 // every file change and command waits for the user's answer in the transcript.
 import { Markdown } from "./markdown";
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   ArrowUp,
   ChevronDown,
@@ -19,32 +19,9 @@ import {
 } from "lucide-react";
 import { t } from "./i18n";
 import { diffLines } from "./code";
-import type { AgentEvent, CodeEntry, CodeFolder } from "./routing";
+import { codeStore } from "./code-store";
+import type { CodeEntry } from "./routing";
 
-type Item =
-  | { kind: "user"; text: string }
-  | { kind: "say"; text: string }
-  | { kind: "tool"; id: number; tool: "list" | "read" | "search"; label: string; path?: string }
-  | { kind: "error"; text: string }
-  | {
-      kind: "edit";
-      id: number;
-      path: string;
-      before: string;
-      after: string;
-      state: "ask" | "saved" | "declined" | "undone";
-    }
-  | {
-      kind: "run";
-      id: number;
-      command: string;
-      state: "ask" | "running" | "done" | "declined";
-      code?: number | null;
-      output?: string;
-    }
-  | { kind: "note"; text: string };
-
-const fmt = (n: number) => n.toLocaleString();
 
 function Diff({ before, after }: { before: string; after: string }) {
   const d = diffLines(before, after);
@@ -98,21 +75,22 @@ function counts(before: string, after: string) {
 
 export function CodeWorkspace() {
   const code = typeof window === "undefined" ? undefined : window.auroraAI?.code;
-  const [folder, setFolder] = useState<CodeFolder | null>(null);
-  const [items, setItems] = useState<Item[]>([]);
-  const [history, setHistory] = useState<{ role: "user" | "assistant"; text: string }[]>([]);
+  const { folder, chats, activeId, busyId, step, draftReply, notice } = useSyncExternalStore(
+    codeStore.subscribe,
+    codeStore.get,
+  );
+  const chat = chats.find((c) => c.id === activeId && c.root === folder?.root) ?? null;
+  const items = chat?.items ?? [];
+  // A request runs in one conversation; the others can be read meanwhile.
+  const busy = !!busyId;
+  const busyHere = busy && busyId === chat?.id;
   const [draft, setDraft] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [step, setStep] = useState(0);
   const [panel, setPanel] = useState(false);
   const [tree, setTree] = useState<Record<string, CodeEntry[]>>({});
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [preview, setPreview] = useState<{ path: string; text: string } | null>(null);
   const [previewError, setPreviewError] = useState("");
   const end = useRef<HTMLDivElement>(null);
-  const said = useRef<string[]>([]);
-  // The agent's reply while it is being written; replaced by the finished text.
-  const [draftReply, setDraftReply] = useState("");
   const [undoError, setUndoError] = useState("");
   // Panel view: the file tree, or what git sees as changed.
   const [panelView, setPanelView] = useState<"files" | "changes">("files");
@@ -120,83 +98,17 @@ export function CodeWorkspace() {
   const [diffText, setDiffText] = useState<{ path: string; text: string } | null>(null);
 
   useEffect(() => {
-    void code?.current().then(setFolder);
-  }, []);
-  useEffect(() => {
     end.current?.scrollIntoView({ block: "end" });
-  }, [items, busy]);
+  }, [items, busyHere, activeId]);
+  // Another folder: the file panel starts over.
   useEffect(() => {
-    if (!code) return;
-    return code.onEvent((e: AgentEvent) => {
-      if (e.type === "thinking") {
-        setStep(e.step);
-        setDraftReply("");
-      } else if (e.type === "draft") setDraftReply(e.text);
-      else if (e.type === "say") {
-        setDraftReply("");
-        said.current.push(e.text);
-        setItems((x) => [...x, { kind: "say", text: e.text }]);
-      } else if (e.type === "tool") {
-        const label =
-          e.kind === "read"
-            ? t("{path} 읽음 · {lines}줄", { path: e.path ?? "", lines: e.lines ?? 0 })
-            : e.kind === "list"
-              ? t("{path} 목록 · {count}개", {
-                  path: !e.path || e.path === "." ? "./" : `${e.path}/`,
-                  count: e.count ?? 0,
-                })
-              : t("\"{query}\" 검색 · {count}곳", { query: e.query ?? "", count: e.count ?? 0 });
-        setItems((x) => [...x, { kind: "tool", id: e.id, tool: e.kind, label, path: e.path }]);
-      } else if (e.type === "tool-error")
-        setItems((x) => [...x, { kind: "error", text: `${e.arg}: ${e.error}` }]);
-      else if (e.type === "edit")
-        setItems((x) => [
-          ...x,
-          { kind: "edit", id: e.id, path: e.path, before: e.before, after: e.after, state: "ask" },
-        ]);
-      else if (e.type === "edit-done")
-        setItems((x) =>
-          x.map((i) =>
-            i.kind === "edit" && i.id === e.id
-              ? { ...i, state: e.saved ? "saved" : "declined" }
-              : i,
-          ),
-        );
-      else if (e.type === "run")
-        setItems((x) => [...x, { kind: "run", id: e.id, command: e.command, state: "ask" }]);
-      else if (e.type === "run-done")
-        setItems((x) =>
-          x.map((i) =>
-            i.kind === "run" && i.id === e.id
-              ? e.declined
-                ? { ...i, state: "declined" }
-                : { ...i, state: "done", code: e.code, output: e.output }
-              : i,
-          ),
-        );
-      else if (e.type === "limit")
-        setItems((x) => [
-          ...x,
-          { kind: "note", text: t("{steps}단계에서 멈췄습니다. 이어서 하려면 다시 요청하세요.", { steps: e.steps }) },
-        ]);
-      else if (e.type === "stopped")
-        setItems((x) => [...x, { kind: "note", text: t("중지했습니다.") }]);
-      else if (e.type === "done") {
-        setDraftReply("");
-        setItems((x) => [
-          ...x,
-          {
-            kind: "note",
-            text: t("{steps}단계 · 입력 {input} / 출력 {output} 토큰", {
-              steps: e.steps,
-              input: fmt(e.usage.in),
-              output: fmt(e.usage.out),
-            }),
-          },
-        ]);
-      }
-    });
-  }, []);
+    setTree({});
+    setOpen(new Set());
+    setPreview(null);
+    setChanges(null);
+    setDiffText(null);
+    if (folder && panel) void load("");
+  }, [folder?.root]);
 
   if (!code)
     return (
@@ -213,17 +125,7 @@ export function CodeWorkspace() {
       setTree((x) => ({ ...x, [rel]: list }));
     } catch {}
   };
-  const chooseFolder = async () => {
-    const f = await code.open();
-    if (!f) return;
-    setFolder(f);
-    setItems([]);
-    setHistory([]);
-    setTree({});
-    setOpen(new Set());
-    setPreview(null);
-    void load("");
-  };
+  const chooseFolder = () => void codeStore.openFolder();
   const show = async (rel: string) => {
     setPanel(true);
     setPreviewError("");
@@ -240,48 +142,22 @@ export function CodeWorkspace() {
     setPanel((v) => !v);
     if (!tree[""]) void load("");
   };
-  const send = async () => {
+  const send = () => {
     const text = draft.trim();
     if (!text || busy || !folder) return;
     setDraft("");
-    setBusy(true);
-    setStep(0);
-    said.current = [];
-    setItems((x) => [...x, { kind: "user", text }]);
-    try {
-      await code.run({ text, history });
-    } catch (error) {
-      setItems((x) => [
-        ...x,
-        { kind: "error", text: error instanceof Error ? error.message : String(error) },
-      ]);
-    } finally {
-      setHistory((h) => [
-        ...h,
-        { role: "user", text },
-        { role: "assistant", text: said.current.join("\n\n") || "(no reply)" },
-      ]);
-      setBusy(false);
-    }
+    void codeStore.send(text);
   };
-  const answer = (id: number, allow: boolean, kind: "edit" | "run", all = false) => {
-    if (kind === "run" && allow)
-      setItems((x) => x.map((i) => (i.kind === "run" && i.id === id ? { ...i, state: "running" } : i)));
-    void code.answer(id, allow, all);
-  };
+  const answer = (id: number, allow: boolean, kind: "edit" | "run", all = false) =>
+    codeStore.answer(id, allow, kind, all);
   const undo = async (id: number) => {
+    if (!chat) return;
     setUndoError("");
     try {
-      await code.undo(id);
-      setItems((x) => x.map((i) => (i.kind === "edit" && i.id === id ? { ...i, state: "undone" } : i)));
+      await codeStore.undo(chat.id, id);
       if (panelView === "changes") void loadChanges();
     } catch (error) {
-      setUndoError(
-        (error instanceof Error ? error.message : String(error)).replace(
-          /^Error invoking remote method '[^']+': (Error: )?/,
-          "",
-        ),
-      );
+      setUndoError(error instanceof Error ? error.message : String(error));
     }
   };
   const loadChanges = async () => {
@@ -351,6 +227,7 @@ export function CodeWorkspace() {
             </button>
           )}
         </div>
+        {notice && <div className="code-error code-notice">{notice}</div>}
         <div className="code-transcript">
           {!folder ? (
             <div className="code-start">
@@ -363,6 +240,7 @@ export function CodeWorkspace() {
           ) : !items.length ? (
             <div className="code-start">
               <h2>{t("{name}에서 무엇을 할까요?", { name: folder.name })}</h2>
+              {busy && <p className="code-note">{t("다른 대화에서 작업 중입니다. 끝나면 여기서 요청할 수 있습니다.")}</p>}
             </div>
           ) : (
             <div className="code-items">
@@ -373,7 +251,7 @@ export function CodeWorkspace() {
                   </div>
                 ) : i.kind === "say" ? (
                   <div className="code-say" key={n}>
-                    {i.text}
+                    <Markdown text={i.text} />
                   </div>
                 ) : i.kind === "tool" ? (
                   <button
@@ -404,7 +282,9 @@ export function CodeWorkspace() {
                     <div className="code-card-head">
                       <strong>{i.path}</strong>
                       <span>
-                        {i.before
+                        {i.trimmed
+                          ? ""
+                          : i.before
                           ? (() => {
                               const c = counts(i.before, i.after);
                               return `+${c.added} −${c.removed}`;
@@ -412,7 +292,11 @@ export function CodeWorkspace() {
                           : t("새 파일")}
                       </span>
                     </div>
-                    <Diff before={i.before} after={i.after} />
+                    {i.trimmed ? (
+                      <p className="code-note">{t("내용이 길어 저장된 대화에는 남기지 않았습니다.")}</p>
+                    ) : (
+                      <Diff before={i.before} after={i.after} />
+                    )}
                     <div className="code-card-foot">
                       {i.state === "ask" ? (
                         <>
@@ -433,9 +317,11 @@ export function CodeWorkspace() {
                       ) : i.state === "saved" ? (
                         <>
                           <span>{t("저장했습니다")}</span>
-                          <button className="ghost-button" onClick={() => void undo(i.id)}>
-                            {t("되돌리기")}
-                          </button>
+                          {!i.old && (
+                            <button className="ghost-button" onClick={() => void undo(i.id)}>
+                              {t("되돌리기")}
+                            </button>
+                          )}
                         </>
                       ) : (
                         <span>{i.state === "undone" ? t("되돌렸습니다") : t("거절했습니다")}</span>
@@ -473,12 +359,12 @@ export function CodeWorkspace() {
                 ),
               )}
               {undoError && <div className="code-error">{undoError}</div>}
-              {draftReply && (
+              {busyHere && draftReply && (
                 <div className="code-say streaming">
                   <Markdown text={draftReply} />
                 </div>
               )}
-              {busy && (
+              {busyHere && (
                 <div className="code-working">
                   <span className="code-dot" />
                   {step ? t("작업 중 · {step}단계", { step }) : t("작업 중")}
@@ -518,7 +404,7 @@ export function CodeWorkspace() {
                   {t("Pitch in")}
                 </button>
                 {busy ? (
-                  <button className="send-button" aria-label={t("중지")} onClick={() => void code.stop()}>
+                  <button className="send-button" aria-label={t("중지")} onClick={() => codeStore.stop()}>
                     <Square size={13} fill="currentColor" />
                   </button>
                 ) : (

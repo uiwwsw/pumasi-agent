@@ -1,0 +1,5 @@
+{
+  "id": "17-python-fix",
+  "prompt": "`python3 -m unittest`가 실패합니다. calc.py를 고쳐서 통과하게 해 주세요.",
+  "check": "python3 __check__/check_test.py"
+}

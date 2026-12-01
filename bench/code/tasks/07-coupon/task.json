@@ -1,0 +1,5 @@
+{
+  "id": "07-coupon",
+  "prompt": "src/cart.js의 total(items, couponCode)가 쿠폰을 적용하게 해 주세요. 규칙은 README.md에 있고 쿠폰 목록은 src/coupons.js에 있습니다.",
+  "check": "node --test __check__/check.test.mjs"
+}

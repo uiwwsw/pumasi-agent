@@ -1,0 +1,5 @@
+{
+  "id": "16-validation",
+  "prompt": "src/user.js의 createUser({ name, age })에 입력 확인을 넣어 주세요. name이 문자열이 아니거나 앞뒤 공백을 뺀 뒤 비어 있으면 TypeError, age가 정수가 아니면 TypeError, age가 0보다 작거나 150보다 크면 RangeError를 던집니다. 통과하면 name의 앞뒤 공백을 뺀 값을 넣어 돌려줍니다.",
+  "check": "node --test __check__/check.test.mjs"
+}

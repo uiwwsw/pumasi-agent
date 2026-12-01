@@ -1,0 +1,5 @@
+{
+  "id": "20-html-page",
+  "prompt": "index.html 메뉴(nav)에 '문의' 링크를 추가하고 contact.html을 새로 만들어 주세요. contact.html은 제목(h1)이 '문의'이고, index.html과 같은 style.css를 쓰며, 홈(index.html)으로 가는 링크가 있어야 합니다.",
+  "check": "node --test __check__/check.test.mjs"
+}

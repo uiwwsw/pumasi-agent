@@ -272,16 +272,41 @@ else
         if (!authorized(event)) throw forbiddenError();
         return fn(event, ...args);
       });
-    codeCall("aurora:code-open", async (event) => {
+    const codeFolders = require("./code-folders.cjs").createFolderList(
+      path.join(app.getPath("userData"), "code-folders.json"),
+    );
+    // A running request keeps working in the folder it started in.
+    const openFolder = (root) => {
+      if (agentBusy) throw new Error(tr("작업이 끝난 뒤에 폴더를 바꿀 수 있습니다."));
+      const folder = workspace.allow(root);
       savedEdits.clear();
-      // Automated UI checks cannot click the system dialog; they name a folder instead.
-      if (process.env.AURORA_QA_DATA && process.env.AURORA_QA_FOLDER)
-        return workspace.allow(process.env.AURORA_QA_FOLDER);
+      codeFolders.add(folder.root);
+      return folder;
+    };
+    let qaFolderTurn = 0;
+    codeCall("aurora:code-open", async (event) => {
+      // Automated UI checks cannot click the system dialog; they name folders instead, taken in turn.
+      if (process.env.AURORA_QA_DATA && process.env.AURORA_QA_FOLDER) {
+        const names = process.env.AURORA_QA_FOLDER.split(path.delimiter);
+        return openFolder(names[qaFolderTurn++ % names.length]);
+      }
+      if (agentBusy) throw new Error(tr("작업이 끝난 뒤에 폴더를 바꿀 수 있습니다."));
       const r = await dialog.showOpenDialog(BrowserWindow.fromWebContents(event.sender), {
         properties: ["openDirectory", "createDirectory"],
       });
       if (r.canceled || !r.filePaths[0]) return null;
-      return workspace.allow(r.filePaths[0]);
+      return openFolder(r.filePaths[0]);
+    });
+    // Open a folder again for a saved conversation: only one the user picked before, if it is still there.
+    codeCall("aurora:code-reopen", (_e, root) => {
+      if (typeof root !== "string" || !codeFolders.has(root)) return null;
+      if (workspace.current()?.root === root) return workspace.current();
+      try {
+        return openFolder(root);
+      } catch (error) {
+        if (agentBusy) throw error;
+        return null;
+      }
     });
     codeCall("aurora:code-current", () => workspace.current());
     codeCall("aurora:code-list", (_e, rel) => workspace.list(String(rel ?? "")));
@@ -294,35 +319,10 @@ else
     let saveAllEdits = false;
     // Saved changes the user may undo: id -> {path, before, after, existed}. Cleared with the folder.
     const savedEdits = new Map();
+    // Action numbers keep counting across requests, so a card in the window names one action only.
+    let actionId = 0;
     const runCommand = (command) =>
-      new Promise((resolve) => {
-        const root = workspace.current()?.root;
-        if (!root) return resolve({ code: null, output: tr("먼저 폴더를 열어 주세요.") });
-        const child = require("node:child_process").spawn(command, {
-          cwd: root,
-          shell: true,
-          env: process.env,
-          windowsHide: true,
-        });
-        let output = "";
-        const take = (d) => {
-          if (output.length < 200000) output += d.toString();
-        };
-        child.stdout.on("data", take);
-        child.stderr.on("data", take);
-        const timer = setTimeout(() => {
-          output += `\n${tr("2분이 지나 멈췄습니다.")}`;
-          child.kill("SIGTERM");
-        }, 120000);
-        child.on("error", (error) => {
-          clearTimeout(timer);
-          resolve({ code: null, output: output + error.message });
-        });
-        child.on("close", (code) => {
-          clearTimeout(timer);
-          resolve({ code, output });
-        });
-      });
+      require("./run-command.cjs").runCommand(command, { root: workspace.current()?.root });
     codeCall("aurora:agent-run", async (event, payload) => {
       if (agentBusy) throw new Error(tr("이미 요청을 처리 중입니다."));
       const text = String(payload?.text ?? "").slice(0, 20000);
@@ -344,6 +344,7 @@ else
               workspace,
               exec: runCommand,
               stopped: () => agentStop,
+              nextId: () => ++actionId,
               request: ({ autoOrder: order, ...req }, extra = {}) =>
                 providers.request(req, {
                   env,

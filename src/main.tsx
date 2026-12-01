@@ -51,6 +51,8 @@ import {
 import { SecretSettings } from "./secrets";
 import { PumasiPanel } from "./pumasi";
 import { CodeWorkspace } from "./code-view";
+import { CodeChatList } from "./code-list";
+import { codeStore } from "./code-store";
 import { KeySetup } from "./key-setup";
 import {
   AskProgressView,
@@ -464,6 +466,12 @@ function App() {
     modal.current?.focus();
     return () => before?.focus?.();
   }, [dialog]);
+  // Code conversations live outside the Code screen and follow the same saving choice as chats.
+  useEffect(() => {
+    const code = window.auroraAI?.code;
+    if (IS_DESKTOP && code) void codeStore.start(code, workspace.save);
+  }, []);
+  useEffect(() => codeStore.setSave(workspace.save), [workspace.save]);
   useEffect(() => {
     try {
       localStorage.setItem(SAVE_CHOICE, workspace.save ? "on" : "off");
@@ -1020,6 +1028,8 @@ function App() {
             <PanelLeft size={17} />
           </button>
         </div>
+        {appMode === "code" && <CodeChatList />}
+        {appMode === "chat" && (
         <nav className="primary-nav">
           {auto ? (
             <button
@@ -1045,6 +1055,7 @@ function App() {
             </button>
           )}
         </nav>
+        )}
         {appMode === "chat" && (
           <>
         <label className="side-search">

@@ -3267,3 +3267,46 @@ html[data-theme="dark"] .pumasi-request.failed .pumasi-request-note {
 .nudge .pumasi-login-code {
   margin: 0 0 0 8px;
 }
+
+/* Code mode: conversations in the sidebar, grouped by folder. */
+.code-chat-item {
+  padding: 0;
+  gap: 0;
+}
+.code-chat-open {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex: 1;
+  min-width: 0;
+  padding: 8px 9px;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+}
+.code-chat-open .code-dot {
+  flex: none;
+  margin-left: auto;
+}
+.code-chat-remove {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  margin-right: 4px;
+  border-radius: 6px;
+  color: var(--muted);
+  opacity: 0;
+}
+.code-chat-item:hover .code-chat-remove,
+.code-chat-remove:focus-visible {
+  opacity: 1;
+}
+.code-chat-remove:hover {
+  background: var(--line);
+  color: var(--text);
+}
+.code-notice {
+  margin: 8px 16px 0;
+}

@@ -1,0 +1,5 @@
+{
+  "id": "04-async-order",
+  "prompt": "loadAll(names, read)가 항상 빈 배열을 돌려줍니다. 고쳐 주세요. 결과는 names와 같은 순서여야 합니다.",
+  "check": "node --test __check__/check.test.mjs"
+}

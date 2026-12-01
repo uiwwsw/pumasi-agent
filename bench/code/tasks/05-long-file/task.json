@@ -1,0 +1,5 @@
+{
+  "id": "05-long-file",
+  "prompt": "src/catalog.js의 cheapest(n)이 가장 비싼 상품을 돌려줍니다. 가장 싼 상품이 먼저 나오게 고쳐 주세요. 상품 목록(PRODUCTS)은 건드리지 마세요.",
+  "check": "node --test __check__/check.test.mjs"
+}
