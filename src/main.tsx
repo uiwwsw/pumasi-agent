@@ -763,6 +763,7 @@ function App() {
             autoOrder: routing.leadOrder.length ? routing.leadOrder : undefined,
             // The modes apply when the app picks the models, not to a model chosen by hand.
             depth: p.modelId === "auto-free" ? routing.depth : undefined,
+            search: routing.webSearch !== false,
           });
           // How it was produced and how long it took.
           how = `${howLine(r)} · ${clock(Date.now() - askedAt)}`;
@@ -1800,6 +1801,21 @@ function App() {
                     <option value="dark">{t("다크")}</option>
                   </select>
                 </label>
+                {window.auroraAI?.canSearch && (
+                  <label className="setting-row">
+                    <span>
+                      <strong>{t("인터넷 검색")}</strong>
+                      <small>
+                        {t("모델이 모르거나 바뀌었을 수 있는 내용이면 앱이 검색해서 답합니다. 검색어만 검색 사이트(DuckDuckGo)로 가고, 답에 찾아본 곳을 붙입니다.")}
+                      </small>
+                    </span>
+                    <input
+                      type="checkbox"
+                      checked={routing.webSearch !== false}
+                      onChange={(e) => setRouting((r) => ({ ...r, webSearch: e.target.checked }))}
+                    />
+                  </label>
+                )}
                 <label className="setting-row">
                   <span>
                     <strong>{t("이 기기에 대화 저장")}</strong>

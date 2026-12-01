@@ -25,6 +25,8 @@ export type RoutingSettings = {
   analyzer: string;
   executor: string;
   depth: Depth;
+  /** Let a model ask the app to look something up on the internet (desktop app only). */
+  webSearch: boolean;
   live: boolean;
   team: boolean;
   lead: string;
@@ -50,6 +52,7 @@ export function leadRanking(order: string[]) {
 }
 const teamDefaults = {
   depth: "auto" as Depth,
+  webSearch: true,
   team: false,
   pumasi: false,
   pumasiCopies: 2,
@@ -85,6 +88,7 @@ export function readRouting(raw: string | null): RoutingSettings {
         ...teamDefaults,
         ...d,
         depth: d.depth === "light" || d.depth === "deep" ? d.depth : "auto",
+        webSearch: d.webSearch !== false,
         // The old team mode (a lead that plans, reviews and merges) measured worse and is gone.
         team: false,
         pumasi: d.pumasi === true,
@@ -282,6 +286,8 @@ export type AskResult = {
   disputed?: boolean;
   /** Focus: the two results differed, and matched after each model saw the other's work. */
   reconciled?: boolean;
+  /** The app searched the internet for this answer: the words and the pages it was given. */
+  searched?: { query: string; sources: { title: string; url: string }[] };
   parts?: { title: string; model: string | null; failed: boolean; skipped: boolean; incomplete: boolean; computed?: boolean; agreed?: number; disputed?: boolean }[];
   check?: { model: string; verdict: "right" | "wrong" | "unsure"; revised: boolean } | null;
   usage: Record<"route" | "work" | "check", { in: number; out: number }>;
@@ -294,8 +300,10 @@ export type AskProgress =
       stage: "part";
       id: string;
       title: string;
-      state: "waiting" | "running" | "retry" | "switch" | "substituted" | "computing" | "reconciling" | "done" | "failed" | "skipped";
+      state: "waiting" | "running" | "retry" | "switch" | "substituted" | "computing" | "reconciling" | "searching" | "done" | "failed" | "skipped";
       model?: string;
+      /** state "searching": the words being searched for. */
+      query?: string;
       from?: string;
       reason?: string;
       startedAt?: number;
@@ -384,7 +392,11 @@ export interface AIBridge {
     model: string;
     autoOrder?: string[];
     depth?: Depth;
+    /** false = never search the internet for this request. */
+    search?: boolean;
   }): Promise<AskResult>;
+  /** Whether this app can search the internet (the desktop app can; a web page cannot). */
+  canSearch?: boolean;
   askControl?(action: "stop" | "finish" | "skip", partId?: string): Promise<void>;
   onAskProgress?(fn: (e: AskProgress) => void): () => void;
 

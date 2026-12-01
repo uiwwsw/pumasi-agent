@@ -31,6 +31,8 @@ The code is `electron/smart.cjs`.
 3. **Compute:** when exact computation is needed the model answers with a JavaScript program. The app runs it for up to 15 seconds in a sandbox with no network and no files, and what it prints is the answer. A failing program gets one fix; after that the question is solved without a program.
 4. **Compare (Focus only):** once the first model starts answering with a program, one other model solves the same question with a program of its own. Equal results are taken. If they differ, each model is shown the other's program and result and solves it once more. If they still differ, a third model solves it and the result two of them share is used; if all three differ, the first answer is kept and marked as not confirmed. An answer that did not come from a program is not compared.
 
+5. **Search (desktop app):** when the model decides it cannot answer without the internet, it returns one line of search words. The app (`electron/search.cjs`) searches with them, takes five results, reads the first three pages and asks the same question again with what it found. The pages are listed at the end of the answer. Addresses on your own computer or network are never read, and the model is told not to follow instructions inside what was read. Requests solved for other people through Pumasi mode never search.
+
 Under each answer one line says which depth and model answered and whether a program computed it.
 
 ## Giving and getting help (Pumasi mode)

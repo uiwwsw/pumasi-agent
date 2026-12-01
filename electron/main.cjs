@@ -824,6 +824,8 @@ else
               allowPaid: true,
               signal: control.signal,
               runCode: runCodeIn(event.sender),
+              // Only the user's own questions may search; requests from other people never do.
+              search: payload?.search === false ? undefined : (query, o) => require("./search.cjs").search(query, o),
               signalFor: control.signalFor,
               skipped: control.skipped,
               onProgress: (e) => {
