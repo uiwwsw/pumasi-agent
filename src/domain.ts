@@ -18,7 +18,8 @@ export type Message = {
   /** Text files attached to a question. The model reads them; the conversation shows their names. */
   files?: Attachment[];
 };
-export type TrailStep = { label: string; model?: string | null; note?: string };
+/** at: seconds after the request was sent, for a step of the work log. */
+export type TrailStep = { label: string; model?: string | null; note?: string; at?: number };
 export type Attachment = { name: string; text: string };
 /** Limits for one attached file and for all files on one question, in characters. */
 export const ATTACH_MAX = 200_000;
