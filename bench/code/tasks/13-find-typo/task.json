@@ -1,0 +1,5 @@
+{
+  "id": "13-find-typo",
+  "prompt": "로그인한 뒤 첫 화면에 'Welcom back'이라고 오타가 나옵니다. 'Welcome back'으로 고쳐 주세요.",
+  "check": "node --test __check__/check.test.mjs"
+}

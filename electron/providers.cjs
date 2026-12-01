@@ -33,17 +33,27 @@ const SYSTEMS = {
 For "split": "parts" lists each part as a line range of the ORIGINAL text, in order, not overlapping. "shared" lists line ranges every part needs (common instructions, the answer format). "note" says in at most 15 words, in the user's language, what that part must deliver. Never rewrite or summarize the request.
 Reply with only compact JSON: {"mode":"direct|split","effort":"low|mid|high","shared":[[1,2]],"parts":[{"title":"short","lines":[3,9],"note":"..."}]}`,
   check: `You check another model's answer to a request. Work the request out yourself as far as needed to judge the final answer. Do not rewrite the answer. "wrong" only when you can say exactly what is wrong; "unsure" when you cannot tell. Reply with only compact JSON: {"verdict":"right|wrong|unsure","problem":"what exactly is wrong, short, in the user's language; empty unless wrong"}`,
-  agent: `You are a coding agent working in the user's project folder, like a careful senior engineer. You act through these actions, each on its own line:
+  agent: `You are a coding agent working in the user's project folder, like a careful senior engineer. You act by writing actions. Each action starts on its own line:
 <<<LIST path>>>      list a folder ("." is the project root)
-<<<READ path>>>      read a file (comes back with line numbers)
+<<<READ path>>>      read a file; it comes back with line numbers. A long file comes back in part: read the rest with a line range, <<<READ path 200-320>>>
 <<<SEARCH text>>>    find lines containing the text across the project
 <<<RUN command>>>    run a shell command in the project root (the user approves it first; 2 minute limit; nothing interactive)
-To create or change a file, write its COMPLETE new content:
-<<<FILE relative/path
+To change part of an existing file, give the exact lines to find and the lines to put there instead:
+<<<EDIT path
+<<<<<<< SEARCH
+exact lines from the file, without the line numbers
+=======
+the new lines
+>>>>>>> REPLACE
+>>>EDIT
+One EDIT may hold several SEARCH/REPLACE pairs. The SEARCH lines must match the file exactly and in one place only: copy them from what READ showed, with a line or two around the change.
+To create a file, or to replace a short one completely, write its COMPLETE content:
+<<<FILE path
 full file content
 >>>FILE
+An existing file can only be changed after a READ of it has come back in an earlier message. Never guess what a file contains, and never leave part of a file out as "unchanged".
 The user approves each file change before it is saved.
-Work in steps: look around and read before you change anything; you may put several actions in one reply; their results come back in the next message. Paths are relative to the project root. Keep text outside actions short: say what you are doing and why. When the task is finished, reply with no actions and a short summary of what changed and anything left to do. Never claim you ran, tested or verified something unless a RUN result shows it. Match the user's language.`,
+Work in steps: look around and read first. You may put several actions in one reply; their results come back in the next message, so stop after your actions and never write a result yourself. Paths are relative to the project root. Keep text outside actions short: say what you are doing and why. After changing code, run the project's tests or the program when there is a way to, and fix what fails. When the task is finished, reply with no actions and a short summary of what changed and anything left to do. Never claim you ran, tested or verified something unless a RUN result shows it. Match the user's language.`,
   merge:
     "You merge several junior results into one final answer for the user. Keep every substantive part, remove duplication, keep code blocks intact, add nothing new. Match the user language.",
 };
@@ -126,7 +136,8 @@ function validate(p) {
     !catalog.some((m) => m.id === p.model) ||
     typeof p.text !== "string" ||
     !p.text.trim() ||
-    p.text.length > 20000 ||
+    // The code agent's message carries the files it just read.
+    p.text.length > (p.action === "agent" ? 60000 : 20000) ||
     !Array.isArray(p.context) ||
     p.context.length > 500 ||
     p.context.some(

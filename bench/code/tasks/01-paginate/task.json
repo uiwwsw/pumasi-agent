@@ -1,0 +1,5 @@
+{
+  "id": "01-paginate",
+  "prompt": "npm test가 실패합니다. 원인을 찾아 고쳐 주세요.",
+  "check": "node --test __check__/check.test.mjs"
+}

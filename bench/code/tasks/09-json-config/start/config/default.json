@@ -1,0 +1,21 @@
+{
+  "name": "shop-api",
+  "server": {
+    "host": "0.0.0.0",
+    "port": 3000,
+    "cors": {
+      "origins": [
+        "https://shop.example.com"
+      ],
+      "credentials": true
+    }
+  },
+  "db": {
+    "url": "postgres://localhost/shop",
+    "pool": 10
+  },
+  "features": {
+    "search": true,
+    "reviews": false
+  }
+}

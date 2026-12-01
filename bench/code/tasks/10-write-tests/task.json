@@ -1,0 +1,5 @@
+{
+  "id": "10-write-tests",
+  "prompt": "src/slug.js의 slugify 함수에 대한 테스트를 test/slug.test.js에 작성해 주세요. `node --test`로 통과해야 합니다. 대문자를 소문자로 바꾸는지, 공백을 -로 바꾸는지, 특수문자를 지우는지를 각각 확인해 주세요. src/slug.js는 고치지 않습니다.",
+  "check": "node __check__/check.mjs"
+}

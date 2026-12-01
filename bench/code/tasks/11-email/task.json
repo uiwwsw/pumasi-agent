@@ -1,0 +1,5 @@
+{
+  "id": "11-email",
+  "prompt": "src/validate.js의 isEmail이 너무 느슨합니다. README.md의 규칙대로 고쳐 주세요.",
+  "check": "node --test __check__/check.test.mjs"
+}

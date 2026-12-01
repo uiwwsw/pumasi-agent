@@ -49,5 +49,16 @@
   "자동": "Auto",
   "git 저장소가 아니거나 git을 찾지 못했습니다.": "Not a git repository, or git wasn't found.",
   "바뀐 파일이 없습니다.": "No changed files.",
-  "이 파일은 git이 아직 추적하지 않아 비교할 이전 내용이 없습니다.": "Git doesn't track this file yet, so there is no earlier version to compare."
+  "이 파일은 git이 아직 추적하지 않아 비교할 이전 내용이 없습니다.": "Git doesn't track this file yet, so there is no earlier version to compare.",
+  "먼저 폴더를 여세요.": "Open a folder first.",
+  "대화 지우기: {title}": "Delete conversation: {title}",
+  "이 대화의 폴더를 찾지 못했습니다. 폴더 열기로 다시 골라 주세요.": "This conversation's folder was not found. Pick it again with Open folder.",
+  "다른 대화에서 작업 중입니다. 끝나면 여기서 요청할 수 있습니다.": "Another conversation is working. You can ask here when it finishes.",
+  "내용이 길어 저장된 대화에는 남기지 않았습니다.": "The content was too long to keep in the saved conversation.",
+  "저장할지 답을 기다리는 중": "Waiting for your answer on saving",
+  "실행할지 답을 기다리는 중": "Waiting for your answer on running",
+  "명령을 실행하는 중": "Running the command",
+  "{step}단계 · 답을 쓰는 중": "Step {step} · writing the reply",
+  "{step}단계 · 다음 할 일을 정하는 중": "Step {step} · deciding what to do next",
+  "작업을 시작하는 중": "Starting"
 }

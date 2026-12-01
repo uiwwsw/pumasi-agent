@@ -1,0 +1,5 @@
+{
+  "id": "06-cli-flag",
+  "prompt": "bin/count.js에 --lines 옵션을 추가해 주세요. `node bin/count.js 파일 --lines`를 실행하면 글자 수 대신 `lines: 3`처럼 줄 수를 출력합니다. 파일이 줄바꿈으로 끝나면 그 뒤의 빈 줄은 세지 않습니다. 옵션이 없을 때 동작은 그대로 둡니다.",
+  "check": "node --test __check__/check.test.mjs"
+}

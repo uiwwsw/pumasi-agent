@@ -9,7 +9,7 @@
     "build": "tsc --noEmit && vite build",
     "start": "npm run build && electron .",
     "test": "tsx --test tests/*.test.ts",
-    "test:desktop": "npm run build && node scripts/desktop-smoke.mjs",
+    "test:desktop": "npm run build && node scripts/desktop-smoke.mjs && node scripts/code-smoke.mjs",
     "test:help": "npm run build && node scripts/help-e2e.mjs",
     "test:help:web": "npm run build:web && node scripts/help-web-e2e.mjs",
     "icons": "node scripts/icons.mjs",

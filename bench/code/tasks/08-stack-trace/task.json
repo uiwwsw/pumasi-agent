@@ -1,0 +1,5 @@
+{
+  "id": "08-stack-trace",
+  "prompt": "`node src/main.js`를 실행하면 TypeError: Cannot read properties of undefined (reading 'name') 오류가 납니다. 작성자가 없는 글은 작성자 자리에 '익명'이 나오게 해 주세요.",
+  "check": "node --test __check__/check.test.mjs"
+}

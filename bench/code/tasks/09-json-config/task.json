@@ -1,0 +1,5 @@
+{
+  "id": "09-json-config",
+  "prompt": "config/default.json에서 server.port를 8080으로 바꾸고 server.timeout을 30으로 추가해 주세요. 나머지 설정은 그대로 둡니다.",
+  "check": "node --test __check__/check.test.mjs"
+}

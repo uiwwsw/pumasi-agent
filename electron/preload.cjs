@@ -53,6 +53,7 @@ contextBridge.exposeInMainWorld("auroraAI", {
   // Code mode: files inside the one folder picked in the system dialog.
   code: {
     open: () => ipcRenderer.invoke("aurora:code-open"),
+    reopen: (root) => ipcRenderer.invoke("aurora:code-reopen", root),
     current: () => ipcRenderer.invoke("aurora:code-current"),
     list: (rel) => ipcRenderer.invoke("aurora:code-list", rel),
     read: (rel) => ipcRenderer.invoke("aurora:code-read", rel),

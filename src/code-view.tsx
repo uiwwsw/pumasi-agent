@@ -1,7 +1,7 @@
 // Code mode: a coding agent working in one folder. It looks around and reads on its own;
 // every file change and command waits for the user's answer in the transcript.
 import { Markdown } from "./markdown";
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   ArrowUp,
   ChevronDown,
@@ -19,32 +19,10 @@ import {
 } from "lucide-react";
 import { t } from "./i18n";
 import { diffLines } from "./code";
-import type { AgentEvent, CodeEntry, CodeFolder } from "./routing";
+import { codeStore, type Item } from "./code-store";
+import { stamp } from "./ask-progress";
+import type { CodeEntry } from "./routing";
 
-type Item =
-  | { kind: "user"; text: string }
-  | { kind: "say"; text: string }
-  | { kind: "tool"; id: number; tool: "list" | "read" | "search"; label: string; path?: string }
-  | { kind: "error"; text: string }
-  | {
-      kind: "edit";
-      id: number;
-      path: string;
-      before: string;
-      after: string;
-      state: "ask" | "saved" | "declined" | "undone";
-    }
-  | {
-      kind: "run";
-      id: number;
-      command: string;
-      state: "ask" | "running" | "done" | "declined";
-      code?: number | null;
-      output?: string;
-    }
-  | { kind: "note"; text: string };
-
-const fmt = (n: number) => n.toLocaleString();
 
 function Diff({ before, after }: { before: string; after: string }) {
   const d = diffLines(before, after);
@@ -91,6 +69,27 @@ function Diff({ before, after }: { before: string; after: string }) {
   return <div className="diff">{rows}</div>;
 }
 
+/** The looks that follow each other from position n on. */
+function toolRun(items: Item[], n: number) {
+  const run: Extract<Item, { kind: "tool" }>[] = [];
+  for (let k = n; k < items.length; k++) {
+    const i = items[k];
+    if (i.kind !== "tool") break;
+    run.push(i);
+  }
+  return run;
+}
+
+/** What is happening right now, for the bold last line. */
+function working(items: Item[], step: number, writing: boolean) {
+  const last = items.at(-1);
+  if (last?.kind === "edit" && last.state === "ask") return t("저장할지 답을 기다리는 중");
+  if (last?.kind === "run" && last.state === "ask") return t("실행할지 답을 기다리는 중");
+  if (last?.kind === "run" && last.state === "running") return t("명령을 실행하는 중");
+  if (writing) return t("{step}단계 · 답을 쓰는 중", { step });
+  return step ? t("{step}단계 · 다음 할 일을 정하는 중", { step }) : t("작업을 시작하는 중");
+}
+
 function counts(before: string, after: string) {
   const d = diffLines(before, after);
   return { added: d.added, removed: d.removed };
@@ -98,105 +97,48 @@ function counts(before: string, after: string) {
 
 export function CodeWorkspace() {
   const code = typeof window === "undefined" ? undefined : window.auroraAI?.code;
-  const [folder, setFolder] = useState<CodeFolder | null>(null);
-  const [items, setItems] = useState<Item[]>([]);
-  const [history, setHistory] = useState<{ role: "user" | "assistant"; text: string }[]>([]);
+  const { folder, chats, activeId, busyId, step, startedAt, draftReply, notice } = useSyncExternalStore(
+    codeStore.subscribe,
+    codeStore.get,
+  );
+  const chat = chats.find((c) => c.id === activeId && c.root === folder?.root) ?? null;
+  const items = chat?.items ?? [];
+  // A request runs in one conversation; the others can be read meanwhile.
+  const busy = !!busyId;
+  const busyHere = busy && busyId === chat?.id;
   const [draft, setDraft] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [step, setStep] = useState(0);
   const [panel, setPanel] = useState(false);
   const [tree, setTree] = useState<Record<string, CodeEntry[]>>({});
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [preview, setPreview] = useState<{ path: string; text: string } | null>(null);
   const [previewError, setPreviewError] = useState("");
   const end = useRef<HTMLDivElement>(null);
-  const said = useRef<string[]>([]);
-  // The agent's reply while it is being written; replaced by the finished text.
-  const [draftReply, setDraftReply] = useState("");
   const [undoError, setUndoError] = useState("");
   // Panel view: the file tree, or what git sees as changed.
   const [panelView, setPanelView] = useState<"files" | "changes">("files");
   const [changes, setChanges] = useState<{ state: string; path: string }[] | null>(null);
   const [diffText, setDiffText] = useState<{ path: string; text: string } | null>(null);
 
+  // The elapsed time on the working line counts up while a request runs.
+  const [now, setNow] = useState(Date.now());
   useEffect(() => {
-    void code?.current().then(setFolder);
-  }, []);
+    if (!busyHere) return;
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [busyHere]);
   useEffect(() => {
     end.current?.scrollIntoView({ block: "end" });
-  }, [items, busy]);
+  }, [items, busyHere, activeId]);
+  // Another folder: the file panel starts over.
   useEffect(() => {
-    if (!code) return;
-    return code.onEvent((e: AgentEvent) => {
-      if (e.type === "thinking") {
-        setStep(e.step);
-        setDraftReply("");
-      } else if (e.type === "draft") setDraftReply(e.text);
-      else if (e.type === "say") {
-        setDraftReply("");
-        said.current.push(e.text);
-        setItems((x) => [...x, { kind: "say", text: e.text }]);
-      } else if (e.type === "tool") {
-        const label =
-          e.kind === "read"
-            ? t("{path} 읽음 · {lines}줄", { path: e.path ?? "", lines: e.lines ?? 0 })
-            : e.kind === "list"
-              ? t("{path} 목록 · {count}개", {
-                  path: !e.path || e.path === "." ? "./" : `${e.path}/`,
-                  count: e.count ?? 0,
-                })
-              : t("\"{query}\" 검색 · {count}곳", { query: e.query ?? "", count: e.count ?? 0 });
-        setItems((x) => [...x, { kind: "tool", id: e.id, tool: e.kind, label, path: e.path }]);
-      } else if (e.type === "tool-error")
-        setItems((x) => [...x, { kind: "error", text: `${e.arg}: ${e.error}` }]);
-      else if (e.type === "edit")
-        setItems((x) => [
-          ...x,
-          { kind: "edit", id: e.id, path: e.path, before: e.before, after: e.after, state: "ask" },
-        ]);
-      else if (e.type === "edit-done")
-        setItems((x) =>
-          x.map((i) =>
-            i.kind === "edit" && i.id === e.id
-              ? { ...i, state: e.saved ? "saved" : "declined" }
-              : i,
-          ),
-        );
-      else if (e.type === "run")
-        setItems((x) => [...x, { kind: "run", id: e.id, command: e.command, state: "ask" }]);
-      else if (e.type === "run-done")
-        setItems((x) =>
-          x.map((i) =>
-            i.kind === "run" && i.id === e.id
-              ? e.declined
-                ? { ...i, state: "declined" }
-                : { ...i, state: "done", code: e.code, output: e.output }
-              : i,
-          ),
-        );
-      else if (e.type === "limit")
-        setItems((x) => [
-          ...x,
-          { kind: "note", text: t("{steps}단계에서 멈췄습니다. 이어서 하려면 다시 요청하세요.", { steps: e.steps }) },
-        ]);
-      else if (e.type === "stopped")
-        setItems((x) => [...x, { kind: "note", text: t("중지했습니다.") }]);
-      else if (e.type === "done") {
-        setDraftReply("");
-        setItems((x) => [
-          ...x,
-          {
-            kind: "note",
-            text: t("{steps}단계 · 입력 {input} / 출력 {output} 토큰", {
-              steps: e.steps,
-              input: fmt(e.usage.in),
-              output: fmt(e.usage.out),
-            }),
-          },
-        ]);
-      }
-    });
-  }, []);
+    setTree({});
+    setOpen(new Set());
+    setPreview(null);
+    setChanges(null);
+    setDiffText(null);
+    if (folder && panel) void load("");
+  }, [folder?.root]);
 
   if (!code)
     return (
@@ -213,17 +155,7 @@ export function CodeWorkspace() {
       setTree((x) => ({ ...x, [rel]: list }));
     } catch {}
   };
-  const chooseFolder = async () => {
-    const f = await code.open();
-    if (!f) return;
-    setFolder(f);
-    setItems([]);
-    setHistory([]);
-    setTree({});
-    setOpen(new Set());
-    setPreview(null);
-    void load("");
-  };
+  const chooseFolder = () => void codeStore.openFolder();
   const show = async (rel: string) => {
     setPanel(true);
     setPreviewError("");
@@ -240,48 +172,22 @@ export function CodeWorkspace() {
     setPanel((v) => !v);
     if (!tree[""]) void load("");
   };
-  const send = async () => {
+  const send = () => {
     const text = draft.trim();
     if (!text || busy || !folder) return;
     setDraft("");
-    setBusy(true);
-    setStep(0);
-    said.current = [];
-    setItems((x) => [...x, { kind: "user", text }]);
-    try {
-      await code.run({ text, history });
-    } catch (error) {
-      setItems((x) => [
-        ...x,
-        { kind: "error", text: error instanceof Error ? error.message : String(error) },
-      ]);
-    } finally {
-      setHistory((h) => [
-        ...h,
-        { role: "user", text },
-        { role: "assistant", text: said.current.join("\n\n") || "(no reply)" },
-      ]);
-      setBusy(false);
-    }
+    void codeStore.send(text);
   };
-  const answer = (id: number, allow: boolean, kind: "edit" | "run", all = false) => {
-    if (kind === "run" && allow)
-      setItems((x) => x.map((i) => (i.kind === "run" && i.id === id ? { ...i, state: "running" } : i)));
-    void code.answer(id, allow, all);
-  };
+  const answer = (id: number, allow: boolean, kind: "edit" | "run", all = false) =>
+    codeStore.answer(id, allow, kind, all);
   const undo = async (id: number) => {
+    if (!chat) return;
     setUndoError("");
     try {
-      await code.undo(id);
-      setItems((x) => x.map((i) => (i.kind === "edit" && i.id === id ? { ...i, state: "undone" } : i)));
+      await codeStore.undo(chat.id, id);
       if (panelView === "changes") void loadChanges();
     } catch (error) {
-      setUndoError(
-        (error instanceof Error ? error.message : String(error)).replace(
-          /^Error invoking remote method '[^']+': (Error: )?/,
-          "",
-        ),
-      );
+      setUndoError(error instanceof Error ? error.message : String(error));
     }
   };
   const loadChanges = async () => {
@@ -351,6 +257,7 @@ export function CodeWorkspace() {
             </button>
           )}
         </div>
+        {notice && <div className="code-error code-notice">{notice}</div>}
         <div className="code-transcript">
           {!folder ? (
             <div className="code-start">
@@ -363,6 +270,7 @@ export function CodeWorkspace() {
           ) : !items.length ? (
             <div className="code-start">
               <h2>{t("{name}에서 무엇을 할까요?", { name: folder.name })}</h2>
+              {busy && <p className="code-note">{t("다른 대화에서 작업 중입니다. 끝나면 여기서 요청할 수 있습니다.")}</p>}
             </div>
           ) : (
             <div className="code-items">
@@ -373,24 +281,28 @@ export function CodeWorkspace() {
                   </div>
                 ) : i.kind === "say" ? (
                   <div className="code-say" key={n}>
-                    {i.text}
+                    <Markdown text={i.text} />
                   </div>
                 ) : i.kind === "tool" ? (
-                  <button
-                    className="code-tool"
-                    key={n}
-                    disabled={i.tool !== "read"}
-                    onClick={() => i.path && show(i.path)}
-                  >
-                    {i.tool === "search" ? (
-                      <Search size={13} />
-                    ) : i.tool === "list" ? (
-                      <Folder size={13} />
-                    ) : (
-                      <FileText size={13} />
-                    )}
-                    {i.label}
-                  </button>
+                  // Looks that follow each other read as one log: a time column, one line each.
+                  items[n - 1]?.kind === "tool" ? null : (
+                    <div className="ask-progress code-log" key={n}>
+                      <ol className="work-log">
+                        {toolRun(items, n).map((tool, k) => (
+                          <li key={k}>
+                            <time>{tool.at === undefined ? "" : stamp(tool.at)}</time>
+                            {tool.tool === "read" && tool.path ? (
+                              <button className="work-log-text code-log-open" onClick={() => show(tool.path!)}>
+                                {tool.label}
+                              </button>
+                            ) : (
+                              <span className="work-log-text">{tool.label}</span>
+                            )}
+                          </li>
+                        ))}
+                      </ol>
+                    </div>
+                  )
                 ) : i.kind === "error" ? (
                   <div className="code-error" key={n}>
                     {i.text}
@@ -404,7 +316,9 @@ export function CodeWorkspace() {
                     <div className="code-card-head">
                       <strong>{i.path}</strong>
                       <span>
-                        {i.before
+                        {i.trimmed
+                          ? ""
+                          : i.before
                           ? (() => {
                               const c = counts(i.before, i.after);
                               return `+${c.added} −${c.removed}`;
@@ -412,7 +326,11 @@ export function CodeWorkspace() {
                           : t("새 파일")}
                       </span>
                     </div>
-                    <Diff before={i.before} after={i.after} />
+                    {i.trimmed ? (
+                      <p className="code-note">{t("내용이 길어 저장된 대화에는 남기지 않았습니다.")}</p>
+                    ) : (
+                      <Diff before={i.before} after={i.after} />
+                    )}
                     <div className="code-card-foot">
                       {i.state === "ask" ? (
                         <>
@@ -433,9 +351,11 @@ export function CodeWorkspace() {
                       ) : i.state === "saved" ? (
                         <>
                           <span>{t("저장했습니다")}</span>
-                          <button className="ghost-button" onClick={() => void undo(i.id)}>
-                            {t("되돌리기")}
-                          </button>
+                          {!i.old && (
+                            <button className="ghost-button" onClick={() => void undo(i.id)}>
+                              {t("되돌리기")}
+                            </button>
+                          )}
                         </>
                       ) : (
                         <span>{i.state === "undone" ? t("되돌렸습니다") : t("거절했습니다")}</span>
@@ -473,15 +393,19 @@ export function CodeWorkspace() {
                 ),
               )}
               {undoError && <div className="code-error">{undoError}</div>}
-              {draftReply && (
+              {busyHere && draftReply && (
                 <div className="code-say streaming">
                   <Markdown text={draftReply} />
                 </div>
               )}
-              {busy && (
-                <div className="code-working">
-                  <span className="code-dot" />
-                  {step ? t("작업 중 · {step}단계", { step }) : t("작업 중")}
+              {busyHere && (
+                <div className="ask-progress code-log" role="status" aria-live="polite">
+                  <div className="ask-headline">
+                    <time className="ask-elapsed">{stamp(now - startedAt)}</time>
+                    <span className="ask-headline-text">
+                      <span>{working(items, step, !!draftReply)}</span>
+                    </span>
+                  </div>
                 </div>
               )}
               <div ref={end} />
@@ -518,7 +442,7 @@ export function CodeWorkspace() {
                   {t("Pitch in")}
                 </button>
                 {busy ? (
-                  <button className="send-button" aria-label={t("중지")} onClick={() => void code.stop()}>
+                  <button className="send-button" aria-label={t("중지")} onClick={() => codeStore.stop()}>
                     <Square size={13} fill="currentColor" />
                   </button>
                 ) : (
