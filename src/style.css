@@ -2659,10 +2659,58 @@ html[data-theme="dark"] .code-error {
 .ask-progress li + li {
   border-top: 0;
 }
+/* The work log: what happened, when. Finished steps are quiet rows with their time in a narrow
+   column; the step under way is the headline in the same columns, so the eye runs down one edge. */
+.ask-progress ol.work-log {
+  margin: 0 0 2px;
+  padding: 0;
+  border: 0;
+}
+.ask-progress ol.work-log li,
+.ask-headline {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr) auto;
+  align-items: baseline;
+  column-gap: 10px;
+}
+.ask-progress ol.work-log li {
+  min-height: 0;
+  padding: 3px 0;
+  color: var(--muted);
+}
+.ask-progress time,
+.trail time {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.work-log-note {
+  margin-left: 6px;
+  color: var(--text);
+}
+.ask-headline {
+  align-items: center;
+  padding-top: 3px;
+}
+.ask-headline .ask-elapsed {
+  color: var(--text);
+  font-weight: 600;
+}
 .ask-thought {
-  margin: 8px 0 0 8px;
-  padding: 0 0 0 14px;
+  margin: 8px 0 0 48px;
+  padding: 0 0 0 12px;
   border-left: 2px solid var(--line);
+}
+.ask-progress ol:not(.work-log) {
+  margin-left: 48px;
+}
+.trail li time {
+  flex: 0 0 30px;
+}
+.trail li.trail-step {
+  min-height: 26px;
+  color: var(--muted);
 }
 .mode-chip {
   border-radius: 5px;

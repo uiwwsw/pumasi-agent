@@ -59,6 +59,8 @@ import {
   finishedText,
   howLine,
   trailOf,
+  logTrail,
+  stamp,
   clock,
   type AskRun,
 } from "./ask-progress";
@@ -401,6 +403,8 @@ function App() {
   const [workers, setWorkers] = useState<Record<string, WorkerRow>>({});
   // What the app is doing with the current question (deciding, parts, checking).
   const [run, setRun] = useState<AskRun>(emptyRun());
+  // The same run, readable when the answer arrives (state read in a callback is a step behind).
+  const runRef = useRef<AskRun>(run);
   const stoppedByUser = useRef(false);
   const [tick, setTick] = useState(0);
   useEffect(() => {
@@ -746,11 +750,11 @@ function App() {
       setBusy(true);
       setAIError("");
       setStreamed("");
-      setRun(emptyRun());
+      setRun((runRef.current = emptyRun()));
       stoppedByUser.current = false;
       const off = window.auroraAI.onAnswerDelta?.(setStreamed);
       const offProgress = window.auroraAI.onAskProgress?.((e) =>
-        setRun((r) => applyProgress(r, e)),
+        setRun((r) => (runRef.current = applyProgress(r, e))),
       );
       try {
         if (window.auroraAI.ask) {
@@ -767,7 +771,9 @@ function App() {
           });
           // How it was produced and how long it took.
           how = `${howLine(r)} · ${clock(Date.now() - askedAt)}`;
-          trail = trailOf(r);
+          // The steps as they happened, then who did which part.
+          const steps = [...logTrail(runRef.current), ...(trailOf(r) ?? [])];
+          trail = steps.length ? steps : undefined;
           completion = {
             text: r.text,
             model: r.model ?? p.modelId,
@@ -1897,13 +1903,21 @@ function MessageView({
           <summary className="message-meta">{who}</summary>
           <ol>
             {message.trail.map((s, i) => (
-              <li key={i}>
-                <ModelToken id={s.model} />
-                <span className="trail-label">{s.label}</span>
-                <span className="trail-note">
-                  {[s.model ? modelById(s.model)?.name : "", s.note].filter(Boolean).join(" · ")}
-                </span>
-              </li>
+              // A step of the log names its model in the sentence; a part shows who had it.
+              s.at != null ? (
+                <li key={i} className="trail-step">
+                  <time>{stamp(s.at * 1000)}</time>
+                  <span className="trail-label">{s.label}</span>
+                </li>
+              ) : (
+                <li key={i}>
+                  <ModelToken id={s.model} />
+                  <span className="trail-label">{s.label}</span>
+                  <span className="trail-note">
+                    {[s.model ? modelById(s.model)?.name : "", s.note].filter(Boolean).join(" · ")}
+                  </span>
+                </li>
+              )
             ))}
           </ol>
         </details>
