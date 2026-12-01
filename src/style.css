@@ -38,6 +38,10 @@
 }
 body {
   margin: 0;
+  /* Korean breaks between words, not inside one ("에이전트" stays whole). A string with no
+     space that is wider than its box still breaks. */
+  word-break: keep-all;
+  overflow-wrap: break-word;
 }
 button,
 input,
@@ -121,6 +125,7 @@ button:hover {
   letter-spacing: -0.3px;
 }
 .brand strong {
+  white-space: nowrap;
   font-weight: 650;
 }
 .brand-mark {

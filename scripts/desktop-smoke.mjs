@@ -346,8 +346,56 @@ try {
     await page.screenshot({ path: "artifacts/aurora-sidebar-closed.png" });
     await page.getByRole("button", { name: "사이드바 열기", exact: true }).click();
   }
+  // A long streamed answer keeps the conversation at the bottom; after the reader scrolls up it
+  // is left where they put it.
+  await app.evaluate(({ ipcMain }) => {
+    ipcMain.removeHandler("aurora:ask");
+    ipcMain.handle("aurora:ask", async (event, p) => {
+      const progress = (e) => event.sender.send("aurora:ask-progress", e);
+      progress({ stage: "plan", mode: "direct", effort: "mid" });
+      progress({ stage: "part", id: "answer", title: "", state: "running", model: "gpt-6.1-sol" });
+      await new Promise((r) => setTimeout(r, 300));
+      progress({ stage: "think", id: "answer", text: "모의 생각: 먼저 조건을 정리한다" });
+      await new Promise((r) => setTimeout(r, 1200));
+      let text = "";
+      for (let i = 1; i <= 60; i++) {
+        const line = `긴 답의 ${i}번째 줄\n\n`;
+        text += line;
+        event.sender.send("aurora:ai-delta", text); // the window gets the whole text so far
+        await new Promise((r) => setTimeout(r, i === 30 ? 1500 : 20));
+      }
+      await new Promise((r) => setTimeout(r, 1500));
+      return { text, mode: "direct", effort: "mid", model: p.model, usage: { route: { in: 0, out: 0 }, work: { in: 1, out: 1 }, check: { in: 0, out: 0 } } };
+    });
+  });
+  const gap = () =>
+    page.evaluate(() => {
+      const box = document.querySelector(".conversation");
+      return box.scrollHeight - box.scrollTop - box.clientHeight;
+    });
+  await editor.fill("길게 답해 줘");
+  await editor.press("Enter");
+  await expect(page.locator(".conversation")).toContainText("30번째 줄");
+  assert.ok((await gap()) < 4, `streaming answer left behind: ${await gap()}px from the bottom`);
+  await page.evaluate(() => (document.querySelector(".conversation").scrollTop = 0));
+  await expect(page.locator(".conversation")).toContainText("60번째 줄");
+  assert.ok((await gap()) > 200, "the reader scrolled up and was pulled back down");
+  await page.evaluate(() => {
+    const box = document.querySelector(".conversation");
+    box.scrollTop = box.scrollHeight;
+  });
+  // The mock holds the finished answer back for 1.5 s; send again only after it has landed.
+  await page.waitForTimeout(2500);
+  assert.ok((await gap()) < 4, "the conversation did not return to the bottom when scrolled there");
+  await editor.fill("한 번 더");
+  await editor.press("Enter");
+  await expect(page.locator(".conversation")).toContainText("한 번 더");
+  await expect.poll(gap, { message: "a new message did not go to the bottom" }).toBeLessThan(4);
+  // What the model is thinking appears under a long conversation: it is scrolled into view too.
+  await expect(page.locator(".ask-thought")).toBeInViewport();
+  await expect.poll(gap, { message: "the thinking line was left below the fold" }).toBeLessThan(4);
   console.log(
-    "Desktop checks passed: send without a dialog, Auto by default, real usage only, errors keep the draft, legacy sessions, storage and layout.",
+    "Desktop checks passed: send without a dialog, Auto by default, real usage only, errors keep the draft, legacy sessions, storage, layout and staying at the bottom.",
   );
 } finally {
   await app?.close();

@@ -192,7 +192,7 @@ try {
   await post();
   await expect(card.last()).toContainText("17 × 23", { timeout: 15000 });
   await card.last().getByRole("button", { name: "수락" }).click();
-  await expect(card.last()).toContainText("내 컴퓨터의 폴더 경로이(가) 있어 보내지 않았습니다.", { timeout: 20000 });
+  await expect(card.last()).toContainText("내 컴퓨터의 폴더 경로가 있어 보내지 않았습니다.", { timeout: 20000 });
   await expect(asker.page.locator(".inline-notice")).toContainText("지금은 받아 줄 사람이 없습니다.", { timeout: 70000 });
   assert.equal((await state(helper)).me.credits, before.helper.credits + 100);
   assert.equal((await state(asker)).me.credits, 20000 - 100);
