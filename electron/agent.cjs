@@ -273,6 +273,18 @@ function runaway(text) {
   return tail.length > 3000 && !/<<<\s*(FILE|EDIT)\b/.test(tail);
 }
 
+/**
+ * True when what has been written so far is a finished set of actions: at least one, the last
+ * line complete, and no file block left open. Some models then keep the connection busy with
+ * nothing visible until the output limit; the caller stops waiting after a quiet spell.
+ */
+function settled(text) {
+  if (!text.endsWith("\n") && !/>>>\s*$/.test(text)) return false;
+  const { actions } = parseActions(text);
+  return actions.length > 0 && !actions.some((a) => a.open);
+}
+const QUIET_MS = 8000;
+
 const cut = (s, n) => (s.length > n ? `${s.slice(0, n)}\n…(${s.length - n} chars cut)` : s);
 const tidy = (p) => p.replace(/^\.\//, "");
 
@@ -283,7 +295,7 @@ const FORMAT_HELP =
  * @param {{text:string, history:{role:"user"|"assistant", text:string}[], model:string, autoOrder?:string[]}} p
  * @param {{request:Function, workspace:object, exec:(cmd:string)=>Promise<{code:number|null, output:string}>,
  *   ask:(e:object)=>Promise<boolean>, emit:(e:object)=>void, stopped?:()=>boolean, maxSteps?:number,
- *   nextId?:()=>number}} io
+ *   nextId?:()=>number, quietMs?:number}} io
  * request(payload, {onDelta, signal}): signal stops a reply that is being written.
  */
 async function runAgent(p, io) {
@@ -348,9 +360,20 @@ async function runAgent(p, io) {
     // A reply that loops is stopped where it is; what it said up to there still counts.
     const cutoff = new AbortController();
     let kept = null;
+    let silent = false; // stopped for silence after finished actions, not for looping
     let lastCheck = 0;
+    let quiet = null;
     const onDelta = (sofar) => {
       const now = Date.now();
+      // Nothing more arrives after the actions were written: take them and move on.
+      clearTimeout(quiet);
+      if (kept === null)
+        quiet = setTimeout(() => {
+          if (kept !== null || !settled(sofar)) return;
+          kept = sofar;
+          silent = true;
+          cutoff.abort();
+        }, io.quietMs ?? QUIET_MS);
       if (kept === null && now - lastCheck > 400) {
         lastCheck = now;
         if (runaway(sofar)) {
@@ -380,10 +403,12 @@ async function runAgent(p, io) {
         { onDelta, signal: cutoff.signal },
       );
     } catch (error) {
+      clearTimeout(quiet);
       if (kept === null) throw error;
       // The provider's count never arrived; about three characters to a token.
       r = { text: kept, outputTokens: Math.round(kept.length / 3) };
     }
+    clearTimeout(quiet);
     usage.in += r.inputTokens ?? 0;
     usage.out += r.outputTokens ?? 0;
     const parsed = parseActions(r.text);
@@ -404,7 +429,7 @@ async function runAgent(p, io) {
       nudges = 0;
       if (!actions.length) break;
     }
-    if (kept !== null)
+    if (kept !== null && !silent)
       results.push(
         "Your reply was stopped early because it kept going after its actions. Only the actions below were carried out. Write your actions once, then stop and wait for the results.",
       );

@@ -339,3 +339,56 @@ test("a reply that loops is stopped while it is written, and what it asked for i
   assert.match(sent[1].text, /READ src\/a\.js\n\s+1  let a = 1;/);
   assert.equal(r.steps, 2);
 });
+
+test("when a model goes silent after writing its actions, they are carried out without waiting for the limit", async () => {
+  const { workspace } = project();
+  const sent: any[] = [];
+  let n = 0;
+  const t0 = Date.now();
+  const r = await runAgent(
+    { text: "x", history: [], model: "auto-free" },
+    {
+      workspace,
+      quietMs: 30,
+      request: (req: any, extra: any) => {
+        sent.push(req);
+        if (n++ > 0) return Promise.resolve({ text: "끝." });
+        extra.onDelta("봅니다.\n<<<READ src/a.js");
+        extra.onDelta("봅니다.\n<<<READ src/a.js\n>>>READ\n");
+        // The provider keeps the call open, as if for minutes, until it is stopped.
+        return new Promise((_ok, fail) =>
+          extra.signal.addEventListener("abort", () => fail(Object.assign(new Error("stopped"), { stopped: true }))),
+        );
+      },
+      exec: async () => ({ code: 0, output: "" }),
+      ask: async () => true,
+      emit: () => {},
+    },
+  );
+  assert.ok(Date.now() - t0 < 3000);
+  assert.match(sent[1].text, /^Results:\nREAD src\/a\.js\n\s+1  let a = 1;/);
+  assert.equal(r.steps, 2);
+});
+
+test("silence in the middle of a file being written is not taken for the end", async () => {
+  const { workspace, root } = project();
+  let n = 0;
+  await runAgent(
+    { text: "x", history: [], model: "auto-free" },
+    {
+      workspace,
+      quietMs: 20,
+      request: async (_req: any, extra: any) => {
+        if (n++ > 0) return { text: "끝." };
+        extra.onDelta("<<<FILE src/new.js\nconst a = 1;\n");
+        await new Promise((ok) => setTimeout(ok, 80));
+        assert.equal(extra.signal.aborted, false);
+        return { text: "<<<FILE src/new.js\nconst a = 1;\nconst b = 2;\n>>>FILE" };
+      },
+      exec: async () => ({ code: 0, output: "" }),
+      ask: async () => true,
+      emit: () => {},
+    },
+  );
+  assert.equal(fs.readFileSync(path.join(root, "src/new.js"), "utf8"), "const a = 1;\nconst b = 2;\n");
+});

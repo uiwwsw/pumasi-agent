@@ -68,6 +68,10 @@ try {
   await script(["먼저 봅니다.\n<<<READ src/a.js", "<<<FILE src/a.js\nlet a = 2;\n>>>FILE", "**a**를 2로 바꿨습니다."]);
   await send("a를 2로 바꿔 줘");
   await expect(talk.getByRole("button", { name: "저장", exact: true })).toBeVisible();
+  // Progress reads like the chat work log: timed lines, and the step under way as the last line.
+  await expect(talk.locator(".work-log li time").first()).toHaveText(/^\d+:\d\d$/);
+  await expect(talk.locator(".ask-headline")).toContainText("저장할지 답을 기다리는 중");
+  await page.screenshot({ path: "artifacts/aurora-code-working.png" });
   // Leaving the tab while the change waits for an answer loses nothing.
   await tab("채팅");
   await expect(page.locator(".code-items")).toHaveCount(0);

@@ -3395,3 +3395,21 @@ html[data-theme="dark"] .pumasi-request.failed .pumasi-request-note {
 .code-notice {
   margin: 8px 16px 0;
 }
+/* Code mode's progress reads like the chat work log: a time column and one line per step. */
+.code-log {
+  margin: 0;
+}
+.ask-progress .code-log-open {
+  justify-self: start;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+}
+.ask-progress .code-log-open:hover {
+  color: var(--text);
+  text-decoration: underline;
+}

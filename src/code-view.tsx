@@ -19,7 +19,8 @@ import {
 } from "lucide-react";
 import { t } from "./i18n";
 import { diffLines } from "./code";
-import { codeStore } from "./code-store";
+import { codeStore, type Item } from "./code-store";
+import { stamp } from "./ask-progress";
 import type { CodeEntry } from "./routing";
 
 
@@ -68,6 +69,27 @@ function Diff({ before, after }: { before: string; after: string }) {
   return <div className="diff">{rows}</div>;
 }
 
+/** The looks that follow each other from position n on. */
+function toolRun(items: Item[], n: number) {
+  const run: Extract<Item, { kind: "tool" }>[] = [];
+  for (let k = n; k < items.length; k++) {
+    const i = items[k];
+    if (i.kind !== "tool") break;
+    run.push(i);
+  }
+  return run;
+}
+
+/** What is happening right now, for the bold last line. */
+function working(items: Item[], step: number, writing: boolean) {
+  const last = items.at(-1);
+  if (last?.kind === "edit" && last.state === "ask") return t("저장할지 답을 기다리는 중");
+  if (last?.kind === "run" && last.state === "ask") return t("실행할지 답을 기다리는 중");
+  if (last?.kind === "run" && last.state === "running") return t("명령을 실행하는 중");
+  if (writing) return t("{step}단계 · 답을 쓰는 중", { step });
+  return step ? t("{step}단계 · 다음 할 일을 정하는 중", { step }) : t("작업을 시작하는 중");
+}
+
 function counts(before: string, after: string) {
   const d = diffLines(before, after);
   return { added: d.added, removed: d.removed };
@@ -75,7 +97,7 @@ function counts(before: string, after: string) {
 
 export function CodeWorkspace() {
   const code = typeof window === "undefined" ? undefined : window.auroraAI?.code;
-  const { folder, chats, activeId, busyId, step, draftReply, notice } = useSyncExternalStore(
+  const { folder, chats, activeId, busyId, step, startedAt, draftReply, notice } = useSyncExternalStore(
     codeStore.subscribe,
     codeStore.get,
   );
@@ -97,6 +119,14 @@ export function CodeWorkspace() {
   const [changes, setChanges] = useState<{ state: string; path: string }[] | null>(null);
   const [diffText, setDiffText] = useState<{ path: string; text: string } | null>(null);
 
+  // The elapsed time on the working line counts up while a request runs.
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    if (!busyHere) return;
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [busyHere]);
   useEffect(() => {
     end.current?.scrollIntoView({ block: "end" });
   }, [items, busyHere, activeId]);
@@ -254,21 +284,25 @@ export function CodeWorkspace() {
                     <Markdown text={i.text} />
                   </div>
                 ) : i.kind === "tool" ? (
-                  <button
-                    className="code-tool"
-                    key={n}
-                    disabled={i.tool !== "read"}
-                    onClick={() => i.path && show(i.path)}
-                  >
-                    {i.tool === "search" ? (
-                      <Search size={13} />
-                    ) : i.tool === "list" ? (
-                      <Folder size={13} />
-                    ) : (
-                      <FileText size={13} />
-                    )}
-                    {i.label}
-                  </button>
+                  // Looks that follow each other read as one log: a time column, one line each.
+                  items[n - 1]?.kind === "tool" ? null : (
+                    <div className="ask-progress code-log" key={n}>
+                      <ol className="work-log">
+                        {toolRun(items, n).map((tool, k) => (
+                          <li key={k}>
+                            <time>{tool.at === undefined ? "" : stamp(tool.at)}</time>
+                            {tool.tool === "read" && tool.path ? (
+                              <button className="work-log-text code-log-open" onClick={() => show(tool.path!)}>
+                                {tool.label}
+                              </button>
+                            ) : (
+                              <span className="work-log-text">{tool.label}</span>
+                            )}
+                          </li>
+                        ))}
+                      </ol>
+                    </div>
+                  )
                 ) : i.kind === "error" ? (
                   <div className="code-error" key={n}>
                     {i.text}
@@ -365,9 +399,13 @@ export function CodeWorkspace() {
                 </div>
               )}
               {busyHere && (
-                <div className="code-working">
-                  <span className="code-dot" />
-                  {step ? t("작업 중 · {step}단계", { step }) : t("작업 중")}
+                <div className="ask-progress code-log" role="status" aria-live="polite">
+                  <div className="ask-headline">
+                    <time className="ask-elapsed">{stamp(now - startedAt)}</time>
+                    <span className="ask-headline-text">
+                      <span>{working(items, step, !!draftReply)}</span>
+                    </span>
+                  </div>
                 </div>
               )}
               <div ref={end} />

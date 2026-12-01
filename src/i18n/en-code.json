@@ -54,5 +54,11 @@
   "대화 지우기: {title}": "Delete conversation: {title}",
   "이 대화의 폴더를 찾지 못했습니다. 폴더 열기로 다시 골라 주세요.": "This conversation's folder was not found. Pick it again with Open folder.",
   "다른 대화에서 작업 중입니다. 끝나면 여기서 요청할 수 있습니다.": "Another conversation is working. You can ask here when it finishes.",
-  "내용이 길어 저장된 대화에는 남기지 않았습니다.": "The content was too long to keep in the saved conversation."
+  "내용이 길어 저장된 대화에는 남기지 않았습니다.": "The content was too long to keep in the saved conversation.",
+  "저장할지 답을 기다리는 중": "Waiting for your answer on saving",
+  "실행할지 답을 기다리는 중": "Waiting for your answer on running",
+  "명령을 실행하는 중": "Running the command",
+  "{step}단계 · 답을 쓰는 중": "Step {step} · writing the reply",
+  "{step}단계 · 다음 할 일을 정하는 중": "Step {step} · deciding what to do next",
+  "작업을 시작하는 중": "Starting"
 }

@@ -7,7 +7,8 @@ import type { AgentEvent, CodeFolder, AIBridge } from "./routing";
 export type Item =
   | { kind: "user"; text: string }
   | { kind: "say"; text: string }
-  | { kind: "tool"; id: number; tool: "list" | "read" | "search"; label: string; path?: string }
+  /** at: milliseconds into the request, shown in the time column of the work log. */
+  | { kind: "tool"; id: number; tool: "list" | "read" | "search"; label: string; path?: string; at?: number }
   | { kind: "error"; text: string }
   | {
       kind: "edit";
@@ -50,6 +51,8 @@ export type CodeState = {
   /** The conversation a request is running in. */
   busyId: string | null;
   step: number;
+  /** When the running request began (ms since epoch); 0 when none runs. */
+  startedAt: number;
   draftReply: string;
   notice: string;
 };
@@ -57,7 +60,7 @@ export type CodeState = {
 const fmt = (n: number) => n.toLocaleString();
 
 /** The transcript after one thing the agent did. Only cards from this run of the app change. */
-export function applyEvent(items: Item[], e: AgentEvent): Item[] {
+export function applyEvent(items: Item[], e: AgentEvent, at?: number): Item[] {
   if (e.type === "say") return [...items, { kind: "say", text: e.text }];
   if (e.type === "tool") {
     const label =
@@ -69,7 +72,7 @@ export function applyEvent(items: Item[], e: AgentEvent): Item[] {
               count: e.count ?? 0,
             })
           : t('"{query}" 검색 · {count}곳', { query: e.query ?? "", count: e.count ?? 0 });
-    return [...items, { kind: "tool", id: e.id, tool: e.kind, label, path: e.path }];
+    return [...items, { kind: "tool", id: e.id, tool: e.kind, label, path: e.path, at }];
   }
   if (e.type === "tool-error") return [...items, { kind: "error", text: `${e.arg}: ${e.error}` }];
   if (e.type === "edit")
@@ -175,7 +178,7 @@ const ACTIVE_KEY = "aurora.code.active";
 const plain = (error: unknown) =>
   String((error as Error)?.message ?? error).replace(/^Error invoking remote method '[^']+': (Error: )?/, "");
 
-let state: CodeState = { folder: null, chats: [], activeId: null, busyId: null, step: 0, draftReply: "", notice: "" };
+let state: CodeState = { folder: null, chats: [], activeId: null, busyId: null, step: 0, startedAt: 0, draftReply: "", notice: "" };
 const listeners = new Set<() => void>();
 let code: NonNullable<AIBridge["code"]> | null = null;
 let saving = false;
@@ -222,7 +225,8 @@ function onEvent(e: AgentEvent) {
   if (e.type === "draft") return set({ draftReply: e.text });
   if (e.type === "say") said.push(e.text);
   if (e.type === "say" || e.type === "done") set({ draftReply: "" });
-  updateChat(id, (c) => ({ ...c, items: applyEvent(c.items, e), at: Date.now() }));
+  const at = state.startedAt ? Date.now() - state.startedAt : undefined;
+  updateChat(id, (c) => ({ ...c, items: applyEvent(c.items, e, at), at: Date.now() }));
 }
 
 export const codeStore = {
@@ -316,7 +320,7 @@ export const codeStore = {
     const history = chat.history;
     said = [];
     eventChat = id;
-    set({ activeId: id, busyId: id, step: 0, draftReply: "", notice: "" });
+    set({ activeId: id, busyId: id, step: 0, startedAt: Date.now(), draftReply: "", notice: "" });
     updateChat(id, (c) => ({ ...c, items: [...c.items, { kind: "user", text }], at: Date.now() }));
     try {
       await code.run({ text, history });
@@ -333,7 +337,7 @@ export const codeStore = {
           { role: "assistant", text: said.join("\n\n") || "(no reply)" },
         ],
       }));
-      set({ busyId: null, step: 0, draftReply: "" });
+      set({ busyId: null, step: 0, startedAt: 0, draftReply: "" });
     }
   },
   answer(id: number, allow: boolean, kind: "edit" | "run", all = false) {
