@@ -21,8 +21,20 @@ export type AskPart = {
   /** The last stretch of the model's own reasoning, when it sends any. */
   thinking?: string;
 };
+/** One finished step of the work, in the order it happened. */
+export type LogStep = {
+  /** Milliseconds after the request was sent. */
+  at: number;
+  /** Which piece of work and which state this row came from, e.g. "answer:searching". */
+  key: string;
+  text: string;
+  note?: string;
+  model?: string;
+};
 export type AskRun = {
   stage: "start" | "route" | "work" | "check" | "revise";
+  /** What has happened so far. Only real events: nothing is added to fill a quiet stretch. */
+  log: LogStep[];
   mode?: AskResult["mode"];
   parts: AskPart[];
   checker?: string;
@@ -30,14 +42,63 @@ export type AskRun = {
   answer?: AskPart;
   startedAt: number;
 };
-export const emptyRun = (): AskRun => ({ stage: "start", parts: [], startedAt: Date.now() });
+export const emptyRun = (): AskRun => ({ stage: "start", parts: [], log: [], startedAt: Date.now() });
 /** Several models worked on it together: split between them, or one solving and one checking. */
 export const modeName = () => t("푸마시");
 /** After this long without an answer, asking another user for help is offered. */
 export const SLOW_MS = 45_000;
 
+/** The log row an event leaves behind, or null for an event that is not a step of its own. */
+function logStep(e: AskProgress, log: LogStep[]): Omit<LogStep, "at"> | null {
+  if (e.stage === "plan")
+    return e.mode === "split" && e.parts?.length
+      ? { key: "plan:split", text: t("{n}개로 나눠 풀기로 함", { n: e.parts.length }) }
+      : null;
+  if (e.stage !== "part") return null;
+  const whole = e.id === "answer";
+  const key = `${e.id}:${e.state}`;
+  // The same state reported again straight away is the same step.
+  if (log.at(-1)?.key === key && e.state === "running") return null;
+  // A part's own row in the list already says who has it; only the single answer logs that.
+  const text =
+    e.state === "running"
+      ? whole && e.model
+        ? // Asked again: say why, when the step before it tells.
+          log.at(-1)?.key === "answer:searching"
+          ? t("찾은 내용으로 {model}에게 다시 물음", { model: name(e.model) })
+          : log.some((s) => s.key === key)
+            ? t("{model}에게 다시 물음", { model: name(e.model) })
+            : t("{model}에게 물음", { model: name(e.model) })
+        : ""
+      : e.state === "switch"
+        ? t("{why} {model}(으)로 넘김", { why: why(e.reason), model: name(e.model) })
+        : e.state === "retry"
+          ? t("{why} 다시 물음", { why: why(e.reason) })
+          : e.state === "computing"
+            ? t("{model}이(가) 쓴 프로그램을 실행함", { model: name(e.model) })
+            : e.state === "searching"
+              ? t("인터넷에서 찾음")
+              : e.state === "reconciling"
+                ? t("두 모델의 답이 달라 서로의 풀이를 보고 다시 풂")
+                : "";
+  if (!text) return null;
+  return {
+    key,
+    text: whole ? text : `${e.title} · ${text}`,
+    ...(e.state === "searching" && e.query ? { note: `“${e.query}”` } : {}),
+    ...(e.model ? { model: e.model } : {}),
+  };
+}
+
 /** Fold one progress event into the run shown on screen. */
-export function applyProgress(run: AskRun, e: AskProgress): AskRun {
+export function applyProgress(before: AskRun, e: AskProgress, now = Date.now()): AskRun {
+  const step = logStep(e, before.log);
+  const last = before.log.at(-1);
+  // The same thing reported twice in a row is one step.
+  const run =
+    step && !(last && last.key === step.key && last.text === step.text && last.note === step.note)
+      ? { ...before, log: [...before.log, { ...step, at: Math.max(0, now - before.startedAt) }] }
+      : before;
   if (e.stage === "route") return { ...run, stage: "route" };
   if (e.stage === "plan") return { ...run, stage: "work", mode: e.mode };
   if (e.stage === "check") return { ...run, stage: "check", checker: e.model };
@@ -69,6 +130,11 @@ const name = (id?: string) => (id ? (modelById(id)?.name ?? id) : "");
 export const clock = (ms: number) => {
   const s = Math.max(0, Math.floor(ms / 1000));
   return s < 60 ? t("{s}초", { s }) : t("{m}분 {s}초", { m: Math.floor(s / 60), s: s % 60 });
+};
+/** Elapsed time as it reads in a log: 0:07, 1:32. */
+export const stamp = (ms: number) => {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 };
 function why(reason?: string) {
   if (reason === "timeout") return t("응답이 없어");
@@ -146,16 +212,32 @@ export function AskProgressView({
             : single;
   const together = run.mode === "split" || run.mode === "roles";
   const thought = run.mode === "split" || writing ? "" : lastThought(a?.thinking);
+  // The step under way is the headline below; the log above it holds what is already behind.
+  const current = run.mode === "split" ? "" : `answer:${a?.state}`;
+  const past = run.log.at(-1)?.key === current ? run.log.slice(0, -1) : run.log;
   return (
     <div className="ask-progress" role="status" aria-live="polite">
+      {past.length > 0 && (
+        <ol className="work-log">
+          {past.map((s, i) => (
+            <li key={i}>
+              <time>{stamp(s.at)}</time>
+              <span className="work-log-text">
+                {s.text}
+                {s.note && <span className="work-log-note">{s.note}</span>}
+              </span>
+            </li>
+          ))}
+        </ol>
+      )}
       <div className="ask-headline">
+        <time className="ask-elapsed">{stamp(now - run.startedAt)}</time>
         <span className="ask-headline-text">
           {together && <span className="mode-chip">{modeName()}</span>}
           {run.mode !== "split" && (run.stage === "check" ? run.checker : a?.model) && (
             <ModelToken id={run.stage === "check" ? run.checker : a?.model} />
           )}
           <span>{headline}</span>
-          <span className="ask-elapsed">{clock(now - run.startedAt)}</span>
         </span>
         {run.mode === "split" && done > 0 && open > 0 && (
           <button type="button" onClick={onFinish}>
@@ -246,6 +328,16 @@ export function howLine(r: AskResult): string {
   ]
     .filter(Boolean)
     .join(" · ");
+}
+
+/** The work log as it is kept with the answer. One step alone is not worth a list. */
+export function logTrail(run: AskRun): TrailStep[] {
+  if (run.log.length < 2) return [];
+  return run.log.map((s) => ({
+    label: s.note ? `${s.text} ${s.note}` : s.text,
+    model: s.model ?? null,
+    at: Math.floor(s.at / 1000),
+  }));
 }
 
 /** Who did which part, kept with the answer. Nothing for an answer one model gave directly. */

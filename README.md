@@ -4,7 +4,7 @@
 
 <h1>Pumasi Agent</h1>
 
-<p><b>Free AI that keeps going. Help when you are stuck.</b><br>Connect free models from several providers, and when one hits its limit the next carries on. When a problem will not come out, another user's AI works on it.</p>
+<p><b>Help when you are stuck. Free AI that keeps going.</b><br>Post a problem that will not come out with Pumasi mode and another user's app solves it with their own free model; your app solves theirs, and helping earns points. The rest of the time, free models from several providers answer in turn: when one hits its limit the next carries on.</p>
 
 <p>
 <a href="https://github.com/uiwwsw/pumasi-agent/releases"><img alt="release" src="https://img.shields.io/github/v/release/uiwwsw/pumasi-agent?include_prereleases&style=flat-square&label=release"></a>
@@ -27,6 +27,8 @@
 
 ## What it does
 
+**Help when you are stuck (Pumasi mode).** If an answer is not good enough or takes more than 45 seconds, press Ask Pumasi. Your model writes a short request from the question; you read it and approve it, and it shows on other users' screens for 30 seconds. If someone accepts, their app solves it with their own free key and sends the answer. A request with personal or sensitive content cannot be posted, an answer that carries the helper's keys or details of their computer is not sent, and your app reviews the answer before showing it. The request is public text; the answer is encrypted so only your device can open it. There is no sign-up.
+
 **Free models that keep going.** The first screen has a Start with OpenRouter button: sign in, allow it, and a key of your own comes back to the app. Or put keys for NVIDIA, OpenRouter, Groq or Google (free) and OpenAI or Anthropic (paid) in Settings. Press Enter and the best-scoring free model you can reach answers; when it hits its limit or stalls, the next one takes over. A paid key is used only after every free one is out. Each extra key means fewer stops.
 
 **A program does the computing.** When a problem needs exact computation, the model writes a JavaScript program and the app runs it in a sandbox with no network and no files; what it prints is the answer. The program is shown under the answer. On nine hard computation problems this got 9 right where the earlier way, without programs, got 6, with 224k output tokens against 409k. Each was measured once; the problems and answers are in [bench/](bench/README.md).
@@ -36,8 +38,6 @@
 - Shallow: one fast model answers straight away.
 - Deep (the default): the app looks at the question and decides. Several separate problems are split and solved at the same time, and a program is used where computing is needed.
 - Focus: an answer computed by a program is worked out separately by a different model with a program of its own, and the two are compared. If they differ, each model sees the other's work and solves it once more; if they still differ, a third model solves it. An answer that never settles is marked as not confirmed. On 30 hard computation problems solved twice each, Deep was right 47 times out of 60 and Focus 55, for about three times the tokens and time.
-
-**Help when you are stuck (Pumasi mode).** If an answer is not good enough or takes more than 45 seconds, press Ask Pumasi. Your model writes a short request from the question; you read it and approve it, and it shows on other users' screens for 30 seconds. If someone accepts, their app solves it with their own free key and sends the answer. A request with personal or sensitive content cannot be posted, an answer that carries the helper's keys or details of their computer is not sent, and your app reviews the answer before showing it. The request is public text; the answer is encrypted so only your device can open it. There is no sign-up.
 
 **Internet search (desktop app).** When a question needs recent news or something that may have changed, the model asks to search; the app searches, reads the first few pages and answers from them. No key is needed. The pages it looked at are linked under the answer. Only the search words go to the search site (DuckDuckGo), and it can be turned off in settings.
 

@@ -394,8 +394,57 @@ try {
   // What the model is thinking appears under a long conversation: it is scrolled into view too.
   await expect(page.locator(".ask-thought")).toBeInViewport();
   await expect.poll(gap, { message: "the thinking line was left below the fold" }).toBeLessThan(4);
+  // The work log: each step that happened is listed with its time while the answer is on its way,
+  // and stays with the answer afterwards, folded into one line.
+  await app.evaluate(({ ipcMain }) => {
+    ipcMain.removeHandler("aurora:ask");
+    ipcMain.handle("aurora:ask", async (event, p) => {
+      const progress = (e) => event.sender.send("aurora:ask-progress", e);
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const part = (state, extra = {}) => progress({ stage: "part", id: "answer", title: "", state, model: "gpt-6.1-sol", ...extra });
+      progress({ stage: "plan", mode: "direct", effort: "mid" });
+      part("running");
+      await wait(1100);
+      part("searching", { query: "Node.js latest LTS" });
+      await wait(1100);
+      part("running");
+      await wait(1100);
+      part("computing");
+      await wait(2600);
+      return {
+        text: "최신 LTS는 26입니다 [1].",
+        mode: "direct",
+        effort: "mid",
+        model: p.model,
+        computed: true,
+        searched: { query: "Node.js latest LTS", sources: [] },
+        usage: { route: { in: 0, out: 0 }, work: { in: 1, out: 1 }, check: { in: 0, out: 0 } },
+      };
+    });
+  });
+  // The request before this one has to finish first.
+  await expect(page.locator(".ask-progress")).toHaveCount(0, { timeout: 15000 });
+  await editor.fill("Node.js 최신 LTS가 뭐야?");
+  await editor.press("Enter");
+  const log = page.locator(".ask-progress .work-log li");
+  await expect(log).toHaveCount(3, { timeout: 10000 });
+  await expect(log.nth(0)).toContainText("GPT-6.1 Sol에게 물음");
+  await expect(log.nth(1)).toContainText("인터넷에서 찾음");
+  await expect(log.nth(1)).toContainText("“Node.js latest LTS”");
+  await expect(log.nth(2)).toContainText("찾은 내용으로 GPT-6.1 Sol에게 다시 물음");
+  await expect(page.locator(".ask-headline")).toContainText("프로그램을 실행하는 중");
+  await page.screenshot({ path: "artifacts/aurora-worklog-live.png" });
+  // Afterwards: one line with the answer, and the steps on a click.
+  const kept = page.locator(".message.assistant").last().locator("details.trail");
+  await expect(kept).toBeVisible({ timeout: 10000 });
+  await expect(kept.locator("li").first()).toBeHidden();
+  await kept.locator("summary").click();
+  await expect(kept.locator("li")).toHaveCount(4);
+  await expect(kept.locator("li").nth(1)).toContainText("인터넷에서 찾음 “Node.js latest LTS”");
+  await expect(kept.locator("li").nth(3)).toContainText("프로그램을 실행함");
+  await page.screenshot({ path: "artifacts/aurora-worklog-kept.png" });
   console.log(
-    "Desktop checks passed: send without a dialog, Auto by default, real usage only, errors keep the draft, legacy sessions, storage, layout and staying at the bottom.",
+    "Desktop checks passed: send without a dialog, Auto by default, real usage only, errors keep the draft, legacy sessions, storage, layout, staying at the bottom and the work log.",
   );
 } finally {
   await app?.close();

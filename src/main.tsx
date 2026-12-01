@@ -61,6 +61,8 @@ import {
   finishedText,
   howLine,
   trailOf,
+  logTrail,
+  stamp,
   clock,
   type AskRun,
 } from "./ask-progress";
@@ -403,6 +405,8 @@ function App() {
   const [workers, setWorkers] = useState<Record<string, WorkerRow>>({});
   // What the app is doing with the current question (deciding, parts, checking).
   const [run, setRun] = useState<AskRun>(emptyRun());
+  // The same run, readable when the answer arrives (state read in a callback is a step behind).
+  const runRef = useRef<AskRun>(run);
   const stoppedByUser = useRef(false);
   const [tick, setTick] = useState(0);
   useEffect(() => {
@@ -754,11 +758,11 @@ function App() {
       setBusy(true);
       setAIError("");
       setStreamed("");
-      setRun(emptyRun());
+      setRun((runRef.current = emptyRun()));
       stoppedByUser.current = false;
       const off = window.auroraAI.onAnswerDelta?.(setStreamed);
       const offProgress = window.auroraAI.onAskProgress?.((e) =>
-        setRun((r) => applyProgress(r, e)),
+        setRun((r) => (runRef.current = applyProgress(r, e))),
       );
       try {
         if (window.auroraAI.ask) {
@@ -775,7 +779,9 @@ function App() {
           });
           // How it was produced and how long it took.
           how = `${howLine(r)} · ${clock(Date.now() - askedAt)}`;
-          trail = trailOf(r);
+          // The steps as they happened, then who did which part.
+          const steps = [...logTrail(runRef.current), ...(trailOf(r) ?? [])];
+          trail = steps.length ? steps : undefined;
           completion = {
             text: r.text,
             model: r.model ?? p.modelId,
@@ -1127,16 +1133,28 @@ function App() {
           </>
         )}
         <div className="sidebar-bottom">
-          <button className="account" onClick={() => setDialog("settings")}>
+          {/* Pumasi is what the app is for: its state is always in view, not inside settings. */}
+          <button className="account pumasi-status" onClick={() => setDialog("settings")}>
+            <PumasiMark size={18} />
             <span>
-              <strong>{t("설정")}</strong>
-              <small>{auto ? t("대화 방식: 이어 쓰기") : t("대화 방식: 나눠 쓰기")}</small>
+              <strong>{getLang() === "en" ? "Pumasi" : "푸마시"}</strong>
+              <small>
+                {points?.joined
+                  ? t("내 점수 {n}", { n: (points.credits ?? 0).toLocaleString() })
+                  : t("막히면 서로 돕기")}
+              </small>
             </span>
             {waitingRequests > 0 && (
               <span className="nav-count" title={t("수락을 기다리는 요청 {n}개", { n: waitingRequests })}>
                 {waitingRequests}
               </span>
             )}
+          </button>
+          <button className="account" onClick={() => setDialog("settings")}>
+            <span>
+              <strong>{t("설정")}</strong>
+              <small>{auto ? t("대화 방식: 이어 쓰기") : t("대화 방식: 나눠 쓰기")}</small>
+            </span>
             <Settings2 size={16} />
           </button>
         </div>
@@ -1233,10 +1251,26 @@ function App() {
               </h1>
               {filter === "current" && (
                 <>
-                  <p>
-                    {t(
-                      "질문을 보고 일하는 방식을 정합니다. 양이 많으면 나눠서 동시에 풀고, 계산이 많은 문제는 프로그램을 써서 실행한 값으로 답합니다.",
-                    )}
+                  <div className="welcome-pumasi">
+                    <p>
+                      <PumasiMark size={16} />
+                      <strong>{t("막히면 푸마시 하세요.")}</strong>{" "}
+                      {t("내 질문을 다른 사람의 앱이 풀어 주고, 내 앱은 다른 사람의 질문을 풉니다. 도운 만큼 점수가 쌓이고, 그 점수로 도움을 받습니다.")}
+                    </p>
+                    <p className="welcome-pumasi-now">
+                      {points?.joined
+                        ? [
+                            t("내 점수 {n}", { n: (points.credits ?? 0).toLocaleString() }),
+                            (points.watching ?? 0) > 0 ? t("지금 요청이 뜨는 앱 {n}개", { n: points.watching ?? 0 }) : "",
+                            (points.helpers ?? 0) > 0 ? t("자동으로 돕는 앱 {n}개", { n: points.helpers ?? 0 }) : "",
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")
+                        : t("답 아래의 “푸마시 하기”를 처음 누르면 바로 가입됩니다. 초대는 필요 없습니다.")}
+                    </p>
+                  </div>
+                  <p className="welcome-usual">
+                    {t("평소에는 연결한 무료 모델이 이어 가며 답합니다. 양이 많으면 나눠서 동시에 풀고, 계산은 프로그램을 돌려 답합니다.")}
                   </p>
                   <CrewRoster
                     status={providerStatus}
@@ -1908,13 +1942,21 @@ function MessageView({
           <summary className="message-meta">{who}</summary>
           <ol>
             {message.trail.map((s, i) => (
-              <li key={i}>
-                <ModelToken id={s.model} />
-                <span className="trail-label">{s.label}</span>
-                <span className="trail-note">
-                  {[s.model ? modelById(s.model)?.name : "", s.note].filter(Boolean).join(" · ")}
-                </span>
-              </li>
+              // A step of the log names its model in the sentence; a part shows who had it.
+              s.at != null ? (
+                <li key={i} className="trail-step">
+                  <time>{stamp(s.at * 1000)}</time>
+                  <span className="trail-label">{s.label}</span>
+                </li>
+              ) : (
+                <li key={i}>
+                  <ModelToken id={s.model} />
+                  <span className="trail-label">{s.label}</span>
+                  <span className="trail-note">
+                    {[s.model ? modelById(s.model)?.name : "", s.note].filter(Boolean).join(" · ")}
+                  </span>
+                </li>
+              )
             ))}
           </ol>
         </details>

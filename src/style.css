@@ -288,6 +288,43 @@ button:hover {
   padding: 8px 0 6px;
   border-top: 1px solid var(--line);
 }
+.pumasi-status .pumasi-mark {
+  flex-shrink: 0;
+  color: var(--accent);
+}
+.pumasi-status > span:first-of-type {
+  flex: 1;
+  min-width: 0;
+}
+/* The first screen leads with what the app is for: people's apps doing each other's work. */
+.welcome-pumasi {
+  margin: 14px 0 0;
+  padding: 0 0 0 14px;
+  border-left: 3px solid var(--accent);
+}
+.welcome-pumasi p {
+  margin: 0;
+}
+.welcome-pumasi .pumasi-mark {
+  margin-right: 7px;
+  vertical-align: -3px;
+  color: var(--accent);
+}
+.welcome-pumasi strong {
+  font-weight: 650;
+  color: var(--text);
+}
+.welcome p.welcome-pumasi-now {
+  margin-top: 6px;
+  font-size: 13px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.welcome p.welcome-usual {
+  margin-top: 18px;
+  font-size: 13.5px;
+  color: var(--muted);
+}
 .mini-usage {
   border: 1px solid var(--line);
   border-radius: 9px;
@@ -2659,10 +2696,58 @@ html[data-theme="dark"] .code-error {
 .ask-progress li + li {
   border-top: 0;
 }
+/* The work log: what happened, when. Finished steps are quiet rows with their time in a narrow
+   column; the step under way is the headline in the same columns, so the eye runs down one edge. */
+.ask-progress ol.work-log {
+  margin: 0 0 2px;
+  padding: 0;
+  border: 0;
+}
+.ask-progress ol.work-log li,
+.ask-headline {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr) auto;
+  align-items: baseline;
+  column-gap: 10px;
+}
+.ask-progress ol.work-log li {
+  min-height: 0;
+  padding: 3px 0;
+  color: var(--muted);
+}
+.ask-progress time,
+.trail time {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.work-log-note {
+  margin-left: 6px;
+  color: var(--text);
+}
+.ask-headline {
+  align-items: center;
+  padding-top: 3px;
+}
+.ask-headline .ask-elapsed {
+  color: var(--text);
+  font-weight: 600;
+}
 .ask-thought {
-  margin: 8px 0 0 8px;
-  padding: 0 0 0 14px;
+  margin: 8px 0 0 48px;
+  padding: 0 0 0 12px;
   border-left: 2px solid var(--line);
+}
+.ask-progress ol:not(.work-log) {
+  margin-left: 48px;
+}
+.trail li time {
+  flex: 0 0 30px;
+}
+.trail li.trail-step {
+  min-height: 26px;
+  color: var(--muted);
 }
 .mode-chip {
   border-radius: 5px;
