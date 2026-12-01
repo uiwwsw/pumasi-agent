@@ -368,7 +368,8 @@ function App() {
   // Chat: questions and answers. Code: work on files in one folder (beta).
   const [appMode, setAppMode] = useState<"chat" | "code">(() => {
     try {
-      return localStorage.getItem("aurora.mode") === "code" ? "code" : "chat";
+      // Code mode works on a folder on this computer, so only the installed app has it.
+      return IS_DESKTOP && localStorage.getItem("aurora.mode") === "code" ? "code" : "chat";
     } catch {
       return "chat";
     }
@@ -1130,20 +1131,21 @@ function App() {
                   : (legacyChat?.title ?? t("새 대화"))}
             </strong>
           </div>
-          <div className="mode-switch" role="tablist" aria-label={t("모드")}>
-            {(["chat", "code"] as const).map((m) => (
-              <button
-                key={m}
-                role="tab"
-                aria-selected={appMode === m}
-                className={appMode === m ? "active" : ""}
-                onClick={() => switchAppMode(m)}
-              >
-                {m === "chat" ? t("채팅") : t("코드")}
-                {m === "code" && <span className="beta-tag">Beta</span>}
-              </button>
-            ))}
-          </div>
+          {IS_DESKTOP && (
+            <div className="mode-switch" role="tablist" aria-label={t("모드")}>
+              {(["chat", "code"] as const).map((m) => (
+                <button
+                  key={m}
+                  role="tab"
+                  aria-selected={appMode === m}
+                  className={appMode === m ? "active" : ""}
+                  onClick={() => switchAppMode(m)}
+                >
+                  {m === "chat" ? t("채팅") : t("코드")}
+                </button>
+              ))}
+            </div>
+          )}
           <div className="top-actions">
             {appMode === "chat" && messages.length > 0 && (
               // The whole conversation as text: the system share sheet where there is one,
