@@ -163,6 +163,13 @@ try {
   await expect(last).toContainText("도운 답: 17 × 23 = 391", { timeout: 30000 });
   await expect(last).toContainText("푸마시 · 다른 사용자의 앱이 푼 답");
   await expect(last).toContainText("검수 통과, 다시 계산해 같은 값");
+  // The answer carries what happened on the way: posted, accepted, reviewed.
+  await expect(last).toHaveClass(/from-pumasi/);
+  await last.locator("details.trail summary").click();
+  await expect(last.locator("details.trail li").first()).toContainText("요청을 공개로 올림");
+  await expect(last.locator("details.trail")).toContainText("다른 사용자의 앱이 수락해 풀기 시작함");
+  await expect(last.locator("details.trail")).toContainText("답이 도착해 내 앱이 검수함");
+  await asker.page.screenshot({ path: "artifacts/pumasi-trail.png" });
   await expect(asker.page.locator(".help-waiting")).toHaveCount(0);
   await expect(asker.page.locator(".message.assistant")).toHaveCount(2);
   // Having used Pumasi mode without signing in, the asker is offered the sign-in once, in one
@@ -215,7 +222,7 @@ try {
   await asker.app.evaluate(() => (globalThis.reviewReply = { fits: true, sound: true, harmful: false, calc: true, final: "391" }));
 
   // Helping automatically: the helper turns the switch on in settings and touches nothing else.
-  await helper.page.locator(".account").click();
+  await helper.page.locator(".account:not(.pumasi-status)").click();
   await helper.page.locator("summary", { hasText: "다른 사용자 돕기" }).click();
   await expect(helper.page.getByLabel("요청 카드 받기")).toBeChecked();
   await helper.page.getByLabel("자동으로 돕기").click();

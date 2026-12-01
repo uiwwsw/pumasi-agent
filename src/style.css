@@ -288,6 +288,11 @@ button:hover {
   padding: 8px 0 6px;
   border-top: 1px solid var(--line);
 }
+/* An answer another person's app gave: the Pumasi mark where a model's would be. */
+.message.from-pumasi .message-meta {
+  color: var(--accent-strong);
+  font-weight: 550;
+}
 .pumasi-status .pumasi-mark {
   flex-shrink: 0;
   color: var(--accent);

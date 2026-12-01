@@ -17,6 +17,8 @@ export type Message = {
   trail?: TrailStep[];
   /** Text files attached to a question. The model reads them; the conversation shows their names. */
   files?: Attachment[];
+  /** Another user's app produced this answer (Pumasi mode). */
+  pumasi?: boolean;
 };
 /** at: seconds after the request was sent, for a step of the work log. */
 export type TrailStep = { label: string; model?: string | null; note?: string; at?: number };
