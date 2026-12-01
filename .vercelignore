@@ -19,6 +19,7 @@ electron/*
 !electron/team.cjs
 !electron/smart.cjs
 !electron/search.cjs
+!electron/tools.cjs
 !electron/router.cjs
 !electron/i18n.cjs
 !electron/worker-stats.cjs

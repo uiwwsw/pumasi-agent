@@ -288,6 +288,8 @@ export type AskResult = {
   reconciled?: boolean;
   /** The app searched the internet for this answer: the words and the pages it was given. */
   searched?: { query: string; sources: { title: string; url: string }[] };
+  /** The app opened a page the request named. */
+  opened?: { url: string; sources: { title: string; url: string }[] };
   parts?: { title: string; model: string | null; failed: boolean; skipped: boolean; incomplete: boolean; computed?: boolean; agreed?: number; disputed?: boolean }[];
   check?: { model: string; verdict: "right" | "wrong" | "unsure"; revised: boolean } | null;
   usage: Record<"route" | "work" | "check", { in: number; out: number }>;
@@ -300,7 +302,7 @@ export type AskProgress =
       stage: "part";
       id: string;
       title: string;
-      state: "waiting" | "running" | "retry" | "switch" | "substituted" | "computing" | "reconciling" | "searching" | "done" | "failed" | "skipped";
+      state: "waiting" | "running" | "retry" | "switch" | "substituted" | "computing" | "reconciling" | "searching" | "reading" | "done" | "failed" | "skipped";
       model?: string;
       /** state "searching": the words being searched for. */
       query?: string;

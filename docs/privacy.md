@@ -12,7 +12,7 @@ Provider credentials are loaded from the process environment or the application'
 
 When a provider request is explicitly executed, the selected provider receives the request and relevant conversation context, model settings and its authentication credential. Pumasi Agent uses the OpenAI Responses API and Anthropic Messages API. Their service policies govern data processed by them; clearing local history does not remove provider-held records.
 
-With internet search turned on in the desktop app (the default; it can be turned off in settings), search words written by the model are sent to DuckDuckGo, and the first pages in the results are fetched from your computer. Those sites receive the search words or the request for the page, and connection metadata such as your IP address. The text of your question is not sent to them.
+With internet search turned on in the desktop app (the default; it can be turned off in settings), search words written by the model are sent to DuckDuckGo, and the first pages in the results, or a page whose address you put in your question, are fetched from your computer. Those sites receive the search words or the request for the page, and connection metadata such as your IP address. The text of your question is not sent to them.
 
 Direct-download builds contact GitHub Releases to check for and download updates. Store builds delegate updates to Microsoft Store. Network services can receive connection metadata such as the device's IP address. Pumasi Agent does not configure a separate analytics or crash-reporting service in this release.
 
