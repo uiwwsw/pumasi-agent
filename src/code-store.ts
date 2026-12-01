@@ -237,6 +237,8 @@ export const codeStore = {
     code = api;
     saving = save;
     api.onEvent(onEvent);
+    // A request left running by a window that was reloaded has no one to answer it: end it.
+    void api.stop().catch(() => {});
     let chats: CodeChat[] = [];
     let last: string | null = null;
     try {

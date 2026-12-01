@@ -20,6 +20,7 @@ pumasi-agent/
 │   ├── search.cjs             # 키 없는 인터넷 검색: 검색 결과와 앞쪽 페이지 읽기
 │   ├── pumasi.cjs             # 푸마시: 암호화, 중계 서버 호출, 자동으로 돕기
 │   ├── agent.cjs, workspace.cjs  # 코드 모드: 폴더 하나 안에서 읽기·고치기·명령 실행
+│   ├── run-command.cjs, code-folders.cjs  # 코드 모드: 승인된 명령 실행(터미널과 같은 PATH), 고른 폴더 기억
 │   ├── secrets.cjs            # 키를 OS 키체인으로 암호화해 저장, 답과 오류에서 키 가리기
 │   ├── openrouter-login.cjs   # OpenRouter 로그인으로 키 받기
 │   ├── worker-stats.cjs       # 모델별 성공률·응답 시간 (모델 이름과 숫자만)
@@ -32,6 +33,7 @@ pumasi-agent/
 │   ├── code-sandbox.ts        # 모델이 쓴 프로그램을 격리된 프레임에서 실행
 │   ├── pumasi.tsx             # 다른 사용자 돕기 설정
 │   ├── code-view.tsx, code.ts # 코드 모드 화면
+│   ├── code-store.ts, code-list.tsx  # 코드 모드 대화: 폴더별 목록, 저장, 탭을 떠나도 유지
 │   ├── web-bridge.ts          # 웹에서 메인 프로세스 역할을 대신하는 다리
 │   ├── routing.ts             # 설정과 타입 정의
 │   ├── catalog.json           # 앱이 아는 모델 목록

@@ -41,7 +41,7 @@
 
 **Internet search (desktop app).** When a question needs recent news or something that may have changed, the model asks to search; the app searches, reads the first few pages and answers from them. No key is needed. The pages it looked at are linked under the answer. Only the search words go to the search site (DuckDuckGo), and it can be turned off in settings.
 
-**Code mode (beta).** It works the way Claude Code or Codex does: open a project folder and describe the task. The agent looks around, reads and searches files on its own, then proposes changes as diffs and asks before it runs a command. Nothing is saved or run until you approve it. Pumasi mode does not work in code mode.
+**Code mode (beta).** It works the way Claude Code or Codex does: open a project folder and describe the task. The agent looks around, reads and searches files on its own, then proposes changes as diffs and asks before it runs a command. Nothing is saved or run until you approve it. It changes the lines it means instead of rewriting whole files, and it will not replace a file it has not read. Each folder keeps its own conversations in the sidebar, and they stay when you switch to Chat or reopen the app (unless saving is off). Pumasi mode does not work in code mode.
 
 **How the free models score.** Nemotron 3.5 Super, a free model you can run here, took three program-graded exams and scored 30/30, 28/30 and 23/25. ChatGPT's free tier scored 23, 24 and 13.4. Questions, answers and graders are in [bench/](bench/README.md).
 

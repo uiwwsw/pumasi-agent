@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
-const { runAgent, parseActions, planActions, applyEdits, draftProse } = require("../electron/agent.cjs");
+const { runAgent, parseActions, planActions, applyEdits, draftProse, runaway } = require("../electron/agent.cjs");
 const { createWorkspace } = require("../electron/workspace.cjs");
 
 test("parseActions reads actions in order and keeps the rest as prose", () => {
@@ -304,4 +304,38 @@ test("action numbers come from the caller when it counts across requests", async
     },
   );
   assert.equal(events.find((e) => e.type === "tool").id, 41);
+});
+
+test("a reply that loops is stopped while it is written, and what it asked for is still done", async () => {
+  assert.equal(runaway("봅니다.\n<<<READ a.js>>>\n<<<LIST src>>>"), false);
+  assert.equal(runaway("<<<READ a.js\n<<<LIST .\n<<<READ a.js\n<<<LIST .\n<<<READ a.js"), true);
+  assert.equal(runaway(`<<<READ a.js>>>\nResult of READ a.js:\n${"   1  made up\n".repeat(300)}`), true);
+  // A long new file after a look is real work, not a loop.
+  assert.equal(runaway(`<<<LIST .>>>\n<<<FILE b.js\n${"x\n".repeat(3000)}`), false);
+  const { workspace } = project();
+  const sent: any[] = [];
+  let aborted = false;
+  let n = 0;
+  const r = await runAgent(
+    { text: "x", history: [], model: "auto-free" },
+    {
+      workspace,
+      request: async (req: any, extra: any) => {
+        sent.push(req);
+        if (n++ > 0) return { text: "끝.", outputTokens: 1 };
+        extra.signal.addEventListener("abort", () => (aborted = true));
+        // The model repeats itself; the stream is cut and the provider call ends with a stop.
+        extra.onDelta("<<<READ src/a.js</name\n<<<READ src/a.js</name\n<<<READ src/a.js</name\n<<<READ src");
+        if (aborted) throw Object.assign(new Error("stopped"), { stopped: true });
+        return { text: "never" };
+      },
+      exec: async () => ({ code: 0, output: "" }),
+      ask: async () => true,
+      emit: () => {},
+    },
+  );
+  assert.equal(aborted, true);
+  assert.match(sent[1].text, /stopped early/);
+  assert.match(sent[1].text, /READ src\/a\.js\n\s+1  let a = 1;/);
+  assert.equal(r.steps, 2);
 });

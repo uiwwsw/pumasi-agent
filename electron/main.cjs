@@ -352,6 +352,7 @@ else
                   timeoutMs: 300000,
                   allowPaid: true,
                   onDelta: extra.onDelta,
+                  signal: extra.signal,
                 }),
               saved: (e) => savedEdits.set(e.id, e),
               emit: (e) => {

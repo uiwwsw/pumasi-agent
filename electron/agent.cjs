@@ -31,9 +31,19 @@ const FIND = /^\s*<{5,}\s*SEARCH\s*$/;
 const WITH = /^\s*={5,}\s*$/;
 const DONE = /^\s*>{5,}\s*REPLACE\s*$/;
 
+// A command or search text wrapped whole in one pair of quotes, without them; otherwise as it is.
+const one = (arg) => {
+  const inner = arg.slice(1, -1);
+  return inner.includes(arg[0]) ? arg : inner;
+};
 const cleanArg = (kind, raw) => {
-  let arg = raw.trim().replace(/`+$/, "").trim().replace(/\s*>{1,3}$/, "").trim();
+  // Closing marks, backticks and a stray closing tag ("src</name") are not part of the argument.
+  let arg = raw.trim().replace(/`+$/, "").trim().replace(/\s*>{1,3}$/, "").replace(/<\/[\w-]*>?$/, "").trim();
+  // "<<<LIST path=src": the argument written with its name, as in a tool call.
+  const name = kind === "RUN" ? "command|cmd" : kind === "SEARCH" ? "text|query" : "path|file";
+  arg = arg.replace(new RegExp(`^(${name})\\s*=\\s*`, "i"), "");
   if (kind !== "RUN" && kind !== "SEARCH") arg = arg.replace(/^["'`](.*)["'`]$/, "$1").trim();
+  else if (/^(["'`]).*\1$/.test(arg) && arg !== one(arg)) arg = one(arg);
   if (kind === "LIST" && !arg) arg = ".";
   return arg;
 };
@@ -239,6 +249,30 @@ function draftProse(text) {
   return parseActions(visible.replace(/<<<[A-Z]*[^\n>]*$/, "")).prose;
 }
 
+/**
+ * True when a reply being written has clearly gone wrong and waiting for the rest only burns
+ * time and tokens: the same action three times, or a long stretch of text after asking to look
+ * at something (the results are not there yet, so that text is the model inventing them).
+ */
+function runaway(text) {
+  const counts = new Map();
+  let lastLook = -1;
+  let at = 0;
+  for (const line of text.split("\n")) {
+    const one = ONE.exec(line);
+    if (one) {
+      const key = `${one[1]} ${cleanArg(one[1], one[2])}`;
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+      if (counts.get(key) >= 3) return true;
+      lastLook = at + line.length;
+    }
+    at += line.length + 1;
+  }
+  if (lastLook === -1) return false;
+  const tail = text.slice(lastLook);
+  return tail.length > 3000 && !/<<<\s*(FILE|EDIT)\b/.test(tail);
+}
+
 const cut = (s, n) => (s.length > n ? `${s.slice(0, n)}\n…(${s.length - n} chars cut)` : s);
 const tidy = (p) => p.replace(/^\.\//, "");
 
@@ -250,6 +284,7 @@ const FORMAT_HELP =
  * @param {{request:Function, workspace:object, exec:(cmd:string)=>Promise<{code:number|null, output:string}>,
  *   ask:(e:object)=>Promise<boolean>, emit:(e:object)=>void, stopped?:()=>boolean, maxSteps?:number,
  *   nextId?:()=>number}} io
+ * request(payload, {onDelta, signal}): signal stops a reply that is being written.
  */
 async function runAgent(p, io) {
   const { request, workspace, exec, ask, emit } = io;
@@ -310,8 +345,20 @@ async function runAgent(p, io) {
     // Show the reply as it is written, at most ~12 times a second.
     let shownDraft = "";
     let lastDraft = 0;
+    // A reply that loops is stopped where it is; what it said up to there still counts.
+    const cutoff = new AbortController();
+    let kept = null;
+    let lastCheck = 0;
     const onDelta = (sofar) => {
       const now = Date.now();
+      if (kept === null && now - lastCheck > 400) {
+        lastCheck = now;
+        if (runaway(sofar)) {
+          kept = sofar;
+          cutoff.abort();
+          return;
+        }
+      }
       if (now - lastDraft < 80) return;
       const prose = draftProse(sofar);
       if (prose === shownDraft) return;
@@ -319,17 +366,24 @@ async function runAgent(p, io) {
       shownDraft = prose;
       emit({ type: "draft", text: prose });
     };
-    const r = await request(
-      {
-        action: "agent",
-        model: p.model,
-        text: ask_text,
-        context,
-        maxOutputTokens: 16000,
-        autoOrder: p.autoOrder,
-      },
-      { onDelta },
-    );
+    let r;
+    try {
+      r = await request(
+        {
+          action: "agent",
+          model: p.model,
+          text: ask_text,
+          context,
+          maxOutputTokens: 16000,
+          autoOrder: p.autoOrder,
+        },
+        { onDelta, signal: cutoff.signal },
+      );
+    } catch (error) {
+      if (kept === null) throw error;
+      // The provider's count never arrived; about three characters to a token.
+      r = { text: kept, outputTokens: Math.round(kept.length / 3) };
+    }
     usage.in += r.inputTokens ?? 0;
     usage.out += r.outputTokens ?? 0;
     const parsed = parseActions(r.text);
@@ -350,6 +404,10 @@ async function runAgent(p, io) {
       nudges = 0;
       if (!actions.length) break;
     }
+    if (kept !== null)
+      results.push(
+        "Your reply was stopped early because it kept going after its actions. Only the actions below were carried out. Write your actions once, then stop and wait for the results.",
+      );
     for (const a of actions) {
       if (stopped()) break;
       const n = io.nextId ? io.nextId() : ++id;
@@ -473,4 +531,4 @@ async function runAgent(p, io) {
   return { usage, steps };
 }
 
-module.exports = { runAgent, parseActions, planActions, applyEdits, draftProse };
+module.exports = { runAgent, parseActions, planActions, applyEdits, draftProse, runaway };
