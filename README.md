@@ -39,6 +39,8 @@
 
 **Help when you are stuck (Pumasi mode).** If an answer is not good enough or takes more than 45 seconds, press Ask Pumasi. Your model writes a short request from the question; you read it and approve it, and it shows on other users' screens for 30 seconds. If someone accepts, their app solves it with their own free key and sends the answer. A request with personal or sensitive content cannot be posted, an answer that carries the helper's keys or details of their computer is not sent, and your app reviews the answer before showing it. The request is public text; the answer is encrypted so only your device can open it. There is no sign-up.
 
+**Internet search (desktop app).** When a question needs recent news or something that may have changed, the model asks to search; the app searches, reads the first few pages and answers from them. No key is needed. The pages it looked at are linked under the answer. Only the search words go to the search site (DuckDuckGo), and it can be turned off in settings.
+
 **Code mode (beta).** It works the way Claude Code or Codex does: open a project folder and describe the task. The agent looks around, reads and searches files on its own, then proposes changes as diffs and asks before it runs a command. Nothing is saved or run until you approve it. Pumasi mode does not work in code mode.
 
 **How the free models score.** Nemotron 3.5 Super, a free model you can run here, took three program-graded exams and scored 30/30, 28/30 and 23/25. ChatGPT's free tier scored 23, 24 and 13.4. Questions, answers and graders are in [bench/](bench/README.md).
@@ -69,6 +71,7 @@ What the app has today: another user's app answers one whole question. Not built
 - Pumasi mode gets an answer only when another user accepts. There are few users today, so an answer may not come; the request dialog says how many apps are helping automatically right now. A helper running the same free model as you may give a similar answer.
 - Joining without an invite and Help automatically arrive in 0.2.5; request cards and the review of answers arrive in 0.2.6. New sign-ups are limited per network address and per day.
 - An "agreed" mark from Focus does not guarantee the answer. Two models that misread a problem the same way will agree on a wrong one: in the measurement, 1 of the 41 answers marked as agreed was wrong. For a question that is not computed by a program, no second model is called.
+- Internet search reads a search site's public results page, so it can stop working if that site blocks it or changes its layout. The model then answers from what it knows and says it could not check. One search per request, and none in the web app.
 - Code mode is a beta: one folder at a time, each command limited to two minutes, and Pumasi mode does not work there.
 - The model order comes from one measurement, the reasoning exam. Code and writing have not been ranked separately.
 - Most measurements were taken once and cover the published exams only. This is a developer preview built by one person.

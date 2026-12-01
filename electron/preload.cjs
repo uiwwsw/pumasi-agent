@@ -73,6 +73,7 @@ contextBridge.exposeInMainWorld("auroraAI", {
   // The answer so far while it streams in (plain answers only).
   // The app decides how to work on a question; progress says what is actually happening.
   ask: (payload) => ipcRenderer.invoke("aurora:ask", payload),
+  canSearch: true,
   // A program a model wrote is run in the window's sandboxed frame; the result goes back.
   onRunCode: (fn) => {
     const h = async (_e, id, code) => {

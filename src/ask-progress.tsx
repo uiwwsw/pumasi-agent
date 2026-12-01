@@ -11,6 +11,8 @@ export type AskPart = {
   title: string;
   state: Extract<AskProgress, { stage: "part" }>["state"];
   model?: string;
+  /** While searching: the words being searched for. */
+  query?: string;
   from?: string;
   reason?: string;
   startedAt?: number;
@@ -85,6 +87,7 @@ function partLine(p: AskPart, now: number) {
     return t("{why} {model}(으)로 넘김", { why: why(p.reason), model: name(p.model) });
   if (p.state === "retry") return t("{why} 다시 묻는 중", { why: why(p.reason) });
   if (p.state === "computing") return t("프로그램을 실행하는 중");
+  if (p.state === "searching") return t("인터넷에서 찾는 중");
   if (p.state === "reconciling") return t("답이 달라 서로의 풀이를 보고 다시 푸는 중");
   return t("{model} · {time}", { model: name(p.model), time: clock(now - (p.startedAt ?? now)) });
 }
@@ -122,6 +125,8 @@ export function AskProgressView({
         ? t("{why} 다시 묻는 중", { why: why(a.reason) })
         : a?.state === "computing"
           ? t("{model}이(가) 쓴 프로그램을 실행하는 중", { model: name(a.model) })
+          : a?.state === "searching"
+          ? t("인터넷에서 찾는 중: {query}", { query: a.query ?? "" })
           : writing
           ? a?.model
             ? t("{model}이(가) 답을 쓰는 중", { model: name(a.model) })
@@ -235,6 +240,7 @@ export function howLine(r: AskResult): string {
     r.depth === "light" ? t("얕게") : r.depth === "deep" ? t("집중") : "",
     model,
     r.computed ? t("프로그램으로 계산") : "",
+    r.searched ? t("인터넷 검색: {query}", { query: r.searched.query }) : "",
     r.reconciled ? t("답이 달라 다시 풀었고 같아짐") : r.agreed ? t("모델 {n}개의 답이 같음", { n: r.agreed }) : "",
     r.disputed ? t("모델마다 답이 달라 확인되지 않음") : "",
   ]
