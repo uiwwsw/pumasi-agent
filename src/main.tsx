@@ -1122,16 +1122,28 @@ function App() {
           </>
         )}
         <div className="sidebar-bottom">
-          <button className="account" onClick={() => setDialog("settings")}>
+          {/* Pumasi is what the app is for: its state is always in view, not inside settings. */}
+          <button className="account pumasi-status" onClick={() => setDialog("settings")}>
+            <PumasiMark size={18} />
             <span>
-              <strong>{t("설정")}</strong>
-              <small>{auto ? t("대화 방식: 이어 쓰기") : t("대화 방식: 나눠 쓰기")}</small>
+              <strong>{getLang() === "en" ? "Pumasi" : "푸마시"}</strong>
+              <small>
+                {points?.joined
+                  ? t("내 점수 {n}", { n: (points.credits ?? 0).toLocaleString() })
+                  : t("막히면 서로 돕기")}
+              </small>
             </span>
             {waitingRequests > 0 && (
               <span className="nav-count" title={t("수락을 기다리는 요청 {n}개", { n: waitingRequests })}>
                 {waitingRequests}
               </span>
             )}
+          </button>
+          <button className="account" onClick={() => setDialog("settings")}>
+            <span>
+              <strong>{t("설정")}</strong>
+              <small>{auto ? t("대화 방식: 이어 쓰기") : t("대화 방식: 나눠 쓰기")}</small>
+            </span>
             <Settings2 size={16} />
           </button>
         </div>
@@ -1228,10 +1240,26 @@ function App() {
               </h1>
               {filter === "current" && (
                 <>
-                  <p>
-                    {t(
-                      "질문을 보고 일하는 방식을 정합니다. 양이 많으면 나눠서 동시에 풀고, 계산이 많은 문제는 프로그램을 써서 실행한 값으로 답합니다.",
-                    )}
+                  <div className="welcome-pumasi">
+                    <p>
+                      <PumasiMark size={16} />
+                      <strong>{t("막히면 푸마시 하세요.")}</strong>{" "}
+                      {t("내 질문을 다른 사람의 앱이 풀어 주고, 내 앱은 다른 사람의 질문을 풉니다. 도운 만큼 점수가 쌓이고, 그 점수로 도움을 받습니다.")}
+                    </p>
+                    <p className="welcome-pumasi-now">
+                      {points?.joined
+                        ? [
+                            t("내 점수 {n}", { n: (points.credits ?? 0).toLocaleString() }),
+                            (points.watching ?? 0) > 0 ? t("지금 요청이 뜨는 앱 {n}개", { n: points.watching ?? 0 }) : "",
+                            (points.helpers ?? 0) > 0 ? t("자동으로 돕는 앱 {n}개", { n: points.helpers ?? 0 }) : "",
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")
+                        : t("답 아래의 “푸마시 하기”를 처음 누르면 바로 가입됩니다. 초대는 필요 없습니다.")}
+                    </p>
+                  </div>
+                  <p className="welcome-usual">
+                    {t("평소에는 연결한 무료 모델이 이어 가며 답합니다. 양이 많으면 나눠서 동시에 풀고, 계산은 프로그램을 돌려 답합니다.")}
                   </p>
                   <CrewRoster
                     status={providerStatus}
