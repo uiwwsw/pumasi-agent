@@ -26,7 +26,7 @@
     "steps": [
       {
         "title": "질문하기",
-        "text": "평소처럼 질문하면 쓸 수 있는 무료 모델 가운데 점수가 가장 높은 모델이 답합니다. 한 모델이 한도에 걸리면 다음 모델이 이어서 답합니다."
+        "text": "평소처럼 질문하면 쓸 수 있는 무료 모델 가운데 점수가 가장 높은 모델이 답합니다. 한 모델이 한도에 걸리면 다음 모델이 이어서 답합니다. 대화는 주제별로 나뉘어 목록에 남고, 답을 다시 받거나 보낸 질문을 고쳐 다시 물을 수 있습니다."
       },
       {
         "title": "푸마시 하기",
@@ -64,8 +64,8 @@
     }
   ],
   "evidence": {
-    "verifiedAt": "2026-12-02",
-    "note": "Web app at /app/ returns 200 (main 84dea2a). Its bundle contains 푸마시 하기, GitHub sign-in, helper ids and profiles, like and dislike on answers, points, the personal-data block, answer review and focus mode (two models solve separately). Code mode is desktop-only and present in v0.2.8, the latest GitHub release (macOS and Windows). Page reading and internet search landed in the desktop code after v0.2.8 and are not released, so they are left out. README says developer preview, so status stays development. Features cut to the ten that matter most to a visitor."
+    "verifiedAt": "2026-12-03",
+    "note": "Web app at /app/ returns 200 (main 84dea2a). Its bundle contains 푸마시 하기, GitHub sign-in, helper ids and profiles, like and dislike on answers, points, the personal-data block, answer review and focus mode (two models solve separately). Code mode is desktop-only and present in v0.2.8, the latest GitHub release (macOS and Windows). Page reading and internet search landed in the desktop code after v0.2.8 and are not released, so they are left out. README says developer preview, so status stays development. Features cut to the ten that matter most to a visitor. Separate conversations in a list, answering again, editing a sent question and long pastes kept as a file were checked on 2026-12-03 in a local build of the web app from the branch that adds them; they reach /app/ with the nightly deploy after merge."
   },
   "visibility": "public"
 }

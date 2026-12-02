@@ -12,7 +12,18 @@ test("an answer's Markdown is drawn: headings, bold, lists, tables and code", ()
   assert.match(out, /<strong>굵게<\/strong>/);
   assert.match(out, /<li>하나<\/li>/);
   assert.match(out, /<table>[\s\S]*<td>1<\/td>/);
-  assert.match(out, /<pre><code class="language-js">const x = 1;/);
+  // A code block names its language, can be copied, and is coloured.
+  assert.match(out, /<div class="md-code"><div class="md-code-head"><span>js<\/span><button[^>]*aria-label="코드 복사"/);
+  assert.match(out, /<pre><code class="hljs language-js"><span class="hljs-keyword">const<\/span> x = <span class="hljs-number">1<\/span>;/);
+  // A block with no language or an unknown one is shown as written.
+  assert.match(html("```\nplain <b>\n```"), /<span>코드<\/span>[\s\S]*<pre><code>plain &lt;b&gt;/);
+  assert.match(html("```nosuchlang\nx = 1\n```"), /<span>nosuchlang<\/span>[\s\S]*x = 1/);
+});
+
+test("a tilde between numbers is a range, not struck-out text", () => {
+  const out = html("서울→부산은 2시간 15분~2시간 40분, 서울→대전은 50분~1시간 걸립니다. ~~지운 글~~");
+  assert.match(out, /15분~2시간 40분, 서울→대전은 50분~1시간/);
+  assert.match(out, /<del>지운 글<\/del>/);
 });
 
 test("<br> becomes a line break, in a table cell too; inside code it stays as written", () => {

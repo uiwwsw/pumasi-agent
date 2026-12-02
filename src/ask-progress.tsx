@@ -145,6 +145,7 @@ function why(reason?: string) {
   if (reason === "server" || reason === "network") return t("연결이 끊겨");
   if (reason === "empty") return t("빈 답이 와서");
   if (reason === "truncated") return t("답이 잘려서");
+  if (reason === "language") return t("답이 다른 언어로 와서");
   return t("문제가 생겨");
 }
 function partLine(p: AskPart, now: number) {
@@ -251,7 +252,13 @@ export function AskProgressView({
           </button>
         )}
       </div>
-      {thought && <p className="ask-thought">{thought}</p>}
+      {thought && (
+        // The model's own notes while it works: there for the curious, out of the way otherwise.
+        <details className="ask-thought">
+          <summary>{t("생각 보기")}</summary>
+          <p>{thought}</p>
+        </details>
+      )}
       {run.mode === "split" && (
         <ol>
           {run.parts.map((p) => (
