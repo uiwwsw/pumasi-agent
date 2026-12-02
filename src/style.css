@@ -3568,3 +3568,113 @@ html[data-theme="dark"] .pumasi-request.failed .pumasi-request-note {
 .pumasi-home .small-copy {
   font-size: 12.5px;
 }
+
+/* Rating an answer received through Pumasi, and the card of the person who gave it. */
+.message-actions .rate {
+  display: inline-flex;
+  gap: 2px;
+}
+.msg-action[aria-pressed="true"] {
+  color: var(--accent-strong);
+  background: var(--track);
+}
+.pumasi-ratings {
+  margin: 8px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.modal.profile-modal {
+  width: 380px;
+}
+.profile-card {
+  display: grid;
+  gap: 14px;
+  padding-top: 4px;
+}
+.profile-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.profile-head img,
+.profile-initial {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.profile-initial {
+  display: grid;
+  place-items: center;
+  background: var(--track);
+  color: var(--accent-strong);
+  font-size: 22px;
+  font-weight: 600;
+}
+.profile-head div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.profile-head strong {
+  font-size: 16px;
+}
+.profile-head span {
+  font-size: 13px;
+  color: var(--muted);
+}
+.profile-bio {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.55;
+}
+.profile-numbers {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+.profile-numbers div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13.5px;
+}
+.profile-numbers dt {
+  color: var(--muted);
+}
+.profile-numbers dd {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-variant-numeric: tabular-nums;
+}
+.profile-numbers dd svg + svg,
+.profile-numbers dd svg:nth-of-type(2) {
+  margin-left: 8px;
+}
+.profile-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  font-size: 13.5px;
+  color: var(--accent);
+}
+.pumasi-person {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--text);
+  font-weight: 600;
+}
+button.pumasi-person:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.github-mark {
+  flex-shrink: 0;
+}

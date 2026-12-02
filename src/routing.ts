@@ -243,9 +243,20 @@ export type PumasiState = {
   /** Which hosts have a saved key on this device. */
   keys: Record<PumasiHost, boolean>;
   /** Points from the relay, when it answered. */
-  me?: { credits: number; helped: number; used: number; /** Other apps helping by themselves right now. */ helpers?: number; /** Other apps showing requests to their user right now. */ watching?: number; /** The GitHub name this device is signed in under. */ account?: string };
+  me?: { credits: number; helped: number; used: number; /** Other apps helping by themselves right now. */ helpers?: number; /** Other apps showing requests to their user right now. */ watching?: number; /** The GitHub name this device is signed in under. */ account?: string; /** How the answers given were rated. */ likes?: number; dislikes?: number };
   /** Why the relay could not be reached, if it could not. */
   error?: string;
+};
+/** What anyone can see about a signed-in person: their public GitHub profile and their help here. */
+export type PumasiProfile = {
+  login: string;
+  name?: string;
+  avatar?: string;
+  bio?: string;
+  repos?: number;
+  helped: number;
+  likes: number;
+  dislikes: number;
 };
 export type CodeFolder = { root: string; name: string };
 /** What the code agent did, step by step. File text and command output come from the user's folder. */
@@ -365,7 +376,12 @@ export interface AIBridge {
     prepare(payload: { question: string; context?: string }): Promise<{ text?: string; blocked?: string }>;
     /** checked: a model looked the answer over. recomputed: the app worked the value out again. */
     /** by: the helper's GitHub name, when they are signed in. */
-    ask(text: string, options?: { anonymous?: boolean }): Promise<{ text: string; checked: boolean; recomputed: boolean; tries: number; by?: string }>;
+    /** slot: which answer this was, for rating it. */
+    ask(text: string, options?: { anonymous?: boolean }): Promise<{ text: string; checked: boolean; recomputed: boolean; tries: number; slot?: string; by?: string }>;
+    /** Rate an answer this app received: 1 good, -1 not good, 0 take the rating back. */
+    rate?(slot: string, value: 1 | -1 | 0): Promise<{ ok: boolean }>;
+    /** A signed-in person's public card. */
+    profile?(login: string): Promise<PumasiProfile>;
     login(): Promise<PumasiState>;
     loginCancel(): Promise<void>;
     logout(): Promise<PumasiState>;

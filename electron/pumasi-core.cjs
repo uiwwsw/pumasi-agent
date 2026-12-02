@@ -307,7 +307,8 @@ async function ask(text, { api, box, review: check, onProgress = () => {}, sleep
           verdict = { ok: false, why: tr("열 수 없는 답") };
         }
         // by: the helper's GitHub name, when they are signed in.
-        if (verdict.ok) return { text: answer, review: verdict, tries: failed.length + 1, ...(typeof r.by === "string" ? { by: r.by } : {}) };
+        // slot: which answer this was, so the asker can rate it afterwards.
+        if (verdict.ok) return { text: answer, review: verdict, tries: failed.length + 1, slot: s.slotId, ...(typeof r.by === "string" ? { by: r.by } : {}) };
         failed.push(verdict.why);
         // Turning it down gives the points back and offers the request to someone else. A relay
         // that cannot do that (an older one) ends the request here.

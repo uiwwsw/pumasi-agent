@@ -19,6 +19,10 @@ export type Message = {
   files?: Attachment[];
   /** Another user's app produced this answer (Pumasi mode). */
   pumasi?: boolean;
+  /** Who it went to or came from through Pumasi: slot is set on an answer received, for rating. */
+  from?: { slot?: string; by?: string };
+  /** The asker's rating of an answer received through Pumasi. */
+  rating?: 1 | -1;
 };
 /** at: seconds after the request was sent, for a step of the work log. */
 export type TrailStep = { label: string; model?: string | null; note?: string; at?: number };

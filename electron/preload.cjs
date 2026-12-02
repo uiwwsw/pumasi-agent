@@ -39,6 +39,8 @@ contextBridge.exposeInMainWorld("auroraAI", {
       return () => ipcRenderer.removeListener("aurora:pumasi-login-code", h);
     },
     askCancel: () => ipcRenderer.invoke("aurora:pumasi-ask-cancel"),
+    rate: (slot, value) => ipcRenderer.invoke("aurora:pumasi-rate", slot, value),
+    profile: (login) => ipcRenderer.invoke("aurora:pumasi-profile", login),
     onAskProgress: (fn) => {
       const h = (_e, data) => fn(data);
       ipcRenderer.on("aurora:pumasi-ask-progress", h);
