@@ -806,6 +806,42 @@ test("a relay that requires a sign-in refuses public requests and accepting them
   }
 });
 
+test("signing in from a web page: the relay gets the code and the token, the page never sees the token", async () => {
+  const dir = tmp();
+  let polls = 0;
+  const githubDevice = async (url: string, fields: any) => {
+    assert.equal(fields.client_id, "our-app");
+    if (url.endsWith("/login/device/code")) return { device_code: "dev-1", user_code: "ABCD-1234", interval: 1, expires_in: 600 };
+    assert.equal(fields.device_code, "dev-1");
+    return ++polls < 2 ? { error: "authorization_pending" } : { access_token: "token-of-mina-from-our-app-000" };
+  };
+  const relay = createRelay({
+    file: path.join(dir, "relay.db"), invites: ["hello"], grant: 1000, githubClientId: "our-app", githubDevice,
+    github: async (token: string) => (token === "token-of-mina-from-our-app-000" ? { id: 101, login: "mina", clientId: "our-app" } : (null as any)),
+  });
+  const server = http.createServer(relay.handle);
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => r()));
+  const url = `http://127.0.0.1:${(server.address() as any).port}`;
+  try {
+    const page = device(url);
+    const other = device(url);
+    for (const d of [page, other]) await d.api("POST", "/v1/join", { invite: "hello" });
+    const start = await page.api("POST", "/v1/account/github/code", {});
+    assert.deepEqual({ ...start, ticket: undefined }, { ticket: undefined, userCode: "ABCD-1234", uri: "https://github.com/login/device", interval: 5 });
+    // Another device cannot use this ticket.
+    await assert.rejects(other.api("POST", "/v1/account/github/wait", { ticket: start.ticket }), (e: any) => e.status === 404);
+    assert.deepEqual(await page.api("POST", "/v1/account/github/wait", { ticket: start.ticket }), { waiting: true, slower: false });
+    const done = await page.api("POST", "/v1/account/github/wait", { ticket: start.ticket });
+    assert.equal(done.account, "mina");
+    assert.equal(JSON.stringify(done).includes("token"), false);
+    // A finished ticket is gone.
+    await assert.rejects(page.api("POST", "/v1/account/github/wait", { ticket: start.ticket }), (e: any) => e.status === 404);
+    assert.ok(!fs.readFileSync(path.join(dir, "relay.db")).toString("latin1").includes("token-of-mina"));
+  } finally {
+    await new Promise((r) => server.close(r));
+  }
+});
+
 test("a relay with no GitHub app configured takes no sign-ins", async () => {
   const r = await startRelay();
   try {

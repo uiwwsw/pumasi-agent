@@ -231,6 +231,8 @@
   "여러 모델이 각자 풀고 답을 맞춰 봅니다. 토큰을 많이 쓰고 오래 걸립니다.": "Several models each solve it and the answers are compared. Uses many tokens and takes longer.",
   "모델 {n}개의 답이 같음": "{n} models got the same answer",
   "집중": "Focus",
+  "아래 링크에서 GitHub에 이 코드를 입력하세요.": "Enter this code on GitHub at the link below.",
+  "GitHub에서 코드 입력하기": "Enter the code on GitHub",
   "로그인하면 요청과 답에 GitHub 아이디가 보이고, 여러 기기에서 같은 점수를 씁니다. 한 번 로그인하면 로그아웃하기 전까지 유지됩니다.": "Signed in, your GitHub id shows on requests and answers, and your devices share one set of points. You stay signed in until you sign out.",
   "푸마시를 요청하려면 GitHub로 로그인합니다.": "Sign in with GitHub to ask with Pumasi.",
   "요청은 누구나 볼 수 있고, 수락하려면 위에서 GitHub로 로그인합니다.": "Anyone can see requests; to accept one, sign in with GitHub above.",
@@ -387,7 +389,7 @@
   "점수가 없습니다. 점수는 데스크톱 앱에서 다른 사람을 도우면 쌓이는데, 이 브라우저의 점수와는 따로입니다.": "No points left. Points are earned by helping others in the desktop app, and those are kept apart from this browser.",
   "처음 요청하면 바로 가입됩니다. 가입할 때 받는 점수로 도움을 요청합니다. 웹에서는 점수를 더 모을 수 없습니다.": "Your first request joins you. You ask with the points you get on joining. On the web you cannot earn more.",
   "내 점수 {n}. 도움을 받으면 쓴 만큼 줄어듭니다. 웹에서는 점수를 더 모을 수 없습니다.": "Your points: {n}. Getting help spends them. On the web you cannot earn more.",
-  "웹에서는 푸마시 요청만 할 수 있습니다. 다른 사용자를 돕는 일과 GitHub 로그인은 데스크톱 앱에서 합니다.": "On the web you can only ask in Pumasi mode. Helping other users and signing in with GitHub are in the desktop app.",
+  "웹에서는 푸마시 요청만 할 수 있습니다. 다른 사용자를 돕는 일은 데스크톱 앱에서 합니다.": "On the web you can only ask with Pumasi. Helping other people happens in the desktop app.",
   "이 브라우저는 푸마시에 필요한 암호화(Ed25519, X25519)를 지원하지 않습니다. 브라우저를 최신 버전으로 올리거나 데스크톱 앱을 쓰세요.": "This browser does not support the encryption Pumasi mode needs (Ed25519, X25519). Update the browser or use the desktop app.",
   "이 창에서는 기기 열쇠를 저장할 수 없어 푸마시를 쓸 수 없습니다. 사생활 보호 창이 아닌 일반 창에서 열거나 데스크톱 앱을 쓰세요.": "This window cannot keep a device key, so Pumasi mode is not available. Open the page in a regular (not private) window or use the desktop app."
 }

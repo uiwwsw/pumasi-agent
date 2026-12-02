@@ -161,6 +161,7 @@
   "이 서버는 GitHub 로그인을 받지 않습니다.": "This server does not take GitHub sign-ins.",
   "GitHub 로그인을 확인하지 못했습니다. 다시 로그인해 보세요.": "The GitHub sign-in could not be confirmed. Sign in again.",
   "GitHub에 연결하지 못했습니다. 잠시 뒤 다시 해 보세요.": "Could not reach GitHub. Try again in a little while.",
+  "웹에서는 푸마시 요청만 할 수 있습니다. 다른 사용자를 돕는 일은 데스크톱 앱에서 합니다.": "On the web you can only ask with Pumasi. Helping other people happens in the desktop app.",
   "GitHub에서 로그인을 취소했습니다.": "The sign-in was cancelled on GitHub.",
   "로그인을 그만두었습니다.": "Sign-in stopped.",
   "시간 안에 코드가 입력되지 않았습니다. 다시 로그인해 보세요.": "The code was not entered in time. Sign in again.",

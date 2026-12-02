@@ -383,8 +383,8 @@ function App() {
     const start = async () => {
       const st = await bridge.state().catch(() => null);
       if (st) setPoints({ joined: st.joined, credits: st.me?.credits, helpers: st.me?.helpers, watching: st.me?.watching, account: st.me?.account });
-      // Asking is for people signed in with GitHub, where signing in is possible (the desktop app).
-      if (!bridge.askOnly && !st?.me?.account) {
+      // Asking is for people signed in with GitHub, in the app and on the web.
+      if (!st?.me?.account) {
         setHelp((h) => (mine(h) ? { ...h!, writing: false, needLogin: true } : h));
         return;
       }

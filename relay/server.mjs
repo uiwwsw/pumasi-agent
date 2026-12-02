@@ -82,6 +82,8 @@ export function createRelay({
   // Posting a public request or taking one needs a GitHub sign-in. Off by default: apps before
   // 0.2.9 and the web version could not sign in.
   requireAccount = false,
+  // How the relay talks to GitHub's device sign-in, replaceable in tests.
+  githubDevice = postGitHub,
   // Web pages allowed to call this relay from a browser, as exact origins
   // ("https://pumasi-agent.vercel.app"). The desktop app sends no Origin and is not affected.
   origins = [],
@@ -144,6 +146,7 @@ export function createRelay({
     for (const [id, h] of hits) if (h.minute !== Math.floor(t / 60000)) hits.delete(id);
     for (const [id, at] of ready) if (at < t - READY_MS) ready.delete(id);
     for (const [id, at] of watching) if (at < t - WATCH_MS) watching.delete(id);
+    for (const [ticket, x] of signins) if (x.until < t) signins.delete(ticket);
     // An answer can be rated for a month; after that only the counts remain.
     q(`DELETE FROM answers WHERE created<?`).run(t - RATE_WINDOW_MS);
   }
@@ -218,6 +221,36 @@ export function createRelay({
     watching: [...watching].filter(([id, at]) => id !== device.id && at >= now() - WATCH_MS).length,
   });
 
+  /** Tie a device to the GitHub account behind `who`, moving its points the way sign-in does. */
+  function link(id, device, who) {
+      const account = `gh:${who.id}`;
+      db.exec("BEGIN");
+      try {
+        if (!user(account)) q(`INSERT INTO users (id, credits, created, login) VALUES (?, 0, ?, ?)`).run(account, now(), who.login);
+        else q(`UPDATE users SET login=? WHERE id=?`).run(who.login, account);
+        // What GitHub shows anyone about this person, refreshed at each sign-in.
+        q(`UPDATE users SET name=?, avatar=?, bio=?, repos=? WHERE id=?`).run(
+          clip(who.name, 100), safeAvatar(who.avatar), clip(who.bio, 300), Number.isInteger(who.repos) ? who.repos : null, account,
+        );
+        if (device.account !== account) {
+          // The first device brings all its points. A later one brings what it earned beyond the
+          // starting grant, so signing in more devices does not multiply the grant.
+          const first = !q(`SELECT 1 FROM users WHERE account=?`).get(account);
+          const bring = device.account ? 0 : first ? device.credits : Math.max(0, device.credits - grant);
+          q(`UPDATE users SET credits=credits+?, helped=helped+?, used=used+? WHERE id=?`).run(bring, device.account ? 0 : device.helped, device.account ? 0 : device.used, account);
+          q(`UPDATE users SET account=?, credits=0, helped=0, used=0 WHERE id=?`).run(account, id);
+        }
+        db.exec("COMMIT");
+      } catch (e) {
+        db.exec("ROLLBACK");
+        throw e;
+      }
+      return me(user(id));
+  }
+  // Web sign-ins under way: ticket -> {device, code, until}. Kept in memory; a restart only means
+  // signing in again.
+  const signins = new Map();
+
   const routes = [
     ["POST", /^\/v1\/join$/, (id, body, _m, address) => {
       const existing = user(id);
@@ -245,29 +278,51 @@ export function createRelay({
       }
       // A token issued to some other app proves nothing here.
       if (!who || who.clientId !== githubClientId || !Number.isInteger(who.id) || typeof who.login !== "string") throw fail(403, "not ours");
-      const account = `gh:${who.id}`;
-      db.exec("BEGIN");
+      return link(id, device, who);
+    }],
+    // Signing in from a web page. GitHub does not let a page call its sign-in endpoints, so the relay
+    // asks for the code and then for the result on the page's behalf. The token GitHub returns is
+    // used here once, as above, and never reaches the page.
+    ["POST", /^\/v1\/account\/github\/code$/, async (id) => {
+      member(id);
+      if (!githubClientId) throw fail(501, "no sign-in");
+      let start;
       try {
-        if (!user(account)) q(`INSERT INTO users (id, credits, created, login) VALUES (?, 0, ?, ?)`).run(account, now(), who.login);
-        else q(`UPDATE users SET login=? WHERE id=?`).run(who.login, account);
-        // What GitHub shows anyone about this person, refreshed at each sign-in.
-        q(`UPDATE users SET name=?, avatar=?, bio=?, repos=? WHERE id=?`).run(
-          clip(who.name, 100), safeAvatar(who.avatar), clip(who.bio, 300), Number.isInteger(who.repos) ? who.repos : null, account,
-        );
-        if (device.account !== account) {
-          // The first device brings all its points. A later one brings what it earned beyond the
-          // starting grant, so signing in more devices does not multiply the grant.
-          const first = !q(`SELECT 1 FROM users WHERE account=?`).get(account);
-          const bring = device.account ? 0 : first ? device.credits : Math.max(0, device.credits - grant);
-          q(`UPDATE users SET credits=credits+?, helped=helped+?, used=used+? WHERE id=?`).run(bring, device.account ? 0 : device.helped, device.account ? 0 : device.used, account);
-          q(`UPDATE users SET account=?, credits=0, helped=0, used=0 WHERE id=?`).run(account, id);
-        }
-        db.exec("COMMIT");
-      } catch (e) {
-        db.exec("ROLLBACK");
-        throw e;
+        start = await githubDevice("https://github.com/login/device/code", { client_id: githubClientId });
+      } catch {
+        throw fail(502, "github");
       }
-      return me(user(id));
+      if (typeof start.device_code !== "string" || typeof start.user_code !== "string") throw fail(502, "github");
+      const ticket = randomUUID();
+      signins.set(ticket, { device: id, code: start.device_code, until: now() + Math.min(900, Number(start.expires_in) || 900) * 1000 });
+      return { ticket, userCode: start.user_code, uri: "https://github.com/login/device", interval: Math.max(5, Number(start.interval) || 5) };
+    }],
+    ["POST", /^\/v1\/account\/github\/wait$/, async (id, body) => {
+      const device = member(id);
+      const pending = typeof body.ticket === "string" && signins.get(body.ticket);
+      if (!pending || pending.device !== id || pending.until < now()) throw fail(404, "no sign-in");
+      let r;
+      try {
+        r = await githubDevice("https://github.com/login/oauth/access_token", {
+          client_id: githubClientId,
+          device_code: pending.code,
+          grant_type: "urn:ietf:params:oauth:grant-type:device_code",
+        });
+      } catch {
+        throw fail(502, "github");
+      }
+      if (r.error === "authorization_pending" || r.error === "slow_down") return { waiting: true, slower: r.error === "slow_down" };
+      signins.delete(body.ticket);
+      if (r.error === "access_denied") throw fail(403, "denied");
+      if (typeof r.access_token !== "string" || !r.access_token) throw fail(502, "github");
+      let who;
+      try {
+        who = await github(r.access_token);
+      } catch {
+        throw fail(502, "github");
+      }
+      if (!who || who.clientId !== githubClientId || !Number.isInteger(who.id) || typeof who.login !== "string") throw fail(403, "not ours");
+      return link(id, device, who);
     }],
     // Sign this device out. The points stay with the account; the device starts again from none.
     ["POST", /^\/v1\/account\/signout$/, (id) => {
@@ -514,6 +569,17 @@ export function createRelay({
     }
   }
   return { handle, db, sweep };
+}
+
+/** One form post to GitHub's sign-in endpoints, answered in JSON. */
+async function postGitHub(url, fields) {
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { accept: "application/json", "content-type": "application/x-www-form-urlencoded", "user-agent": "pumasi-relay" },
+    body: new URLSearchParams(fields).toString(),
+    signal: AbortSignal.timeout(15_000),
+  });
+  return res.json();
 }
 
 /** Ask GitHub whose token this is and which OAuth app it was issued to. The token is not kept. */
