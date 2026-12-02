@@ -2,6 +2,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { t } from "./i18n";
+import { GitHubMark } from "./github-mark";
 
 /** How long a request stays on screen for the user to accept. */
 export const OFFER_MS = 30_000;
@@ -37,10 +38,13 @@ const plain = (e: unknown) =>
 
 export function PumasiRequests({
   onAnswered,
+  onNeedLogin,
   onCount,
 }: {
   /** The user accepted a request and their app sent an answer: show both in a chat of their own. */
   onAnswered: (done: { request: string; text: string; tokens: number; by?: string }) => void;
+  /** Accepting needs a GitHub sign-in: open the place where the user signs in. */
+  onNeedLogin?: () => void;
   /** How many requests are waiting, for the count in the sidebar. */
   onCount: (n: number) => void;
 }) {
@@ -135,6 +139,8 @@ export function PumasiRequests({
 
   const accept = async (card: Card) => {
     if (busy) return;
+    // Anyone may see a request; helping is for people signed in with GitHub.
+    if (onNeedLogin && !(await bridge.state().catch(() => null))?.me?.account) return onNeedLogin();
     patch(card.slotId, { phase: "working" });
     try {
       const r = await bridge.help(card.slotId);
@@ -156,9 +162,17 @@ export function PumasiRequests({
         return (
           <article className={`pumasi-request ${c.phase}`} key={c.slotId}>
             <header>
-              <PumasiMark />
-              <strong>{t("푸마시")}</strong>
-              {c.by && <span className="pumasi-request-by">@{c.by}</span>}
+              {/* Who is asking: their GitHub id, or a neighbour who hid their name. */}
+              {c.by ? (
+                <strong className="pumasi-person">
+                  <GitHubMark />@{c.by}
+                </strong>
+              ) : (
+                <strong className="pumasi-person">
+                  <PumasiMark />
+                  {t("이름 없는 이웃")}
+                </strong>
+              )}
               {c.phase === "offer" && <span className="pumasi-request-left">{t("{n}초", { n: left })}</span>}
               {c.phase !== "working" && (
                 <button

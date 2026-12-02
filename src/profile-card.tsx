@@ -7,6 +7,8 @@ import type { PumasiProfile } from "./routing";
 export function ProfileCard({ login }: { login: string }) {
   const [profile, setProfile] = useState<PumasiProfile | null>(null);
   const [error, setError] = useState("");
+  // A picture that does not load leaves the first letter in its place.
+  const [noPicture, setNoPicture] = useState(false);
   useEffect(() => {
     let live = true;
     setProfile(null);
@@ -27,8 +29,14 @@ export function ProfileCard({ login }: { login: string }) {
   return (
     <section className="profile-card" aria-label={t("@{name}님의 프로필", { name: login })}>
       <div className="profile-head">
-        {profile?.avatar ? (
-          <img src={`${profile.avatar}${profile.avatar.includes("?") ? "&" : "?"}s=96`} alt="" width={56} height={56} />
+        {profile?.avatar && !noPicture ? (
+          <img
+            src={`${profile.avatar}${profile.avatar.includes("?") ? "&" : "?"}s=96`}
+            alt=""
+            width={56}
+            height={56}
+            onError={() => setNoPicture(true)}
+          />
         ) : (
           <span className="profile-initial" aria-hidden="true">
             {login.slice(0, 1).toUpperCase()}

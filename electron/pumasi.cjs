@@ -86,7 +86,7 @@ function open(sealed, keys, label) {
  */
 function loadIdentity(file, safeStorage) {
   if (!safeStorage.isEncryptionAvailable())
-    throw new Error(tr("이 기기에서는 운영체제 암호화를 쓸 수 없어 Pitch in을 켤 수 없습니다."));
+    throw new Error(tr("이 기기에서는 운영체제 암호화를 쓸 수 없어 푸마시를 켤 수 없습니다."));
   if (fs.existsSync(file)) {
     const saved = JSON.parse(fs.readFileSync(file, "utf8"));
     const der = Buffer.from(safeStorage.decryptString(Buffer.from(saved.key, "base64")), "base64");
@@ -104,7 +104,7 @@ function loadIdentity(file, safeStorage) {
 
 // auto: take other users' requests without being asked, while the app is open.
 // notify: show other users' requests as they arrive, for the user to accept or let pass.
-const DEFAULTS = { server: DEFAULT_SERVER, joined: false, auto: false, notify: true, donate: {}, dailyCap: 50000, day: "", usedToday: 0 };
+const DEFAULTS = { server: DEFAULT_SERVER, joined: false, account: "", auto: false, notify: true, donate: {}, dailyCap: 50000, day: "", usedToday: 0 };
 
 function createSettings(file, now = () => Date.now()) {
   const read = () => {
@@ -133,7 +133,7 @@ function createSettings(file, now = () => Date.now()) {
         const url = new URL(String(patch.server));
         const local = ["127.0.0.1", "localhost", "[::1]"].includes(url.hostname);
         if (url.protocol !== "https:" && !(url.protocol === "http:" && local))
-          throw new Error(tr("Pitch in 서버 주소는 https여야 합니다."));
+          throw new Error(tr("푸마시 서버 주소는 https여야 합니다."));
         if (url.origin !== new URL(s.server).origin) s.joined = false;
         s.server = url.origin;
       }
@@ -146,6 +146,7 @@ function createSettings(file, now = () => Date.now()) {
       }
       if ("joined" in patch) s.joined = patch.joined === true;
       if ("auto" in patch) s.auto = patch.auto === true;
+      if ("account" in patch) s.account = String(patch.account ?? "").slice(0, 60);
       if ("notify" in patch) s.notify = patch.notify === true;
       return write(s);
     },
@@ -262,6 +263,8 @@ async function help(slotId, { api, env, settings, request, solve, onProgress = (
 async function autoOnce({ api, env, settings, busy = () => false, helpOne, skip = () => false }) {
   const s = settings.get();
   if (!s.auto || !s.joined) return { did: "off" };
+  // Helping is for people signed in with GitHub; the switch waits until they are.
+  if (!s.account) return { did: "sign in" };
   if (busy()) return { did: "busy" };
   if (!Object.keys(donatedEnv(env, s.donate)).length) return { did: "no keys" };
   if (s.usedToday >= s.dailyCap) return { did: "cap" };

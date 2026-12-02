@@ -260,7 +260,10 @@ else
       };
       if (!s.joined) return out;
       try {
-        return { ...out, me: await api("GET", "/v1/me") };
+        const me = await api("GET", "/v1/me");
+        // Kept so helping by itself can tell, without asking the relay each round.
+        if ((me.account ?? "") !== (s.account ?? "")) settings.update({ account: me.account ?? "" });
+        return { ...out, me };
       } catch (error) {
         return { ...out, error: error.message };
       }
@@ -563,8 +566,10 @@ else
         helping = false;
       }
     };
-    ipcMain.handle("aurora:pumasi-help", (event, slotId) => {
+    ipcMain.handle("aurora:pumasi-help", async (event, slotId) => {
       if (!authorized(event)) throw forbiddenError();
+      // Helping is for people who signed in with GitHub, so an asker knows who answered.
+      if (!(await pumasiState()).me?.account) throw new Error(tr("GitHub로 로그인해야 도울 수 있습니다."));
       return helpSlot(slotId, event.sender, { byHand: true });
     });
     // Helping automatically: while a window is open and the user turned it on, look for a waiting
@@ -674,6 +679,7 @@ else
       const signal = asking.signal;
       try {
         // A request the user edited is looked at again before it goes out.
+        if (!(await pumasiState()).me?.account) throw new Error(tr("GitHub로 로그인해야 푸마시를 요청할 수 있습니다."));
         if (String(text ?? "").trim() !== prepared.trim()) await mod.screen(String(text ?? ""), { call: ownModel(env, signal) });
         // The first request joins by itself; a relay that still wants an invite says so.
         if (!settings.get().joined) {
