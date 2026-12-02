@@ -4,6 +4,7 @@ const providers = require("./providers.cjs");
 const catalog = require("../src/catalog.json");
 const { createStatsStore } = require("./worker-stats.cjs");
 const { tr } = require("./i18n.cjs");
+const { fitContext } = require("./context.cjs");
 
 const REVIEW_BUDGET = 18000; // characters of worker output the lead sees per review
 const WORKER_RETRY_DELAY_MS = 4000;
@@ -307,7 +308,8 @@ async function orchestrate(p, opts = {}) {
   let leadModel = p.lead;
 
   onProgress({ stage: "plan", model: p.lead });
-  const planned = await call("plan", p.lead, p.text, p.context, LEAD_MAX_OUTPUT, LEAD_TIMEOUT_MS, leadOrder);
+  // The lead reads the conversation so far, as much of it as goes with one request.
+  const planned = await call("plan", p.lead, p.text, fitContext(p.context, p.text), LEAD_MAX_OUTPUT, LEAD_TIMEOUT_MS, leadOrder);
   add("lead", planned);
   if (ranked && planned.modelId) {
     // The model that planned also reviews, so one lead sees the whole job.

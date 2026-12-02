@@ -32,6 +32,14 @@
   --button: #16191a;
   --button-hover: #2e3436;
   --shadow: 0 1px 2px #16191a0f;
+  /* Code: the accent green for text in quotes, and three quiet inks beside it. */
+  --code-comment: #7b8583;
+  --code-keyword: #9a3b5e;
+  --code-string: #1d6b49;
+  --code-number: #9a5b00;
+  --code-name: #2a5a9c;
+  --code-type: #6a4c9c;
+  --danger: #b3261e;
 }
 * {
   box-sizing: border-box;
@@ -580,9 +588,10 @@ button:hover {
 .composer textarea {
   display: block;
   width: 100%;
-  min-height: 68px;
-  max-height: 180px;
-  resize: vertical;
+  min-height: 48px;
+  max-height: min(40vh, 320px);
+  resize: none;
+  overflow-y: auto;
   border: 0;
   background: none;
   color: var(--text);
@@ -1193,6 +1202,13 @@ html[data-theme="dark"] {
   --button: #e8ebe8;
   --button-hover: #ffffff;
   --shadow: 0 1px 2px #0006;
+  --code-comment: #7f8a86;
+  --code-keyword: #e792ab;
+  --code-string: #8ad2a8;
+  --code-number: #e2b06c;
+  --code-name: #8db6ef;
+  --code-type: #baa4e8;
+  --danger: #f1a59c;
   background: var(--bg);
   color: var(--text);
 }
@@ -1299,22 +1315,6 @@ html[data-theme="dark"] .next-icon {
     transition: none !important;
   }
 }
-/* One continuous conversation with optional manual session management. */
-.filter-tabs {
-  display: flex;
-  gap: 2px;
-  padding: 12px 0 8px;
-}
-.filter-tabs button {
-  font-size: 12px;
-  color: var(--muted);
-  padding: 6px 10px;
-  border-radius: 6px;
-}
-.filter-tabs button.active {
-  background: var(--hover);
-  color: var(--text);
-}
 .mode-note {
   display: flex;
   align-items: flex-start;
@@ -1336,7 +1336,7 @@ html[data-theme="dark"] .next-icon {
   padding: 10px 20px;
   background: var(--panel);
   border-bottom: 1px solid var(--line);
-  font-size: 10px;
+  font-size: 12.5px;
   color: var(--muted);
   gap: 12px;
 }
@@ -1345,35 +1345,6 @@ html[data-theme="dark"] .next-icon {
   padding: 3px;
   border-radius: 4px;
 }
-.bundle-heading {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 24px;
-  padding: 12px 0;
-  border-bottom: 1px solid var(--line);
-  color: var(--muted);
-  font-size: 11px;
-}
-.bundle-heading strong {
-  font-weight: 500;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  flex: 1;
-}
-.bundle-heading button {
-  font-size: 10px;
-  display: flex;
-  gap: 5px;
-  align-items: center;
-  padding: 5px;
-  border-radius: 4px;
-}
-.bundle {
-  scroll-margin-top: 15px;
-}
-
 .small-copy {
   font-size: 10px;
   line-height: 1.8;
@@ -2392,13 +2363,31 @@ html[data-theme="dark"] .code-error {
   font-weight: 600;
 }
 .ask-thought {
-  margin: 0;
-  padding: 0 14px 10px;
+  margin: 6px 0 0;
   color: var(--muted);
   font-size: 12.5px;
   line-height: 1.55;
+}
+.ask-thought summary {
+  width: fit-content;
+  cursor: pointer;
+  list-style: none;
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+.ask-thought summary::-webkit-details-marker {
+  display: none;
+}
+.ask-thought summary:hover {
+  color: var(--text);
+}
+.ask-thought p {
+  margin: 6px 0 0;
+  padding-left: 10px;
+  border-left: 2px solid var(--line);
   display: -webkit-box;
-  -webkit-line-clamp: 3;
+  -webkit-line-clamp: 4;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
@@ -3888,4 +3877,324 @@ button.pumasi-person:hover {
 .sources small {
   color: var(--muted);
   font-size: 12px;
+}
+
+/* Conversations, one by one: a new one from the top of the sidebar, the rest by day. */
+.nav-item.new-chat {
+  background: var(--card);
+  box-shadow: 0 0 0 1px var(--line);
+}
+.nav-item.new-chat:hover {
+  background: var(--card);
+  box-shadow: 0 0 0 1px var(--line-strong);
+}
+.nav-item.new-chat svg {
+  color: var(--accent);
+}
+.chat-list {
+  margin-top: 6px;
+  padding-bottom: 8px;
+}
+.chat-list section + section {
+  margin-top: 14px;
+}
+.chat-list .section-label {
+  margin: 0 9px 4px;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.chat-item {
+  position: relative;
+  padding: 0;
+  gap: 0;
+}
+.chat-item:hover,
+.chat-item.active,
+.chat-item.menu-open {
+  background: var(--hover);
+}
+.chat-open {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 9px;
+  border-radius: 7px;
+  text-align: left;
+  font-size: 13.5px;
+  background: none;
+}
+.chat-open span {
+  display: block;
+}
+.chat-item.active .chat-open {
+  font-weight: 600;
+}
+.chat-item:hover .chat-open,
+.chat-item:focus-within .chat-open,
+.chat-item.menu-open .chat-open {
+  padding-right: 36px;
+}
+.chat-more {
+  position: absolute;
+  top: 50%;
+  right: 5px;
+  width: 26px;
+  height: 26px;
+  margin-top: -13px;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  color: var(--muted);
+  opacity: 0;
+}
+.chat-item:hover .chat-more,
+.chat-item:focus-within .chat-more,
+.chat-item.menu-open .chat-more {
+  opacity: 1;
+}
+.chat-more:hover,
+.chat-item.menu-open .chat-more {
+  background: var(--card);
+  color: var(--text);
+}
+.chat-menu {
+  position: absolute;
+  top: calc(100% - 2px);
+  right: 5px;
+  z-index: 20;
+  min-width: 152px;
+  padding: 4px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--card);
+  box-shadow: 0 10px 28px #16191a24;
+}
+.chat-menu button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 9px;
+  border-radius: 6px;
+  font-size: 13px;
+  text-align: left;
+}
+.chat-menu button:hover:not(:disabled) {
+  background: var(--hover);
+}
+.chat-menu button:disabled {
+  color: var(--muted);
+}
+.chat-menu .danger:not(:disabled) {
+  color: var(--danger);
+}
+.chat-rename {
+  width: 100%;
+  padding: 7px 8px;
+  border: 1px solid var(--accent);
+  border-radius: 7px;
+  background: var(--card);
+  color: var(--text);
+  font-size: 13.5px;
+}
+.chat-rename:focus-visible {
+  outline: none;
+}
+/* On the web, under the list: these conversations last only as long as the window. */
+.unsaved-note {
+  margin: 14px 4px 0;
+  padding: 10px 10px 0;
+  border-top: 1px solid var(--line);
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.unsaved-note button {
+  display: block;
+  margin-top: 4px;
+  padding: 0;
+  color: var(--accent);
+  font-size: 11.5px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.inline-notice .notice-undo {
+  margin-left: auto;
+  padding: 2px 6px;
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* The newest question is held at the top of the view while its answer grows below it. */
+.last-turn.anchored {
+  min-height: calc(var(--view-h, 70vh) - 30px);
+}
+.composer-area {
+  position: relative;
+}
+.to-end {
+  position: absolute;
+  top: -46px;
+  left: 50%;
+  z-index: 5;
+  width: 34px;
+  height: 34px;
+  margin-left: -17px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line-strong);
+  border-radius: 50%;
+  background: var(--card);
+  color: var(--text);
+  box-shadow: 0 3px 10px #16191a1f;
+}
+.to-end:hover {
+  background: var(--hover);
+}
+
+/* A question: copy and edit appear in its corner on hover, over the end of a long first line. */
+.message.user {
+  position: relative;
+}
+.message.user .message-actions {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  margin: 0;
+  border-radius: 8px;
+  background: var(--panel);
+  box-shadow: -12px 0 10px var(--panel);
+  opacity: 0;
+}
+.message.user:hover .message-actions,
+.message.user:focus-within .message-actions {
+  opacity: 1;
+}
+@media (hover: none) {
+  .message.user .message-actions {
+    opacity: 1;
+  }
+}
+.message.user.is-editing {
+  border-color: var(--accent);
+  background: var(--card);
+}
+.message.user.is-editing textarea {
+  width: 100%;
+  min-height: 48px;
+  max-height: 40vh;
+  field-sizing: content;
+  resize: none;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 550;
+  line-height: 1.75;
+  outline: none;
+}
+.message.user.is-editing textarea:focus-visible {
+  outline: none;
+}
+.edit-note {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.edit-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 8px;
+}
+.edit-actions button {
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+.edit-actions button:not(.primary-button) {
+  border: 1px solid var(--line-strong);
+  background: var(--card);
+}
+.msg-action:disabled {
+  opacity: 0.45;
+}
+.msg-action:disabled:hover {
+  background: none;
+  color: var(--muted);
+}
+
+/* Code in an answer: its language and a copy button above it. */
+.md .md-code {
+  margin: 0 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--panel);
+  overflow: hidden;
+}
+.md-code-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 32px;
+  padding: 0 4px 0 13px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+}
+.md .md-code pre {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+.md pre code.hljs {
+  color: var(--text);
+}
+.hljs-comment,
+.hljs-quote,
+.hljs-meta {
+  color: var(--code-comment);
+}
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-doctag,
+.hljs-deletion {
+  color: var(--code-keyword);
+}
+.hljs-string,
+.hljs-regexp,
+.hljs-addition,
+.hljs-attribute {
+  color: var(--code-string);
+}
+.hljs-number,
+.hljs-literal,
+.hljs-symbol,
+.hljs-bullet {
+  color: var(--code-number);
+}
+.hljs-title,
+.hljs-section,
+.hljs-name,
+.hljs-attr,
+.hljs-selector-id,
+.hljs-selector-class {
+  color: var(--code-name);
+}
+.hljs-built_in,
+.hljs-type,
+.hljs-variable.language_ {
+  color: var(--code-type);
+}
+.hljs-emphasis {
+  font-style: italic;
+}
+.hljs-strong {
+  font-weight: 650;
 }

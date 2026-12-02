@@ -95,12 +95,65 @@ function offer(tools, today = new Date()) {
   ].join("\n");
 }
 
-/** The tool and argument in a reply that is nothing but a request for one, or null. */
+// A sentence or two a model may say before its request line and still be asking, not answering.
+const LEAD_IN_CHARS = 200;
+
+/**
+ * The tool and argument a reply asks for, or null. The request is the last line. A small model
+ * often says a sentence before it ("최신 정보가 필요합니다."): that is still a request. A reply
+ * with more than that before the line is an answer.
+ */
 function request(text, tools) {
-  const m = /^\s*`{0,3}\s*\/\/[ \t]*([A-Za-z]+)[ \t]*:[ \t]*([^\n`]+?)[ \t]*`{0,3}\s*$/.exec(String(text ?? ""));
-  if (!m) return null;
+  const lines = String(text ?? "")
+    .trim()
+    .split("\n")
+    .filter((line) => !/^\s*`{3}\w*\s*$/.test(line));
+  const m = /^\s*`{0,3}\s*\/\/[ \t]*([A-Za-z]+)[ \t]*:[ \t]*([^\n`]+?)[ \t]*`{0,3}\s*$/.exec(lines.pop() ?? "");
+  if (!m || lines.join("\n").trim().length > LEAD_IN_CHARS) return null;
   const tool = tools.find((t) => t.marker === m[1].toUpperCase());
   return tool ? { tool, arg: m[2].trim().slice(0, 300) } : null;
+}
+
+// What a model says when it stops at "I cannot look that up" instead of asking the app to. Each
+// one is about the model itself, not about the subject of an answer.
+const GAVE_UP = [
+  /(제|저의|내)\s*(훈련|학습)\s*데이터/,
+  /(훈련|학습)\s*데이터에는?\s*(최신|해당|포함)/,
+  /최신\s*정보[가는를]?\s*(없|확인할 수 없|알 수 없|제공할 수 없)/,
+  /인터넷\s*검색이\s*필요/,
+  /(인터넷|온라인|웹|실시간|브라우저)[^.\n]{0,40}(할 수 없|못합니다|못 합니다|불가능)/,
+  /my knowledge cutoff|my training data|as of my last (update|training)/i,
+  /(cannot|can't|unable to) (browse|search|access) (the )?(internet|web)/i,
+];
+
+/**
+ * A reply that should have been a search: it names a tool line without asking with it
+ * ("`// SEARCH`를 쓰면 찾을 수 있습니다"), or says it cannot know because it cannot look.
+ */
+function shouldHaveSearched(text, tools) {
+  const s = String(text ?? "");
+  if (!tools.some((t) => t.name === "search")) return false;
+  return tools.some((t) => new RegExp(`//\\s*${t.marker}\\b`).test(s)) || GAVE_UP.some((re) => re.test(s));
+}
+
+/** Search words taken from the question itself: its start, without list marks or attached files. */
+const searchWords = (question) =>
+  String(question ?? "")
+    .split("<file ")[0]
+    .split("\n")
+    .map((line) => line.replace(/^[\s#>*-]+/, "").trim())
+    .filter(Boolean)
+    .join(" ")
+    .slice(0, 120)
+    .trim();
+
+/** An answer without a request line left at its end: by then nothing more will be looked up. */
+function withoutRequestLine(text, tools) {
+  const s = String(text ?? "").trimEnd();
+  const cut = s.lastIndexOf("\n");
+  const m = /^\s*`{0,3}\s*\/\/[ \t]*([A-Za-z]+)[ \t]*:/.exec(s.slice(cut + 1));
+  if (cut < 0 || !m || !tools.some((t) => t.marker === m[1].toUpperCase())) return String(text ?? "");
+  return s.slice(0, cut).trimEnd();
 }
 
 /** Whether this tool may run now. Anything beyond reading asks the user through io.approve. */
@@ -134,4 +187,18 @@ function resultNote(gathered, tools = [], left = 0) {
 const failedNote = (tool) =>
   `${tool.failed} Answer from what you know, and say plainly that it could not be checked online.`;
 
-module.exports = { SEARCH, OPEN, searchWith, forUser, offer, request, permitted, resultBlock, resultNote, failedNote };
+module.exports = {
+  SEARCH,
+  OPEN,
+  searchWith,
+  forUser,
+  offer,
+  request,
+  shouldHaveSearched,
+  searchWords,
+  withoutRequestLine,
+  permitted,
+  resultBlock,
+  resultNote,
+  failedNote,
+};

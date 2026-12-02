@@ -29,6 +29,16 @@ test("role defaults are independent, validated, and provider-specific", () => {
   );
   assert.equal(models.length, 15);
 });
+test("an answer takes a long question; a short instruction that is too long is refused in plain words", () => {
+  const long = "가".repeat(25000);
+  validate({ ...payload, text: long });
+  assert.throws(() => validate({ ...payload, action: "work", text: long }), /20,000자까지 보낼 수 있고 지금은 25,000자/);
+  assert.throws(() => validate({ ...payload, text: "가".repeat(200001) }), /200,000자까지/);
+  // A conversation that is too long with the question is refused as a whole.
+  const context = Array.from({ length: 10 }, () => ({ role: "user", text: "나".repeat(19000) }));
+  assert.throws(() => validate({ ...payload, text: long, context }), /대화가 너무 길어/);
+});
+
 test("missing key blocks a call before any network traffic", async () => {
   let calls = 0;
   await assert.rejects(

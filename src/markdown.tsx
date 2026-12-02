@@ -4,9 +4,18 @@
 import React from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import rehypeHighlight from "rehype-highlight";
+import { CopyButton } from "./message-actions";
+import { t } from "./i18n";
 
 const BR = "";
-type Node = { type: string; value?: string; tagName?: string; children?: Node[] };
+type Node = {
+  type: string;
+  value?: string;
+  tagName?: string;
+  properties?: Record<string, unknown>;
+  children?: Node[];
+};
 
 /** Swap <br> for a marker, leaving code spans and fenced blocks exactly as written. */
 export function markBreaks(text: string): string {
@@ -33,13 +42,38 @@ function breaks() {
   return (tree: Node) => walk(tree);
 }
 
+const textOf = (node?: Node): string =>
+  !node ? "" : node.type === "text" ? (node.value ?? "") : (node.children ?? []).map(textOf).join("");
+
+/** A block of code: its language named above it, and a button that copies it as written. */
+function CodeBlock({ node, children }: { node?: Node; children?: React.ReactNode }) {
+  const code = node?.children?.find((c) => c.tagName === "code");
+  const names = code?.properties?.className;
+  const lang = (Array.isArray(names) ? names : [])
+    .map(String)
+    .find((c) => c.startsWith("language-"))
+    ?.slice(9);
+  return (
+    <div className="md-code">
+      <div className="md-code-head">
+        <span>{lang || t("코드")}</span>
+        <CopyButton text={textOf(code).replace(/\n$/, "")} label={t("코드 복사")} />
+      </div>
+      <pre>{children}</pre>
+    </div>
+  );
+}
+
 export function Markdown({ text }: { text: string }) {
   return (
     <div className="md">
       <ReactMarkdown
-        remarkPlugins={[remarkGfm]}
-        rehypePlugins={[breaks]}
+        // One "~" is a range in Korean ("2시간~3시간"), not the start of struck-out text.
+        remarkPlugins={[[remarkGfm, { singleTilde: false }]]}
+        // Code is coloured by the language its block names; an unnamed block is left plain.
+        rehypePlugins={[breaks, rehypeHighlight]}
         components={{
+          pre: CodeBlock as never,
           a: ({ href, children }) => (
             <a href={href} target="_blank" rel="noreferrer noopener">
               {children}

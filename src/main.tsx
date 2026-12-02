@@ -1,22 +1,24 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   Square,
   Paperclip,
   FileText,
   ArrowUp,
+  ArrowDown,
   ChevronDown,
   ChevronRight,
   ChevronUp,
-  Layers,
+  Ellipsis,
   Menu,
-  MessageSquare,
   PanelLeft,
   PanelRight,
-  Plus,
+  Pencil,
+  RotateCcw,
   Search,
   Settings2,
-  Undo2,
+  SquarePen,
+  Trash2,
   Users,
   X,
   Download,
@@ -29,7 +31,6 @@ import {
   STORAGE_KEY,
   Tier,
   Workspace,
-  activeContext,
   makePreview,
   readAttachment,
   withFiles,
@@ -92,6 +93,7 @@ import { PumasiRequests, PumasiMark } from "./pumasi-requests";
 import { Nudge } from "./nudge";
 import { runCode } from "./code-sandbox";
 import { CopyButton, ShareButton, conversationMarkdown } from "./message-actions";
+import { chatTitle, groupByDay } from "./chat-list";
 /** The installed app. Read before the web bridge fills in for the missing main process. */
 const IS_DESKTOP = typeof window !== "undefined" && !!window.auroraAI;
 // In a browser there is no desktop main process: the web version provides the same bridge.
@@ -115,12 +117,15 @@ function readSaved(): Workspace {
 /** An error from the main process, without the wrapper Electron puts around it. */
 const plainError = (error: unknown) =>
   String((error as Error)?.message ?? error).replace(/^Error invoking remote method '[^']+': (Error: )?/, "");
-const statusNames = {
-  active: t("진행 중"),
-  grouped: t("묶음"),
-  archived: t("보관"),
-  trashed: t("휴지통"),
+const dayNames = {
+  today: () => t("오늘"),
+  yesterday: () => t("어제"),
+  week: () => t("지난 7일"),
+  older: () => t("그 전"),
 };
+// A pasted text longer than this goes in as an attached file, so the message box stays readable.
+const PASTE_AS_FILE = 4000;
+const MOD_KEY = typeof navigator !== "undefined" && /Mac/.test(navigator.userAgent) ? "⌘" : "Ctrl+";
 type Pending = {
   text: string;
   modelId: string;
@@ -211,9 +216,8 @@ function workerLabel(w: WorkerRow): string {
 
 function App() {
   const [workspace, setWorkspace] = useState(readSaved);
-  const [legacyId, setLegacyId] = useState<string | null>(
-    () => readSaved().legacyChats[0]?.id ?? null,
-  );
+  // The conversation that is open. None: a new one, which starts with the first question.
+  const [chatId, setChatId] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [routing, setRouting] = useState<RoutingSettings>(() => {
     let saved: RoutingSettings;
@@ -267,13 +271,24 @@ function App() {
       setAIError(t("모델 설정을 저장하지 못했습니다."));
     }
   }, [routing]);
-  // The question being answered right now, shown in the conversation until the answer lands.
-  const [sending, setSending] = useState<string | null>(null);
+  // The question being answered right now, shown in the conversation until the answer lands:
+  // its text, the conversation it belongs to, and the messages before it. Asking again or
+  // editing an earlier question leaves out what came after, but only once the new answer lands.
+  const [sending, setSending] = useState<{ text: string; chat: string; base: Message[]; files?: Attachment[] } | null>(null);
+  // The conversation whose newest question is held at the top of the view while its answer grows.
+  const [anchored, setAnchored] = useState<string | null>(null);
+  // The question being edited in place, and the conversation row being renamed or with its menu open.
+  const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
+  const [renaming, setRenaming] = useState<{ id: string; title: string } | null>(null);
+  const [menuFor, setMenuFor] = useState<string | null>(null);
+  // Something just done that can be taken back from the notice line (a deleted conversation).
+  const [undo, setUndo] = useState<{ label: string; run: () => void } | null>(null);
   // Files waiting to go with the next question.
   const [files, setFiles] = useState<Attachment[]>([]);
   const fileInput = useRef<HTMLInputElement>(null);
-  // The answer so far while it streams in.
+  // The answer so far while it streams in. The ref is read when the user stops it midway.
   const [streamed, setStreamed] = useState("");
+  const streamedRef = useRef("");
   // Tokens the provider reported for the last answer. Nothing is guessed before sending.
 
   const [sidebar, setSidebar] = useState(
@@ -428,7 +443,6 @@ function App() {
     };
     // Kept with the other bundles in either conversation mode, out of the model's context.
     setWorkspace((w) => ({ ...w, bundles: [...w.bundles, { ...chat, status: "grouped" as const }] }));
-    setFilter("current");
     // Answers given are kept in the side panel, not in the conversation.
     setPanelTab("pumasi");
     setUsageOpen(true);
@@ -451,9 +465,6 @@ function App() {
   // The sidebar search box filters the conversation list as you type.
   const [search, setSearch] = useState("");
   const searchBox = useRef<HTMLInputElement>(null);
-  const [filter, setFilter] = useState<"current" | "archived" | "trashed">(
-    "current",
-  );
   // The theme is remembered on this device; with nothing saved it follows the system.
   const [theme, setTheme] = useState(() => {
     try {
@@ -465,7 +476,12 @@ function App() {
     return window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
   });
   const [storageError, setStorageError] = useState(false);
-  const [notice, setNotice] = useState("");
+  const [notice, setNoticeRaw] = useState("");
+  // A new notice replaces the old one, and with it the chance to take the old action back.
+  const setNotice = (text: string) => {
+    setUndo(null);
+    setNoticeRaw(text);
+  };
   const [workers, setWorkers] = useState<Record<string, WorkerRow>>({});
   // What the app is doing with the current question (deciding, parts, checking).
   const [run, setRun] = useState<AskRun>(emptyRun());
@@ -507,17 +523,12 @@ function App() {
     );
   const input = useRef<HTMLTextAreaElement>(null);
   const end = useRef<HTMLDivElement>(null);
-  const auto = workspace.mode === "auto";
-  const legacyChat = workspace.legacyChats.find((c) => c.id === legacyId);
-  const visible = workspace.bundles.filter((b) => !b.pumasi).filter((b) =>
-    filter === "current"
-      ? b.status === "active" || b.status === "grouped"
-      : b.status === filter,
-  );
-  const messages = auto
-    ? visible.flatMap((b) => b.messages)
-    : (legacyChat?.messages ?? []);
-  const shareTitle = auto ? t("대화") : (legacyChat?.title ?? t("새 대화"));
+  const lastTurn = useRef<HTMLDivElement>(null);
+  const chat = workspace.legacyChats.find((c) => c.id === chatId);
+  // The question under way, when it belongs to the conversation on screen.
+  const asking = sending && sending.chat === chatId ? sending : null;
+  const messages = asking ? asking.base : (chat?.messages ?? []);
+  const shareTitle = chat?.title || (asking ? chatTitle(asking.text) : "") || t("새 대화");
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     try {
@@ -554,42 +565,69 @@ function App() {
       setStorageError(true);
     }
   }, [workspace]);
-  // The conversation stays at the bottom while it grows, until the reader scrolls up; scrolling
-  // back down picks it up again. Growth is watched on the list itself, so a streamed answer, the
-  // progress panel and a late-rendered table are all followed the same way.
-  const pinned = useRef(true);
-  const listed = Boolean(messages.length || sending || aiError);
+  // Opening a conversation shows its end. Asking a question puts that question at the top of the
+  // view and leaves it there while the answer grows below: an answer is read from its start, and
+  // a view that chases the end takes the start away. A button brings the end back.
+  const [awayFromEnd, setAwayFromEnd] = useState(false);
+  const listed = Boolean(messages.length || asking || aiError);
   useEffect(() => {
     const box = end.current?.closest<HTMLElement>(".conversation");
     const list = end.current?.parentElement;
     if (!box || !list) return;
-    const toEnd = () => {
-      box.scrollTop = box.scrollHeight;
+    const measure = () => {
+      // The newest question's turn is given the height of the view, so it can reach the top.
+      box.style.setProperty("--view-h", `${box.clientHeight}px`);
+      setAwayFromEnd(box.scrollHeight - box.scrollTop - box.clientHeight > 160);
     };
-    const onScroll = () => {
-      pinned.current = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
-    };
-    const grown = new ResizeObserver(() => {
-      if (pinned.current) toEnd();
-    });
-    grown.observe(list);
-    box.addEventListener("scroll", onScroll, { passive: true });
-    toEnd();
+    const watched = new ResizeObserver(measure);
+    watched.observe(list);
+    watched.observe(box);
+    box.addEventListener("scroll", measure, { passive: true });
+    box.scrollTop = box.scrollHeight;
+    measure();
     return () => {
-      grown.disconnect();
-      box.removeEventListener("scroll", onScroll);
+      watched.disconnect();
+      box.removeEventListener("scroll", measure);
     };
-  }, [listed, legacyId, appMode, filter]);
-  // Sending a request always goes to the bottom. A finished answer does not: the reader may have
-  // scrolled up to read while it was written.
+  }, [listed, chatId, appMode]);
   useEffect(() => {
-    if (!sending) return;
+    if (!sending || sending.chat !== chatId) return;
     const box = end.current?.closest<HTMLElement>(".conversation");
-    pinned.current = true;
-    if (box) box.scrollTop = box.scrollHeight;
+    const turn = lastTurn.current;
+    if (!box || !turn) return;
+    const top = box.scrollTop + turn.getBoundingClientRect().top - box.getBoundingClientRect().top - 14;
+    const calm = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    box.scrollTo({ top, behavior: calm ? "auto" : "smooth" });
   }, [sending]);
+  const toEnd = () => {
+    const box = end.current?.closest<HTMLElement>(".conversation");
+    box?.scrollTo({ top: box.scrollHeight, behavior: "smooth" });
+  };
+  // The message box grows with what is typed, up to a part of the window.
+  useEffect(() => {
+    const box = input.current;
+    if (!box) return;
+    box.style.height = "auto";
+    box.style.height = `${box.scrollHeight}px`;
+  }, [draft, appMode, chatId]);
+  // A conversation's menu closes on a click anywhere else.
+  useEffect(() => {
+    if (!menuFor) return;
+    const close = (e: MouseEvent) => {
+      if (!(e.target as HTMLElement | null)?.closest?.(".chat-menu, .chat-more")) setMenuFor(null);
+    };
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, [menuFor]);
   useEffect(() => {
     const listener = (e: KeyboardEvent) => {
+      // A new conversation can be opened while another one is still being answered.
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === "o") {
+        e.preventDefault();
+        newChat();
+        return;
+      }
+      if (e.key === "Escape") setMenuFor(null);
       if (busyRef.current) return;
       if (e.key === "Escape") {
         setDialog(null);
@@ -632,9 +670,80 @@ function App() {
     };
   }, [dialog]);
   // Attached files travel with their message, so later questions still see them.
-  function context() {
-    return (auto ? activeContext(workspace.bundles) : (legacyChat?.messages ?? [])).map(
-      (m) => (m.files?.length ? { ...m, text: withFiles(m) } : m),
+  const contextOf = (list: Message[]) =>
+    list.map((m) => ({ role: m.role, text: m.files?.length ? withFiles(m) : m.text }));
+  function newChat() {
+    setChatId(null);
+    setAnchored(null);
+    setEditing(null);
+    setAIError("");
+    setDraft("");
+    setFiles([]);
+    if (window.matchMedia("(max-width: 680px)").matches) setSidebar(false);
+    requestAnimationFrame(() => input.current?.focus());
+  }
+  function openChat(id: string) {
+    setChatId(id);
+    setAnchored(null);
+    setEditing(null);
+    setAIError("");
+    setDialog(null);
+    if (window.matchMedia("(max-width: 680px)").matches) setSidebar(false);
+  }
+  function renameChat(id: string, title: string) {
+    const next = title.replace(/\s+/g, " ").trim().slice(0, 80);
+    if (next)
+      setWorkspace((w) => ({
+        ...w,
+        legacyChats: w.legacyChats.map((c) => (c.id === id ? { ...c, title: next } : c)),
+      }));
+    setRenaming(null);
+  }
+  /** Deleting takes effect at once; the notice line offers to take it back. */
+  function deleteChat(id: string) {
+    const index = workspace.legacyChats.findIndex((c) => c.id === id);
+    const gone = workspace.legacyChats[index];
+    if (!gone) return;
+    setMenuFor(null);
+    setWorkspace((w) => ({ ...w, legacyChats: w.legacyChats.filter((c) => c.id !== id) }));
+    if (chatId === id) newChat();
+    setNoticeRaw(t("“{title}” 대화를 지웠습니다.", { title: gone.title }));
+    setUndo({
+      label: t("되돌리기"),
+      run: () => {
+        setWorkspace((w) => {
+          if (w.legacyChats.some((c) => c.id === id)) return w;
+          const list = [...w.legacyChats];
+          list.splice(Math.min(index, list.length), 0, gone);
+          return { ...w, legacyChats: list };
+        });
+        setNotice("");
+      },
+    });
+  }
+  /** Ask the question behind an answer once more. The old answer stays until the new one lands. */
+  function askAgain(index: number) {
+    const list = chat?.messages ?? [];
+    let q = index - 1;
+    while (q >= 0 && list[q].role !== "user") q--;
+    if (q < 0 || busyRef.current) return;
+    setAIError("");
+    const model = modelById(routing.executor);
+    void proceed(
+      { text: list[q].text, modelId: model.id, selected: model.tier, files: list[q].files },
+      { base: list.slice(0, q) },
+    );
+  }
+  /** Send an earlier question again with new wording. What followed it is replaced. */
+  function sendEdited(index: number, text: string) {
+    const list = chat?.messages ?? [];
+    const next = text.trim();
+    if (!next || busyRef.current || list[index]?.role !== "user") return;
+    setAIError("");
+    const model = modelById(routing.executor);
+    void proceed(
+      { text: next, modelId: model.id, selected: model.tier, files: list[index].files },
+      { base: list.slice(0, index) },
     );
   }
   async function attach(list: FileList | File[] | null) {
@@ -653,7 +762,7 @@ function App() {
       for (const f of added) {
         const total = next.reduce((n, x) => n + x.text.length, 0) + f.text.length;
         if (total > ATTACH_TOTAL) {
-          setAIError(t("첨부는 한 질문에 모두 합쳐 40만 자까지입니다."));
+          setAIError(t("첨부는 한 질문에 모두 합쳐 18만 자까지입니다."));
           break;
         }
         next.push(f);
@@ -674,14 +783,34 @@ function App() {
       files: files.length ? files : undefined,
     });
   }
-  async function proceed(p: Pending) {
+  async function proceed(p: Pending, again?: { base: Message[] }) {
     if (busyRef.current) return;
-    setSending(p.text);
+    // A new conversation gets its id now, so the question is shown in it while it is answered.
+    const target = chatId ?? crypto.randomUUID();
+    const base = again?.base ?? chat?.messages ?? [];
+    setChatId(target);
+    setAnchored(target);
+    setEditing(null);
+    setSending({ text: p.text, chat: target, base, files: p.files });
+    // A note about the last request ("중지했습니다.") does not belong to this one.
+    setNotice("");
     // The question moves into the conversation right away; a failure puts it back.
-    setDraft("");
-    setFiles([]);
-    // What the model reads: the question with any attached files.
+    if (!again) {
+      setDraft("");
+      setFiles([]);
+    }
+    const failed = () => {
+      setSending(null);
+      if (!again) {
+        setDraft(p.text);
+        setFiles(p.files ?? []);
+      }
+      // A conversation that never got its first answer does not exist.
+      if (!chatId) setChatId((now) => (now === target ? null : now));
+    };
+    // What the model reads: the question with any attached files, after the conversation so far.
     const asked = withFiles(p);
+    const before = contextOf(base);
     let completion: Completion | null = null;
     let team: TeamResult | null = null;
     let how = "";
@@ -741,7 +870,7 @@ function App() {
           lead: routing.lead,
           worker: routing.worker,
           text: asked,
-          context: context(),
+          context: before,
           pumasi: routing.pumasi ? { copies: routing.pumasiCopies } : undefined,
           leadOrder: routing.lead === "auto-free" ? routing.leadOrder : undefined,
         });
@@ -802,9 +931,7 @@ function App() {
             ? error.message
             : t("팀 모드 실행에 실패했습니다."),
         );
-        setSending(null);
-        setDraft(p.text);
-        setFiles(p.files ?? []);
+        failed();
         return;
       } finally {
         off?.();
@@ -814,18 +941,16 @@ function App() {
     } else if (routing.live) {
       if (!window.auroraAI) {
         setAIError(t("Electron 앱에서 실행해 주세요."));
-        setSending(null);
-        setDraft(p.text);
-        setFiles(p.files ?? []);
+        failed();
         return;
       }
       busyRef.current = true;
       setBusy(true);
       setAIError("");
-      setStreamed("");
+      setStreamed((streamedRef.current = ""));
       setRun((runRef.current = emptyRun()));
       stoppedByUser.current = false;
-      const off = window.auroraAI.onAnswerDelta?.(setStreamed);
+      const off = window.auroraAI.onAnswerDelta?.((text) => setStreamed((streamedRef.current = text)));
       const offProgress = window.auroraAI.onAskProgress?.((e) =>
         setRun((r) => (runRef.current = applyProgress(r, e))),
       );
@@ -835,7 +960,7 @@ function App() {
           const askedAt = Date.now();
           const r = await window.auroraAI.ask({
             text: asked,
-            context: context(),
+            context: before,
             model: p.modelId,
             autoOrder: routing.leadOrder.length ? routing.leadOrder : undefined,
             // The modes apply when the app picks the models, not to a model chosen by hand.
@@ -862,23 +987,35 @@ function App() {
             action: "execute",
             model: p.modelId,
             text: asked,
-            context: context(),
+            context: before,
             maxOutputTokens: 4096,
           });
       } catch (error) {
-        if (stoppedByUser.current) setNotice(t("중지했습니다."));
-        else
-          setAIError(
-            error instanceof Error ? error.message : t("API 실행에 실패했습니다."),
-          );
-        setSending(null);
-        setDraft(p.text);
-        setFiles(p.files ?? []);
-        return;
+        // Stopped midway: what was written so far stays as the answer.
+        const partial = stoppedByUser.current ? (streamedRef.current || finishedText(runRef.current)).trim() : "";
+        if (partial) {
+          how = t("중지함");
+          completion = {
+            text: partial,
+            model: p.modelId,
+            modelId: runRef.current.answer?.model ?? undefined,
+            inputTokens: 0,
+            outputTokens: 0,
+            incomplete: false,
+          };
+        } else {
+          if (stoppedByUser.current) setNotice(t("중지했습니다."));
+          else
+            setAIError(
+              error instanceof Error ? error.message : t("API 실행에 실패했습니다."),
+            );
+          failed();
+          return;
+        }
       } finally {
         off?.();
         offProgress?.();
-        setStreamed("");
+        setStreamed((streamedRef.current = ""));
         setRun(emptyRun());
         busyRef.current = false;
         setBusy(false);
@@ -912,58 +1049,23 @@ function App() {
         ...(sources.length ? { sources } : {}),
       },
     ];
-    const newId = crypto.randomUUID();
+    const at = Date.now();
     setWorkspace((w) => {
-      if (w.mode === "legacy") {
-        const found = w.legacyChats.some((c) => c.id === legacyId);
-        return {
-          ...w,
-          legacyChats: found
-            ? w.legacyChats.map((c) =>
-                c.id === legacyId
-                  ? {
-                      ...c,
-                      messages: [...c.messages, ...next],
-                      tier: p.selected,
-                    }
-                  : c,
-              )
-            : [
-                ...w.legacyChats,
-                {
-                  id: newId,
-                  title: p.text.slice(0, 38),
-                  messages: next,
-                  tier: p.selected,
-                },
-              ],
-        };
-      }
-      const organized = w.bundles;
-      const current = organized.findLast((b) => b.status === "active");
+      const found = w.legacyChats.some((c) => c.id === target);
       return {
         ...w,
-        bundles: current
-          ? organized.map((b) =>
-              b.id === current.id
-                ? { ...b, messages: [...b.messages, ...next], tier: p.selected }
-                : b,
+        legacyChats: found
+          ? w.legacyChats.map((c) =>
+              c.id === target
+                ? { ...c, messages: [...(again ? again.base : c.messages), ...next], tier: p.selected, at }
+                : c,
             )
           : [
-              ...organized,
-              {
-                id: newId,
-                title: p.text.slice(0, 38),
-                messages: next,
-                tier: p.selected,
-                status: "active",
-              },
+              ...w.legacyChats,
+              { id: target, title: chatTitle(p.text) || t("새 대화"), messages: next, tier: p.selected, at },
             ],
       };
     });
-    if (!auto && !legacyChat) setLegacyId(newId);
-    setFilter("current");
-    setDraft("");
     setSending(null);
     input.current?.focus();
   }
@@ -972,30 +1074,21 @@ function App() {
     const asked = list[i].role === "assistant" && list[i - 1]?.role === "user" ? list[i - 1].text : "";
     return asked ? () => openHelp(asked) : undefined;
   };
-  /** Add one answer to the conversation that is open now. */
-  function appendAnswer(message: Chat["messages"][number]) {
-    setWorkspace((w) => {
-      if (w.mode === "legacy")
-        return {
-          ...w,
-          legacyChats: w.legacyChats.map((c) =>
-            c.id === legacyId ? { ...c, messages: [...c.messages, message] } : c,
-          ),
-        };
-      const current = w.bundles.findLast((b) => b.status === "active");
-      return {
-        ...w,
-        bundles: w.bundles.map((b) =>
-          b.id === current?.id ? { ...b, messages: [...b.messages, message] } : b,
-        ),
-      };
-    });
+  /** Add one answer to a conversation: the one the help was asked from. */
+  function appendAnswer(message: Chat["messages"][number], target: string | null) {
+    setWorkspace((w) => ({
+      ...w,
+      legacyChats: w.legacyChats.map((c) =>
+        c.id === target ? { ...c, messages: [...c.messages, message], at: Date.now() } : c,
+      ),
+    }));
   }
   async function sendHelp() {
     const bridge = window.auroraAI?.pumasi;
     if (!help || !bridge) return;
     const request = help.request.trim();
     if (!request || help.blocked) return;
+    const target = chatId;
     setDialog(null);
     setHelp({ ...help, waiting: true, stage: "waiting", tries: 0, since: Date.now() });
     const askedAt = Date.now();
@@ -1032,7 +1125,7 @@ function App() {
           r.recomputed ? t("검수 통과, 다시 계산해 같은 값") : r.checked ? t("검수 통과") : t("검수하지 못함"),
           clock(Date.now() - askedAt),
         ].join(" · "),
-      });
+      }, target);
     } catch (error) {
       setNotice(plainError(error));
     } finally {
@@ -1040,50 +1133,23 @@ function App() {
       setHelp(null);
     }
   }
-  function switchMode(mode: Workspace["mode"]) {
-    setWorkspace((w) => ({ ...w, mode }));
-    setFilter("current");
-    setNotice(
-      mode === "legacy"
-        ? t("나눠 쓰기: 새 대화를 직접 만들어 나눠 씁니다.")
-        : t("이어 쓰기: 대화 하나를 계속 이어 갑니다."),
-    );
-  }
-  function jump(id: string) {
-    setFilter("current");
-    setDialog(null);
-    requestAnimationFrame(() =>
-      document
-        .getElementById(`bundle-${id}`)
-        ?.scrollIntoView({ behavior: "smooth", block: "start" }),
-    );
-  }
-  function restore(id: string) {
-    setWorkspace((w) => ({
-      ...w,
-      bundles: w.bundles.map((b) =>
-        b.id === id ? { ...b, status: "grouped" } : b,
-      ),
-    }));
-    setNotice(
-      t("작업 묶음을 복원했습니다. 새 요청의 문맥에는 자동 포함하지 않습니다."),
-    );
-  }
   // Settings, one part at a time. Parts that cannot work here (the web) are left out.
   const canHelp = !!window.auroraAI?.pumasi && !window.auroraAI.pumasi.askOnly;
   const settingsTabs = SETTINGS_TABS.filter(
     (x) => (x.id !== "tools" || !!window.auroraAI?.canSearch) && (x.id !== "help" || canHelp),
   );
   // What went through Pumasi on this device: requests answered for others, answers received.
-  const pumasiHistory: PumasiHistoryItem[] = workspace.bundles
-    .flatMap((b): PumasiHistoryItem[] =>
-      b.pumasi
-        ? [{ kind: "gave", title: b.title }]
-        : b.messages.some((m) => m.pumasi)
-          ? [{ kind: "got", title: b.title }]
-          : [],
-    )
-    .reverse();
+  const pumasiHistory: PumasiHistoryItem[] = [
+    ...workspace.legacyChats
+      .filter((c) => c.messages.some((m) => m.pumasi))
+      .map((c) => ({ kind: "got" as const, title: c.title })),
+    ...workspace.bundles.filter((b) => b.pumasi).map((b) => ({ kind: "gave" as const, title: b.title })),
+  ].reverse();
+  // The side panel reads Pumasi answers out of both: requests answered for others, and conversations.
+  const panelBundles = useMemo(
+    () => [...workspace.bundles, ...workspace.legacyChats.map((c) => ({ ...c, status: "active" as const }))],
+    [workspace.bundles, workspace.legacyChats],
+  );
   // No key that can answer yet: show the key setup instead of a message box that cannot work.
   const needsKey =
     routing.live &&
@@ -1091,10 +1157,33 @@ function App() {
     !modelReady(routing.executor, providerStatus) &&
     !(routing.team && modelReady(routing.worker, providerStatus));
   const query = search.trim().toLowerCase();
-  const sideItems: Chat[] = (auto ? visible : workspace.legacyChats).filter(
-    (c) =>
-      !query ||
-      `${c.title} ${c.messages.map((m) => m.text).join(" ")}`.toLowerCase().includes(query),
+  const groups = groupByDay(
+    workspace.legacyChats.filter(
+      (c) =>
+        !query ||
+        `${c.title} ${c.messages.map((m) => m.text).join(" ")}`.toLowerCase().includes(query),
+    ),
+    Date.now(),
+  );
+  const ready = Object.values(providerStatus.models ?? {}).filter(Boolean).length;
+  // The newest question and what follows it are one turn, kept together at the end of the list.
+  const turnAt = asking ? messages.length : messages.findLastIndex((m) => m.role === "user");
+  const earlier = turnAt < 0 ? messages : messages.slice(0, turnAt);
+  const latest = turnAt < 0 ? [] : messages.slice(turnAt);
+  const lastAnswer = messages.findLastIndex((m) => m.role === "assistant");
+  const view = (m: Message, i: number) => (
+    <MessageView
+      key={m.id}
+      message={m}
+      busy={busy}
+      onHelp={helpFor(messages, i)}
+      onRate={rateAnswer}
+      onProfile={setProfileOf}
+      onAgain={!asking && i === lastAnswer && i === messages.length - 1 && !m.pumasi && !m.from && m.live ? () => askAgain(i) : undefined}
+      editing={editing?.id === m.id ? editing.text : null}
+      onEdit={asking ? undefined : (text) => setEditing(text === null ? null : { id: m.id, text })}
+      onSendEdit={(text) => sendEdited(i, text)}
+    />
   );
   return (
     <div
@@ -1123,100 +1212,130 @@ function App() {
         </div>
         {appMode === "code" && <CodeChatList />}
         {appMode === "chat" && (
-        <nav className="primary-nav">
-          {auto ? (
-            <button
-              className="nav-item selected"
-              onClick={() => {
-                setFilter("current");
-                input.current?.focus();
-              }}
-            >
-              <MessageSquare size={17} />
-              <span>{t("대화")}</span>
-            </button>
-          ) : (
-            <button
-              className="nav-item selected"
-              onClick={() => {
-                setLegacyId(null);
-                setDraft("");
-              }}
-            >
-              <Plus size={17} />
-              <span>{t("새 대화")}</span>
-            </button>
-          )}
-        </nav>
-        )}
-        {appMode === "chat" && (
           <>
-        <label className="side-search">
-          <Search size={14} />
-          <input
-            ref={searchBox}
-            type="search"
-            aria-label={t("대화 검색")}
-            placeholder={t("대화 검색")}
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Escape") setSearch("");
-            }}
-          />
-          {!search && <kbd>⌘K</kbd>}
-        </label>
-        {!auto && (
-          <div className="section-label">
-            <span>{t("대화 목록")}</span>
-            <span>{sideItems.length}</span>
-          </div>
-        )}
-        {auto && (
-          <div className="filter-tabs" aria-label={t("작업 상태")}>
-            {(["current", "archived", "trashed"] as const).map((f) => (
-              <button
-                key={f}
-                className={filter === f ? "active" : ""}
-                onClick={() => setFilter(f)}
-              >
-                {f === "current"
-                  ? t("작업")
-                  : f === "archived"
-                    ? t("보관")
-                    : t("휴지통")}
+            <nav className="primary-nav">
+              <button className="nav-item new-chat" onClick={newChat}>
+                <SquarePen size={16} />
+                <span>{t("새 대화")}</span>
+                <kbd>{MOD_KEY === "⌘" ? "⇧⌘O" : "Ctrl+Shift+O"}</kbd>
               </button>
-            ))}
-          </div>
-        )}
-        <div className="chat-list">
-          {sideItems.length ? (
-            sideItems.map((c) => (
-              <button
-                key={c.id}
-                className={`chat-item ${!auto && legacyId === c.id ? "active" : ""}`}
-                onClick={() =>
-                  auto
-                    ? filter === "current"
-                      ? jump(c.id)
-                      : document
-                          .getElementById(`bundle-${c.id}`)
-                          ?.scrollIntoView({ behavior: "smooth" })
-                    : (setLegacyId(c.id), setDraft(""))
-                }
-              >
-                {auto ? <Layers size={14} /> : <MessageSquare size={14} />}
-                <span>{c.title}</span>
-              </button>
-            ))
-          ) : (
-            <div className="empty-history">
-              {query
-                ? t("찾는 대화가 없습니다.")
-                : t("아직 대화가 없습니다.")}
+            </nav>
+            <label className="side-search">
+              <Search size={14} />
+              <input
+                ref={searchBox}
+                type="search"
+                aria-label={t("대화 검색")}
+                placeholder={t("대화 검색")}
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") setSearch("");
+                }}
+              />
+              {!search && <kbd>{MOD_KEY}K</kbd>}
+            </label>
+            <div className="chat-list">
+              {groups.length ? (
+                groups.map((g) => (
+                  <section key={g.label} aria-label={dayNames[g.label]()}>
+                    <h3 className="section-label">{dayNames[g.label]()}</h3>
+                    {g.items.map((c) => (
+                      <div
+                        key={c.id}
+                        className={`chat-item${chatId === c.id ? " active" : ""}${menuFor === c.id ? " menu-open" : ""}`}
+                      >
+                        {renaming?.id === c.id ? (
+                          <input
+                            className="chat-rename"
+                            aria-label={t("대화 이름")}
+                            autoFocus
+                            maxLength={80}
+                            value={renaming.title}
+                            onChange={(e) => setRenaming({ id: c.id, title: e.target.value })}
+                            onFocus={(e) => e.target.select()}
+                            onBlur={() => renameChat(c.id, renaming.title)}
+                            onKeyDown={(e) => {
+                              if (e.nativeEvent.isComposing) return;
+                              if (e.key === "Enter") renameChat(c.id, renaming.title);
+                              if (e.key === "Escape") {
+                                e.stopPropagation();
+                                setRenaming(null);
+                              }
+                            }}
+                          />
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              className="chat-open"
+                              aria-current={chatId === c.id ? "page" : undefined}
+                              onClick={() => openChat(c.id)}
+                            >
+                              <span>{c.title}</span>
+                            </button>
+                            <button
+                              type="button"
+                              className="chat-more"
+                              aria-label={t("“{title}” 대화 메뉴", { title: c.title })}
+                              aria-haspopup="menu"
+                              aria-expanded={menuFor === c.id}
+                              onClick={() => setMenuFor(menuFor === c.id ? null : c.id)}
+                            >
+                              <Ellipsis size={15} />
+                            </button>
+                            {menuFor === c.id && (
+                              <div className="chat-menu" role="menu">
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  onClick={() => {
+                                    setMenuFor(null);
+                                    setRenaming({ id: c.id, title: c.title });
+                                  }}
+                                >
+                                  <Pencil size={14} />
+                                  {t("이름 바꾸기")}
+                                </button>
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  className="danger"
+                                  disabled={sending?.chat === c.id}
+                                  onClick={() => deleteChat(c.id)}
+                                >
+                                  <Trash2 size={14} />
+                                  {t("대화 지우기")}
+                                </button>
+                              </div>
+                            )}
+                          </>
+                        )}
+                      </div>
+                    ))}
+                  </section>
+                ))
+              ) : (
+                <div className="empty-history">
+                  {query ? t("찾는 대화가 없습니다.") : t("아직 대화가 없습니다.")}
+                </div>
+              )}
+              {!IS_DESKTOP && !workspace.save && !query && groups.length > 0 && (
+                // On the web nothing is kept unless asked: said where the list is, before it is gone.
+                <p className="unsaved-note">
+                  {t("저장을 켜지 않아 창을 닫으면 이 대화가 사라집니다.")}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setWorkspace((w) => ({ ...w, save: true }));
+                      setNotice(t("이제 이 브라우저에 대화를 저장합니다."));
+                    }}
+                  >
+                    {t("이 브라우저에 저장")}
+                  </button>
+                </p>
+              )}
             </div>
-          )}
-        </div>
           </>
         )}
         <div className="sidebar-bottom">
@@ -1240,7 +1359,7 @@ function App() {
           <button className="account" onClick={() => setDialog("settings")}>
             <span>
               <strong>{t("설정")}</strong>
-              <small>{auto ? t("대화 방식: 이어 쓰기") : t("대화 방식: 나눠 쓰기")}</small>
+              <small>{ready > 0 ? t("쓸 수 있는 무료 모델 {n}개", { n: ready }) : t("AI 키 · 화면 · 저장")}</small>
             </span>
             <Settings2 size={16} />
           </button>
@@ -1261,11 +1380,7 @@ function App() {
             <span>{appName()}</span>
             <ChevronRight size={13} />
             <strong>
-              {appMode === "code"
-                ? t("코드")
-                : auto
-                  ? t("대화")
-                  : (legacyChat?.title ?? t("새 대화"))}
+              {appMode === "code" ? t("코드") : shareTitle}
             </strong>
           </div>
           {IS_DESKTOP && (
@@ -1307,6 +1422,11 @@ function App() {
         {notice && (
           <div className="inline-notice" role="status">
             {notice}
+            {undo && (
+              <button type="button" className="notice-undo" onClick={undo.run}>
+                {undo.label}
+              </button>
+            )}
             <button aria-label={t("알림 닫기")} onClick={() => setNotice("")}>
               <X size={13} />
             </button>
@@ -1327,17 +1447,9 @@ function App() {
           <>
         {workerBoard()}
         <div className="conversation">
-          {!messages.length && !sending && !aiError ? (
+          {!messages.length && !asking && !aiError ? (
             <section className="welcome">
-              <h1>
-                {auto && filter === "current"
-                  ? t("무엇을 도와드릴까요?")
-                  : auto
-                    ? `${t(filter === "archived" ? "보관한" : "휴지통의")} ${t("작업이 없습니다.")}`
-                    : t("무엇을 도와드릴까요?")}
-              </h1>
-              {filter === "current" && (
-                <>
+              <h1>{t("무엇을 도와드릴까요?")}</h1>
                   <div className="welcome-pumasi">
                     <p>
                       <PumasiMark size={16} />
@@ -1364,80 +1476,48 @@ function App() {
                     order={routing.leadOrder}
                     onAdd={() => setDialog("settings")}
                   />
-                </>
-              )}
             </section>
           ) : (
             <section className="messages" aria-label={t("대화 내용")}>
-              {auto
-                ? visible.map((b) => (
-                    <section
-                      className="bundle"
-                      id={`bundle-${b.id}`}
-                      key={b.id}
-                    >
-                      <div className="bundle-heading">
-                        {b.pumasi ? <PumasiMark size={15} /> : <Layers size={14} />}
-                        {b.pumasi && <span className="pumasi-tag">{getLang() === "en" ? "Pumasi" : "푸마시"}</span>}
-                        {b.pumasi && (() => {
-                          // Who asked: kept on the answer this app sent.
-                          const by = b.messages.find((m) => m.from?.by)?.from?.by;
-                          return by ? (
-                            <button type="button" className="pumasi-person" onClick={() => setProfileOf(by)}>
-                              <GitHubMark />@{by}
-                            </button>
-                          ) : null;
-                        })()}
-                        <strong>{b.title}</strong>
-                        <span className="sample-tag">
-                          {statusNames[b.status]}
-                        </span>
-                        {(b.status === "archived" ||
-                          b.status === "trashed") && (
-                          <button onClick={() => restore(b.id)}>
-                            <Undo2 size={13} />
-                            {t("복원")}
-                          </button>
-                        )}
-                      </div>
-                      {b.messages.map((m, i) => (
-                        <MessageView key={m.id} message={m} onHelp={b.pumasi ? undefined : helpFor(b.messages, i)} onRate={rateAnswer} onProfile={setProfileOf} />
-                      ))}
-                    </section>
-                  ))
-                : messages.map((m, i) => (
-                    <MessageView key={m.id} message={m} onHelp={helpFor(messages, i)} onRate={rateAnswer} onProfile={setProfileOf} />
-                  ))}
-              {sending && (
-                <>
-                  <MessageView
-                    message={{ id: "sending", role: "user", text: sending }}
-                  />
-                  <AskProgressView
-                    run={run}
-                    writing={Boolean(streamed)}
-                    onSkip={(id) => void window.auroraAI?.askControl?.("skip", id)}
-                    onFinish={() => void window.auroraAI?.askControl?.("finish")}
-                    onHelp={() => openHelp(sending)}
-                  />
-                  {streamed || finishedText(run) ? (
-                    // Finished parts show right away; a single answer shows as it is written.
-                    <article className="message assistant">
-                      <div className="message-text"><Markdown text={finishedText(run) || streamed} /></div>
-                    </article>
-                  ) : null}
-                </>
-              )}
-              {aiError && !sending && (
-                <p className="api-error" role="alert">
-                  {aiError}
-                </p>
-              )}
+              {earlier.map(view)}
+              <div className={`last-turn${anchored && anchored === chatId ? " anchored" : ""}`} ref={lastTurn}>
+                {latest.map((m, i) => view(m, earlier.length + i))}
+                {asking && (
+                  <>
+                    <MessageView
+                      message={{ id: "sending", role: "user", text: asking.text, files: asking.files }}
+                    />
+                    <AskProgressView
+                      run={run}
+                      writing={Boolean(streamed)}
+                      onSkip={(id) => void window.auroraAI?.askControl?.("skip", id)}
+                      onFinish={() => void window.auroraAI?.askControl?.("finish")}
+                      onHelp={() => openHelp(asking.text)}
+                    />
+                    {streamed || finishedText(run) ? (
+                      // Finished parts show right away; a single answer shows as it is written.
+                      <article className="message assistant">
+                        <div className="message-text"><Markdown text={finishedText(run) || streamed} /></div>
+                      </article>
+                    ) : null}
+                  </>
+                )}
+                {aiError && !asking && (
+                  <p className="api-error" role="alert">
+                    {aiError}
+                  </p>
+                )}
+              </div>
               <div ref={end} />
             </section>
           )}
         </div>
         <div className="composer-area">
+          {awayFromEnd && (
+            <button type="button" className="to-end" aria-label={t("맨 아래로")} title={t("맨 아래로")} onClick={toEnd}>
+              <ArrowDown size={16} />
+            </button>
+          )}
           {appMode === "chat" && !help?.waiting && (
             <Nudge
               desktop={IS_DESKTOP}
@@ -1477,10 +1557,25 @@ function App() {
             <textarea
               ref={input}
               aria-label={t("메시지")}
-              placeholder={t("메시지를 입력하세요")}
-              maxLength={20000}
+              placeholder={t("무엇이든 물어보세요")}
+              rows={1}
+              maxLength={60000}
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
+              onPaste={(e) => {
+                // Copied files are attached; a long text goes in as a file instead of filling the box.
+                const data = e.clipboardData;
+                if (data.files.length) {
+                  e.preventDefault();
+                  void attach(data.files);
+                  return;
+                }
+                const text = data.getData("text/plain");
+                if (text.length > PASTE_AS_FILE) {
+                  e.preventDefault();
+                  void attach([new File([text], `${t("붙여 넣은 글")} ${files.length + 1}.txt`, { type: "text/plain" })]);
+                }
+              }}
               onKeyDown={(e) => {
                 if (
                   e.key === "Enter" &&
@@ -1573,11 +1668,11 @@ function App() {
           tab={panelTab}
           onTab={setPanelTab}
           onClose={() => setUsageOpen(false)}
-          bundles={workspace.bundles}
+          bundles={panelBundles}
           messages={messages}
           points={points}
           onProfile={setProfileOf}
-          onJump={jump}
+          onJump={openChat}
           onAsk={(text) => {
             setDraft(text);
             document.querySelector<HTMLTextAreaElement>('textarea[aria-label="메시지"], textarea[aria-label="Message"]')?.focus();
@@ -1888,24 +1983,6 @@ function App() {
                     <>
                 <label className="setting-row">
                   <span>
-                    <strong>{t("대화 방식")}</strong>
-                    <small>
-                      {t("이어 쓰기는 대화 하나를 계속 이어 갑니다. 나눠 쓰기는 새 대화를 직접 만들어 나눕니다. 바꿔도 대화는 지워지지 않습니다.")}
-                    </small>
-                  </span>
-                  <select
-                    aria-label={t("대화 방식")}
-                    value={workspace.mode}
-                    onChange={(e) =>
-                      switchMode(e.target.value as Workspace["mode"])
-                    }
-                  >
-                    <option value="auto">{t("이어 쓰기")}</option>
-                    <option value="legacy">{t("나눠 쓰기")}</option>
-                  </select>
-                </label>
-                <label className="setting-row">
-                  <span>
                     <strong>{t("이 기기에 대화 저장")}</strong>
                     <small>
                       {t("끄면 저장 사본을 지웁니다. 현재 창의 대화는 유지됩니다.")}
@@ -1955,34 +2032,105 @@ function App() {
 }
 function MessageView({
   message,
+  busy,
   onHelp,
   onRate,
   onProfile,
+  onAgain,
+  editing = null,
+  onEdit,
+  onSendEdit,
 }: {
   message: Chat["messages"][number];
+  /** A question is being answered: nothing new can be sent yet. */
+  busy?: boolean;
   /** Share the question behind this answer with other users. */
   onHelp?: () => void;
   /** Rate an answer received through Pumasi. */
   onRate?: (message: Chat["messages"][number], value: 1 | -1) => void;
   /** Open the card of the person behind a Pumasi answer. */
   onProfile?: (login: string) => void;
+  /** Ask the question behind this answer once more (the newest answer only). */
+  onAgain?: () => void;
+  /** The new wording while this question is being edited; null when it is not. */
+  editing?: string | null;
+  /** Start editing (with the text), change it, or stop (null). */
+  onEdit?: (text: string | null) => void;
+  onSendEdit?: (text: string) => void;
 }) {
-  if (message.role === "user")
+  if (message.role === "user") {
+    const files = message.files?.length ? (
+      <div className="attach-chips in-message">
+        {message.files.map((f, i) => (
+          <span className="attach-chip" key={`${f.name}-${i}`}>
+            <FileText size={12} />
+            {f.name}
+          </span>
+        ))}
+      </div>
+    ) : null;
+    if (editing !== null && onEdit)
+      return (
+        <article className="message user is-editing">
+          <textarea
+            aria-label={t("질문 고치기")}
+            autoFocus
+            value={editing}
+            maxLength={60000}
+            onChange={(e) => onEdit(e.target.value)}
+            onFocus={(e) => e.target.setSelectionRange(e.target.value.length, e.target.value.length)}
+            onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing) return;
+              if (e.key === "Escape") {
+                e.stopPropagation();
+                onEdit(null);
+              }
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                onSendEdit?.(editing);
+              }
+            }}
+          />
+          {files}
+          <p className="edit-note">{t("보내면 이 질문 뒤의 대화는 새 답으로 바뀝니다.")}</p>
+          <div className="edit-actions">
+            <button type="button" onClick={() => onEdit(null)}>
+              {t("취소")}
+            </button>
+            <button
+              type="button"
+              className="primary-button"
+              disabled={!editing.trim() || busy}
+              onClick={() => onSendEdit?.(editing)}
+            >
+              {t("다시 보내기")}
+            </button>
+          </div>
+        </article>
+      );
     return (
       <article className="message user">
         <div className="message-text">{message.text}</div>
-        {message.files?.length ? (
-          <div className="attach-chips in-message">
-            {message.files.map((f, i) => (
-              <span className="attach-chip" key={`${f.name}-${i}`}>
-                <FileText size={12} />
-                {f.name}
-              </span>
-            ))}
+        {files}
+        {message.id !== "sending" && (
+          <div className="message-actions">
+            <CopyButton text={message.text} label={t("질문 복사")} />
+            {onEdit && !busy && (
+              <button
+                type="button"
+                className="msg-action"
+                aria-label={t("질문 고치기")}
+                title={t("질문 고치기")}
+                onClick={() => onEdit(message.text)}
+              >
+                <Pencil size={14} />
+              </button>
+            )}
           </div>
-        ) : null}
+        )}
       </article>
     );
+  }
   // Above the answer: who worked on it. Several models: the steps open on a click.
   const crew = [
     ...new Set(
@@ -2056,6 +2204,18 @@ function MessageView({
       </div>
       <div className="message-actions">
         <CopyButton text={message.text} label={t("답 복사")} />
+        {onAgain && (
+          <button
+            type="button"
+            className="msg-action"
+            aria-label={t("다시 답하기")}
+            title={t("같은 질문으로 답을 다시 받습니다.")}
+            disabled={busy}
+            onClick={onAgain}
+          >
+            <RotateCcw size={14} />
+          </button>
+        )}
         {onHelp && (
           <button
             type="button"

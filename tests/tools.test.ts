@@ -7,19 +7,80 @@ const { readPage } = require("../electron/search.cjs");
 const { run } = require("../electron/smart.cjs");
 const { createStatsStore } = require("../electron/worker-stats.cjs");
 
-test("a reply that is one tool line is a request; anything else is an answer", () => {
+test("a reply that ends in a tool line is a request, alone or after a few words; an answer is an answer", () => {
   const tools = toolbox.forUser();
   assert.deepEqual(toolbox.forUser({ web: false }), []);
   assert.equal(toolbox.request("// SEARCH: node lts", tools)?.tool.name, "search");
   assert.equal(toolbox.request("`// open: https://example.com/a`", tools)?.arg, "https://example.com/a");
+  assert.equal(toolbox.request("```\n// SEARCH: node lts\n```", tools)?.arg, "node lts");
   assert.equal(toolbox.request("// DELETE: everything", tools), null);
-  assert.equal(toolbox.request("서울입니다.\n// SEARCH: x", tools), null);
+  // A small model often says a sentence first: it is still asking.
+  assert.equal(toolbox.request("최신 정보가 필요합니다.\n\n// SEARCH: vite 8.4.1 changelog", tools)?.arg, "vite 8.4.1 changelog");
+  // A line in the middle is not a request.
+  assert.equal(toolbox.request("// SEARCH: x\n서울입니다.", tools), null);
+  // A whole answer that ends with such a line is an answer, and the line is not part of it.
+  const body = "서울은 대한민국의 수도입니다. ".repeat(20).trim();
+  assert.equal(toolbox.request(`${body}\n// SEARCH: 서울`, tools), null);
+  assert.equal(toolbox.withoutRequestLine(`${body}\n// SEARCH: 서울`, tools), body);
+  assert.equal(toolbox.withoutRequestLine("이렇게 씁니다.\n// 주석: 그대로 둔다", tools), "이렇게 씁니다.\n// 주석: 그대로 둔다");
+  assert.equal(toolbox.withoutRequestLine("// SEARCH: x", tools), "// SEARCH: x");
   // Each tool is offered in one line, and the offer says to reply with that line only.
   const offer = toolbox.offer(tools, new Date("2026-12-01T03:00:00Z"));
   assert.match(offer, /^Today is 2026-12-01\./);
   assert.match(offer, /reply with ONLY that one line/);
   assert.match(offer, /\/\/ SEARCH: <search words>/);
   assert.match(offer, /\/\/ OPEN: <web address>/);
+});
+
+test("a reply that gives up instead of searching is noticed, and the question's own words are searched", () => {
+  const tools = toolbox.forUser();
+  const gaveUp =
+    "Vite 8.4.1에서 고쳐진 정확한 사항은 제 훈련 데이터에 최신 정보가 없으며, 확인하려면 인터넷 검색이 필요합니다. `// SEARCH` 도구를 사용하면 찾을 수 있습니다.";
+  assert.equal(toolbox.shouldHaveSearched(gaveUp, tools), true);
+  assert.equal(toolbox.shouldHaveSearched("저는 실시간으로 인터넷을 검색할 수 없습니다.", tools), true);
+  assert.equal(toolbox.shouldHaveSearched("I cannot browse the internet, so I can't confirm the latest release.", tools), true);
+  assert.equal(toolbox.shouldHaveSearched("서울은 대한민국의 수도입니다.", tools), false);
+  // An answer about searching as a subject is not giving up.
+  assert.equal(toolbox.shouldHaveSearched("이진 검색은 정렬된 배열에서 절반씩 줄여 가며 찾는 방법입니다.", tools), false);
+  // Without a search tool there is nothing to fall back on.
+  assert.equal(toolbox.shouldHaveSearched(gaveUp, [toolbox.OPEN]), false);
+  assert.equal(toolbox.shouldHaveSearched(gaveUp, []), false);
+  assert.equal(
+    toolbox.searchWords('## 질문\nVite 8.4.1에서 고쳐진 것 하나만 알려줘\n\n<file name="a.txt">\n내용\n</file>'),
+    "질문 Vite 8.4.1에서 고쳐진 것 하나만 알려줘",
+  );
+  assert.equal(toolbox.searchWords("가".repeat(300)).length, 120);
+});
+
+test("a model that says it cannot look gets a search with the question's own words", async () => {
+  const users: string[] = [];
+  const fetchImpl = async (_url: string, init: any) => {
+    const user = String(JSON.parse(init.body).messages?.at(-1)?.content ?? "");
+    users.push(user);
+    return reply(
+      user.includes("The app searched")
+        ? "8.4.1은 HMR이 멈추는 문제를 고쳤습니다 [1]."
+        : "제 훈련 데이터에는 최신 정보가 없어 알 수 없습니다. `// SEARCH`를 쓰면 찾을 수 있습니다.",
+    );
+  };
+  const searched: string[] = [];
+  const search = async (q: string) => (searched.push(q), { query: q, results: [{ title: "Vite 8.4.1", url: "https://example.com/vite", snippet: "HMR fix" }] });
+  const r = await run(
+    { text: "Vite 8.4.1에서 고쳐진 것 하나만 알려줘", context: [], model: "auto-free" },
+    { env, fetchImpl, stats: createStatsStore(), sleep: async () => {}, tools: [toolbox.searchWith(search)] },
+  );
+  assert.deepEqual(searched, ["Vite 8.4.1에서 고쳐진 것 하나만 알려줘"]);
+  assert.equal(users.length, 2);
+  assert.match(r.text, /^8\.4\.1은 HMR이 멈추는 문제를 고쳤습니다 \[1\]\.\n\n찾아본 곳:/);
+  assert.equal(r.searched?.query, "Vite 8.4.1에서 고쳐진 것 하나만 알려줘");
+  // An answer that does not give up is never searched for behind the model's back.
+  searched.length = 0;
+  const plain = await run(
+    { text: "한국의 수도는?", context: [], model: "auto-free" },
+    { env, fetchImpl: async () => reply("서울입니다."), stats: createStatsStore(), sleep: async () => {}, tools: [toolbox.searchWith(search)] },
+  );
+  assert.equal(plain.text, "서울입니다.");
+  assert.deepEqual(searched, []);
 });
 
 test("reading runs by itself; anything that touches the computer or sends needs a yes", async () => {

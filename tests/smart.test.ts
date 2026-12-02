@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
-const { run, splitByHeadings, readTriage, partPrompt, sameResult, EFFORT_OUTPUT } = require("../electron/smart.cjs");
+const { run, splitByHeadings, readTriage, partPrompt, sameResult, shownOnly, EFFORT_OUTPUT } = require("../electron/smart.cjs");
 const { createStatsStore } = require("../electron/worker-stats.cjs");
 
 const env = { NVIDIA_API_KEY: "k", AURORA_OLLAMA: "0" };
@@ -339,6 +339,83 @@ test("team: a computed answer is worked out again by a different model and the t
   const plain = world((kind) => (kind === "triage" ? JSON.stringify({ mode: "direct", effort: "mid" }) : "설명입니다."));
   await run({ text, context: [], model: "auto-free", depth: "deep" }, { ...plain.io, runCode: once.runCode });
   assert.equal(plain.calls.filter((c) => c.kind === "answer").length, 1);
+});
+
+test("what shows while an answer is written never includes the lines meant for the app", () => {
+  const shown: string[] = [];
+  const push = shownOnly((text: string) => shown.push(text));
+  // Text arrives a letter at a time, each time as everything written so far.
+  const write = (text: string) => {
+    shown.length = 0;
+    for (let i = 1; i <= text.length; i++) push(text.slice(0, i));
+    return shown.at(-1) ?? null;
+  };
+  // A request for a search and a program to run: nothing shows.
+  assert.equal(write("// SEARCH: vite 8.4.1 changelog"), null);
+  assert.equal(write("`// OPEN: https://example.com/a`"), null);
+  assert.equal(write("```js\n// RUN\nconsole.log(1 + 1);\n```"), null);
+  // An ordinary answer shows whole, comments in its code included.
+  const code = "이렇게 씁니다.\n\n```js\n// 더하기\nconst a = 1 + 1;\n```\n\n/usr/bin 에 둡니다.";
+  assert.equal(write(code), code);
+  assert.ok(shown.some((text) => text.endsWith("// 더하기")));
+  assert.equal(write("서울입니다."), "서울입니다.");
+  // A few words and then a request: the words show, the request line never does.
+  assert.equal(write("최신 정보가 필요합니다.\n// SEARCH: node lts"), "최신 정보가 필요합니다.");
+  assert.ok(shown.every((text) => !text.includes("/")));
+  // Clearing what was shown passes through.
+  push("");
+  assert.equal(shown.at(-1), "");
+  assert.equal(shownOnly(undefined), undefined);
+});
+
+test("a korean question answered in another language is asked once more, in korean", async () => {
+  const question = "Electron 45.6.0에 들어간 Node 버전은?";
+  const japanese = "Electron 45.6.0に含まれるNode.jsのバージョンは v24.23.0 です。リリースノートには「Updated Node.js to v24.23.0」と記載されています。";
+  const korean = "Electron 45.6.0에는 Node.js 24.23.0이 들어 있습니다.";
+  const w = world((_kind, user) => (user.includes("Write the whole answer in Korean") ? korean : japanese));
+  const events: any[] = [];
+  const r = await run({ text: question, context: [], model: "auto-free" }, { ...w.io, onProgress: (e: any) => events.push(e) });
+  assert.equal(r.text, korean);
+  assert.equal(w.calls.length, 2);
+  assert.ok(w.calls[1].user.startsWith(question));
+  assert.ok(events.some((e) => e.state === "retry" && e.reason === "language"));
+  // Still not korean the second time: the first answer stands and nobody is asked a third time.
+  const stubborn = world(() => japanese);
+  const kept = await run({ text: question, context: [], model: "auto-free" }, stubborn.io);
+  assert.equal(kept.text, japanese);
+  assert.equal(stubborn.calls.length, 2);
+  // An answer in the language asked for is never asked twice.
+  const fine = world(() => korean);
+  await run({ text: question, context: [], model: "auto-free" }, fine.io);
+  assert.equal(fine.calls.length, 1);
+});
+
+test("a long question and a long conversation both go out, cut to what one request carries", async () => {
+  const seen: any[][] = [];
+  const fetchImpl = async (_url: string, init: any) => {
+    const body = JSON.parse(init.body);
+    if (!String(body.messages[0].content).includes("You decide how a request should be worked on")) seen.push(body.messages);
+    return reply("요약입니다.");
+  };
+  const io = { env, fetchImpl, stats: createStatsStore(), sleep: async () => {} };
+  // A question with a file of 25,000 characters attached.
+  const asked = `이 파일 요약해 줘\n\n<file name="a.txt">\n${"가나다라마바사 ".repeat(3125)}\n</file>`;
+  const r = await run({ text: asked, context: [], model: "auto-free" }, io);
+  assert.equal(r.text, "요약입니다.");
+  assert.equal(seen[0].at(-1).content, asked);
+  // 252,000 characters of earlier conversation: the newest messages go, the oldest are left out.
+  seen.length = 0;
+  const context = Array.from({ length: 84 }, (_, i) => ({ role: i % 2 ? "assistant" : "user", text: `${i}번 ${"글".repeat(2996)}` }));
+  await run({ text: "방금 한 말을 한 줄로", context, model: "auto-free" }, io);
+  const before = seen[0].slice(1, -1);
+  const chars = before.reduce((n: number, m: any) => n + m.content.length, 0);
+  assert.ok(chars > 40000 && chars <= 48000, String(chars));
+  assert.equal(before.at(-1).content, context.at(-1)!.text);
+  assert.equal(before[0].role, "user");
+  // More than one request carries: said plainly, before any model is called.
+  seen.length = 0;
+  await assert.rejects(run({ text: "가".repeat(180001), context: [], model: "auto-free" }, io), /180,000자까지 보낼 수 있습니다\. 지금은 180,001자/);
+  assert.equal(seen.length, 0);
 });
 
 test("when routing fails, the question is still answered", async () => {

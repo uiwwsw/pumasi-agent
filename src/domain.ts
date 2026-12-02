@@ -32,9 +32,13 @@ export type Message = {
 /** at: seconds after the request was sent, for a step of the work log. */
 export type TrailStep = { label: string; model?: string | null; note?: string; at?: number };
 export type Attachment = { name: string; text: string };
-/** Limits for one attached file and for all files on one question, in characters. */
-export const ATTACH_MAX = 200_000;
-export const ATTACH_TOTAL = 400_000;
+/**
+ * Limits for one attached file and for all files on one question, in characters. One request
+ * carries at most 200,000 characters (electron/context.cjs), so the files leave room for the
+ * question itself.
+ */
+export const ATTACH_MAX = 180_000;
+export const ATTACH_TOTAL = 180_000;
 /** What the model reads for a message: its text, then each attached file. */
 export function withFiles(m: { text: string; files?: Attachment[] }): string {
   if (!m.files?.length) return m.text;
@@ -70,6 +74,8 @@ export type Chat = {
   tier: Tier;
   /** Another user's Pumasi mode request that this app answered, kept as a conversation of its own. */
   pumasi?: boolean;
+  /** When it was last used, for the order of the list. Conversations from before this have none. */
+  at?: number;
 };
 export type Bundle = Chat & {
   status: "active" | "grouped" | "archived" | "trashed";
@@ -86,7 +92,7 @@ export const LEGACY_KEY = "aurora.workspace.v1";
 export function emptyWorkspace(): Workspace {
   return {
     version: 2,
-    mode: "auto",
+    mode: "legacy",
     bundles: [],
     legacyChats: [],
     save: false,
@@ -112,18 +118,6 @@ export function resetText(at: number | null, now: number): string {
         m: minutes % 60,
       })
     : t("{m}분 후 초기화", { m: minutes });
-}
-export function organize(
-  bundles: Bundle[],
-  id: string,
-  action: "grouped" | "archived" | "trashed",
-): Bundle[] {
-  return bundles.map((b) => (b.id === id ? { ...b, status: action } : b));
-}
-export function activeContext(bundles: Bundle[]): Message[] {
-  return bundles
-    .filter((b) => b.status === "active")
-    .flatMap((b) => b.messages);
 }
 function validChat(item: unknown): item is Chat {
   if (!item || typeof item !== "object") return false;
@@ -172,18 +166,28 @@ export function restoreWorkspace(
       ) {
         // Older versions kept a planning token budget here; it is no longer used.
         const { budget: _unused, ...rest } = d;
-        return rest;
+        return separate(rest);
       }
     } catch {
       /* Keep migration source intact when storage is corrupt. */
     }
   }
   const old = parseStoredChats(legacy);
+  return { ...emptyWorkspace(), legacyChats: old, save: old.length > 0 };
+}
+/**
+ * Conversations are kept one by one (legacyChats). Older versions could also run everything as
+ * one stream of "bundles": each of those becomes a conversation of its own. The bundles that
+ * stay are requests this app answered for other people through Pumasi.
+ */
+export function separate(w: Workspace): Workspace {
+  const moved = w.bundles.filter((b) => !b.pumasi && b.messages.length);
+  if (w.mode === "legacy" && !moved.length && w.bundles.every((b) => b.pumasi)) return w;
   return {
-    ...emptyWorkspace(),
-    legacyChats: old,
-    save: old.length > 0,
-    mode: old.length ? "legacy" : "auto",
+    ...w,
+    mode: "legacy",
+    bundles: w.bundles.filter((b) => b.pumasi),
+    legacyChats: [...w.legacyChats, ...moved.map(({ status: _status, ...chat }) => chat)],
   };
 }
 export function makePreview(): string {

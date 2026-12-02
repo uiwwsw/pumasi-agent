@@ -35,13 +35,8 @@ test("corrupt saved data is discarded instead of crashing the app", () => {
   assert.deepEqual(parseStoredChats(JSON.stringify([chat])), [chat]);
 });
 
-import {
-  activeContext,
-  emptyWorkspace,
-  organize,
-  restoreWorkspace,
-} from "../src/domain.ts";
-import type { Bundle } from "../src/domain.ts";
+import { emptyWorkspace, restoreWorkspace, separate } from "../src/domain.ts";
+import type { Bundle, Workspace } from "../src/domain.ts";
 const bundle: Bundle = {
   id: "work",
   title: "코드 작업",
@@ -49,19 +44,7 @@ const bundle: Bundle = {
   tier: "standard",
   messages: [{ id: "u", role: "user", text: "코드 버그를 수정해 줘" }],
 };
-test("group/archive/trash remove prior context without deleting messages; restore is possible", () => {
-  for (const action of ["grouped", "archived", "trashed"] as const) {
-    const changed = organize([bundle], "work", action);
-    assert.equal(activeContext(changed).length, 0);
-    assert.deepEqual(changed[0].messages, bundle.messages);
-    assert.equal(bundle.status, "active");
-    assert.equal(
-      organize(changed, "work", "grouped")[0].messages[0].text,
-      bundle.messages[0].text,
-    );
-  }
-});
-test("v1 multi-session data migrates to legacy without flattening or deleting it", () => {
+test("the oldest saved conversations are still read", () => {
   const old = JSON.stringify([
     { id: "old", title: "기존", messages: [], tier: "light" },
   ]);
@@ -69,14 +52,34 @@ test("v1 multi-session data migrates to legacy without flattening or deleting it
   assert.equal(restored.mode, "legacy");
   assert.equal(restored.legacyChats[0].id, "old");
   assert.deepEqual(restored.bundles, []);
-  const both = {
-    ...emptyWorkspace(),
-    save: true,
-    bundles: [bundle],
-    legacyChats: restored.legacyChats,
-  };
-  assert.deepEqual(restoreWorkspace(JSON.stringify(both), null), both);
   assert.deepEqual(restoreWorkspace("{broken", null), emptyWorkspace());
+});
+test("work kept as one stream becomes separate conversations; nothing is dropped", () => {
+  const helped: Bundle = { ...bundle, id: "helped", title: "받은 요청", pumasi: true };
+  const kept = { id: "old", title: "기존", messages: [], tier: "light" as const };
+  const saved: Workspace = {
+    ...emptyWorkspace(),
+    mode: "auto",
+    save: true,
+    bundles: [
+      bundle,
+      helped,
+      { ...bundle, id: "archived", status: "archived" },
+      { ...bundle, id: "trashed", status: "trashed" },
+      { ...bundle, id: "empty", messages: [] },
+    ],
+    legacyChats: [kept],
+  };
+  const restored = restoreWorkspace(JSON.stringify(saved), null);
+  assert.equal(restored.mode, "legacy");
+  // Each stretch of work is now a conversation, after the ones that already were.
+  assert.deepEqual(restored.legacyChats.map((c) => c.id), ["old", "work", "archived", "trashed"]);
+  assert.deepEqual(restored.legacyChats[1], { id: "work", title: "코드 작업", tier: "standard", messages: bundle.messages });
+  // What stays a bundle is a request answered for someone else.
+  assert.deepEqual(restored.bundles, [helped]);
+  // Doing it again changes nothing.
+  assert.equal(separate(restored), restored);
+  assert.deepEqual(restoreWorkspace(JSON.stringify(restored), null), restored);
 });
 
 import { withFiles, readAttachment, ATTACH_MAX } from "../src/domain.ts";

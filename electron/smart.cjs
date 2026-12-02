@@ -15,11 +15,17 @@ const { createStatsStore } = require("./worker-stats.cjs");
 const { tr } = require("./i18n.cjs");
 const team = require("./team.cjs");
 const toolbox = require("./tools.cjs");
+const { fitContext, QUESTION_CHARS } = require("./context.cjs");
+const { drifted, LANGUAGE_NOTE } = require("./language.cjs");
 
 // Room for the model to think, by how hard the request looks. Only produced tokens are billed, so
 // a generous cap costs nothing on an easy answer; it only saves a cut-off try from being redone.
 const EFFORT_OUTPUT = { low: 4096, mid: 16000, high: 32000 };
 const TRIAGE_OUTPUT = 4000;
+// The look at a request reads its shape, not every word: a long line is shown by its start, and a
+// request that is still longer than this is answered as one piece of work.
+const TRIAGE_LINE_CHARS = 200;
+const TRIAGE_CHARS = 20000;
 const CONCURRENCY = 3;
 const MAX_PARTS = 6;
 // A one-line question this short goes straight to one model with no routing call: deciding would
@@ -62,7 +68,7 @@ function splitByHeadings(text) {
 const numbered = (text) =>
   String(text)
     .split("\n")
-    .map((l, i) => `${i + 1}| ${l}`)
+    .map((l, i) => `${i + 1}| ${l.length > TRIAGE_LINE_CHARS ? `${l.slice(0, TRIAGE_LINE_CHARS)}…` : l}`)
     .join("\n");
 
 /** Turn a routing reply into a plan over the original text. Anything malformed means "direct". */
@@ -138,6 +144,29 @@ function sameResult(a, b) {
 
 /** A reply that has begun as a runnable block. */
 const PROGRAM_START = /^\s*```(?:js|javascript)[ \t]*\n[ \t]*\/\/[ \t]*RUN\b/;
+/** A reply that has begun as a line for the app: a request for a tool. */
+const REQUEST_START = /^\s*`{0,3}\s*\/\/[ \t]*[A-Za-z]+[ \t]*:/;
+
+/**
+ * What is shown of a reply while it is written. A reply meant for the app (a program to run, a
+ * request for a search) is not an answer and never shows; neither does a request line after a few
+ * words. A start so short that it may still turn into one waits for more.
+ */
+function shownOnly(onDelta) {
+  if (typeof onDelta !== "function") return undefined;
+  return (text) => {
+    const s = String(text ?? "");
+    if (s === "") return onDelta("");
+    if (PROGRAM_START.test(s) || REQUEST_START.test(s)) return;
+    if (s.length < 24 && /^\s*[`/]/.test(s)) return;
+    // Outside a code block, a last line that starts like a request waits for the line after it.
+    const cut = s.lastIndexOf("\n") + 1;
+    const inCode = (s.slice(0, cut).match(/^\s*```/gm) ?? []).length % 2 === 1;
+    if (inCode || !/^\s*`{0,3}\s*(?:\/?$|\/\/)/.test(s.slice(cut))) return onDelta(s);
+    const before = s.slice(0, cut).trimEnd();
+    if (before) onDelta(before);
+  };
+}
 
 /** The program in a reply that is nothing but one runnable block, or null. */
 function runnable(text) {
@@ -207,7 +236,17 @@ async function run(p, io = {}) {
       stream: true,
       ...extra,
     });
-  const context = Array.isArray(p.context) ? p.context : [];
+  if (String(p.text ?? "").length > QUESTION_CHARS)
+    throw new Error(
+      tr("질문과 첨부를 합쳐 {max}자까지 보낼 수 있습니다. 지금은 {now}자입니다.", {
+        max: QUESTION_CHARS.toLocaleString("en-US"),
+        now: p.text.length.toLocaleString("en-US"),
+      }),
+    );
+  // The conversation so far, as much of it as goes with one question.
+  const context = fitContext(p.context, p.text);
+  // What the window shows while the answer is written: never the lines meant for the app.
+  const shown = shownOnly(io.onDelta);
 
   // 1. Decide how to work, spending as little as possible on the decision.
   const depth = p.depth === "light" || p.depth === "deep" ? p.depth : "auto";
@@ -220,6 +259,8 @@ async function run(p, io = {}) {
   else if (byHeadings) plan = { mode: "split", effort: "high", ...byHeadings, routedBy: "rules" };
   else if (p.text.length < DIRECT_BELOW_CHARS && !p.text.trim().includes("\n"))
     plan = { mode: "direct", effort: "mid", routedBy: "rules" };
+  // Too long to be looked at even by its shape: one piece of work.
+  else if (numbered(p.text).length > TRIAGE_CHARS) plan = { mode: "direct", effort: "mid", routedBy: "rules" };
   // Anything else is looked at by a fast model, but nobody waits for that: see "2b" below.
   else plan = { mode: "direct", effort: "mid", routedBy: "pending" };
   // Deep: every part gets the most room to think, whatever the routing said.
@@ -424,8 +465,24 @@ async function run(p, io = {}) {
    * result list, so it may read on, by number, a few times before it has to answer.
    */
   const usable = io.tools ?? (io.search ? [toolbox.searchWith(io.search)] : []);
+  /**
+   * A Korean question answered in Japanese, Chinese or English is asked once more, told which
+   * language to write. `sent` is what the model read when it wrote the reply. The second reply is
+   * taken only if it is in the right language; otherwise the first one stands.
+   */
+  const inLanguage = async (id, title, prompt, sent, reply, opts) => {
+    if (reply.computed || reply.incomplete || io.skipped?.(id) || !drifted(prompt, reply.text)) return reply;
+    onProgress({ stage: "part", id, title, state: "retry", model: reply.model, reason: "language" });
+    opts.onDelta?.("");
+    const again = await together(id, title, `${sent}\n\n${LANGUAGE_NOTE}`, opts).catch((error) => {
+      if (error?.stopped) throw error;
+      return null;
+    });
+    const usableReply = again && !again.incomplete && !drifted(prompt, again.text) && !toolbox.request(again.text, usable);
+    return usableReply ? again : reply;
+  };
   const researched = async (id, title, prompt, opts = {}) => {
-    if (!usable.length) return together(id, title, prompt, opts);
+    if (!usable.length) return inLanguage(id, title, prompt, prompt, await together(id, title, prompt, opts), opts);
     let reply = await together(id, title, `${prompt}\n\n${toolbox.offer(usable, new Date(now()))}`, opts);
     const gathered = [];
     const sources = [];
@@ -435,7 +492,14 @@ async function run(p, io = {}) {
     let failed = null;
     const done = new Set();
     for (let step = 0; step < MAX_TOOL_STEPS; step++) {
-      const asked = reply.incomplete ? null : toolbox.request(reply.text, usable);
+      const final = reply.incomplete || reply.computed;
+      let asked = final ? null : toolbox.request(reply.text, usable);
+      // It said it cannot look that up, or wrote about the search line instead of sending it:
+      // the app searches with the question's own words.
+      if (!asked && !final && step === 0 && toolbox.shouldHaveSearched(reply.text, usable)) {
+        const words = toolbox.searchWords(prompt);
+        if (words) asked = { tool: usable.find((t) => t.name === "search"), arg: words };
+      }
       if (!asked || io.skipped?.(id)) break;
       // The same search again finds the same pages: it answers from them instead.
       const ask = `${asked.tool.name}:${asked.arg.toLowerCase().replace(/\s+/g, " ")}`;
@@ -476,16 +540,21 @@ async function run(p, io = {}) {
       reply = await together(id, title, `${prompt}\n\n${toolbox.resultNote(gathered, usable, left)}`, opts);
     }
     const mark = { ...(searched && { searched }), ...(opened && { opened }) };
+    // A request line left at the end of an answer is not part of it.
+    const clean = (r) => (r.computed ? r : { ...r, text: toolbox.withoutRequestLine(r.text, usable) });
     if (failed) {
-      const plain = await together(id, title, `${prompt}\n\n${toolbox.failedNote(failed)}`, opts);
-      return { ...plain, ...mark };
+      const sent = `${prompt}\n\n${toolbox.failedNote(failed)}`;
+      const plain = await inLanguage(id, title, prompt, sent, await together(id, title, sent, opts), opts);
+      return { ...clean(plain), ...mark };
     }
-    if (!gathered.length) return reply;
+    if (!gathered.length) return clean(await inLanguage(id, title, prompt, prompt, reply, opts));
     // Out of steps and still asking: it answers from what it has.
+    const closing = `${prompt}\n\n${toolbox.resultNote(gathered, usable, 0)}`;
     if (!reply.incomplete && toolbox.request(reply.text, usable)) {
       opts.onDelta?.("");
-      reply = await together(id, title, `${prompt}\n\n${toolbox.resultNote(gathered, usable, 0)}`, opts);
+      reply = await together(id, title, closing, opts);
     }
+    reply = clean(await inLanguage(id, title, prompt, closing, reply, opts));
     if (!sources.length) return { ...reply, ...mark };
     // Each source keeps the number the model cited it by; links it saw but never read are left out.
     const nums = sources.map((x, k) => links.findIndex((l) => l.url === x.url) + 1 || k + 1);
@@ -505,7 +574,7 @@ async function run(p, io = {}) {
   if (plan.routedBy === "pending") {
     const early = new AbortController();
     const looking = new AbortController();
-    const first = researched("answer", "", p.text, { ctx: context, onDelta: io.onDelta, signal: early.signal }).then(
+    const first = researched("answer", "", p.text, { ctx: context, onDelta: shown, signal: early.signal }).then(
       (done) => ({ who: "answer", done }),
       (error) => ({ who: "answer", error }),
     );
@@ -614,7 +683,7 @@ async function run(p, io = {}) {
   }
 
   // 2b. One answer.
-  answered ??= await researched("answer", "", p.text, { ctx: context, onDelta: io.onDelta });
+  answered ??= await researched("answer", "", p.text, { ctx: context, onDelta: shown });
   onProgress({ stage: "done" });
   return {
     text: answered.text,
@@ -664,4 +733,4 @@ function createControl() {
   };
 }
 
-module.exports = { run, createControl, splitByHeadings, readTriage, partPrompt, runnable, sameResult, EFFORT_OUTPUT };
+module.exports = { run, createControl, splitByHeadings, readTriage, partPrompt, runnable, sameResult, shownOnly, EFFORT_OUTPUT };
