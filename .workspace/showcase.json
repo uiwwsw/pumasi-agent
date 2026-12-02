@@ -13,16 +13,12 @@
     "다른 사람의 요청을 맡아 내 무료 모델로 풀어 주기",
     "도우면 쌓이고 도움받으면 줄어드는 점수",
     "GitHub로 로그인해 요청하고 돕기, 누가 도왔는지 아이디와 프로필로 보기",
-    "받은 답에 좋아요·싫어요 남기기",
-    "옆 패널에서 받은 도움과 내가 도운 요청 다시 보기",
-    "스크립트로 그리는 페이지까지 글로 읽어 바로 묻는 페이지 읽기",
+    "받은 답에 좋아요나 싫어요 남기기",
     "개인정보가 든 요청은 올리기 전에 막기",
     "다른 사용자가 보낸 답을 내 앱이 검수한 뒤 보기",
     "한 모델이 한도에 걸리면 다음 무료 모델이 이어서 답하기",
-    "집중 모드에서 다른 모델이 따로 계산해 답 맞춰 보기",
-    "답마다 어떤 모델이 무엇을 했는지 남는 작업 기록",
-    "설치 앱에서 승인한 만큼만 파일을 고치는 코드 모드",
-    "한국어와 영어 화면"
+    "집중 모드에서 모델 둘이 따로 풀어 답 맞춰 보기",
+    "설치 앱에서 승인한 만큼만 파일을 고치는 코드 모드"
   ],
   "status": "development",
   "page": {
@@ -69,7 +65,7 @@
   ],
   "evidence": {
     "verifiedAt": "2026-12-02",
-    "note": "Korean name follows the 0.2.7 changelog (푸마시 에이전트, feature 푸마시). Web app at /app/ returns 200 and its bundle contains 푸마시 하기, 요청 카드 받기, 자동으로 돕기, 집중 and the work log steps; code mode is desktop-only per README and present in 0.2.8. Desktop v0.2.8 on GitHub Releases (2026-12-01, macOS and Windows); README badge says developer preview, so status stays development. Team mode (lead and worker models) is not presented; it is a later feature. Internet search landed after 0.2.8 and is not in the web app, so it is left out."
+    "note": "Web app at /app/ returns 200 (main 84dea2a). Its bundle contains 푸마시 하기, GitHub sign-in, helper ids and profiles, like and dislike on answers, points, the personal-data block, answer review and focus mode (two models solve separately). Code mode is desktop-only and present in v0.2.8, the latest GitHub release (macOS and Windows). Page reading and internet search landed in the desktop code after v0.2.8 and are not released, so they are left out. README says developer preview, so status stays development. Features cut to the ten that matter most to a visitor."
   },
   "visibility": "public"
 }
