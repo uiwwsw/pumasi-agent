@@ -3418,3 +3418,153 @@ html[data-theme="dark"] .pumasi-request.failed .pumasi-request-note {
   color: var(--text);
   text-decoration: underline;
 }
+
+/* Settings: the parts listed on the left, one part at a time on the right. */
+.modal.settings-modal {
+  width: 760px;
+  height: min(620px, 88vh);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.settings-layout {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 168px minmax(0, 1fr);
+  border-top: 1px solid var(--line);
+}
+.settings-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 8px;
+  border-right: 1px solid var(--line);
+  overflow: auto;
+}
+.settings-nav button {
+  text-align: left;
+  padding: 8px 10px;
+  border-radius: 6px;
+  font-size: 13.5px;
+  color: var(--muted);
+}
+.settings-nav button:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.settings-nav button[aria-current="page"] {
+  background: var(--hover);
+  color: var(--text);
+  font-weight: 600;
+}
+.settings-nav .app-version {
+  margin: auto 0 0;
+  padding: 8px 10px 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.settings-body {
+  padding: 18px 24px 24px;
+  overflow: auto;
+}
+.settings-body > h3 {
+  margin: 0 0 6px;
+  font-size: 16px;
+  font-weight: 650;
+}
+.settings-body .secret-settings {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+.settings-body .secret-settings > h3 {
+  display: none;
+}
+.settings-body small,
+.settings-body .small-copy {
+  font-size: 12.5px;
+}
+@media (max-width: 640px) {
+  .settings-layout {
+    grid-template-columns: 1fr;
+  }
+  .settings-nav {
+    flex-direction: row;
+    overflow-x: auto;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .settings-nav .app-version {
+    display: none;
+  }
+}
+
+/* The Pumasi page: what it is, the numbers, what is waiting, what happened here. */
+.pumasi-home {
+  padding-top: 4px;
+}
+.pumasi-lead {
+  margin: 0 0 14px;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.pumasi-numbers {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0 0 6px;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+.pumasi-numbers div {
+  padding: 12px 0 12px 14px;
+}
+.pumasi-numbers div:first-child {
+  padding-left: 0;
+}
+.pumasi-numbers div + div {
+  border-left: 1px solid var(--line);
+}
+.pumasi-numbers dt {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.pumasi-numbers dd {
+  margin: 2px 0 0;
+  font-size: 22px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.pumasi-home h4 {
+  margin: 20px 0 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+.pumasi-history {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 13px;
+}
+.pumasi-history li {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  gap: 10px;
+  padding: 5px 0;
+}
+.pumasi-history li span:first-child {
+  color: var(--muted);
+}
+.pumasi-history li span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pumasi-home .text-button {
+  margin-top: 18px;
+}
+.pumasi-home small,
+.pumasi-home .small-copy {
+  font-size: 12.5px;
+}

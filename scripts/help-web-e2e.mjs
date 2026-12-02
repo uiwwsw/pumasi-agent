@@ -224,7 +224,7 @@ try {
   // The web version shows nothing for helping: no request cards, no helper settings.
   await expect(page.locator(".pumasi-request")).toHaveCount(0);
   await page.locator(".account:not(.pumasi-status)").click();
-  await expect(page.locator("summary", { hasText: "다른 사용자 돕기" })).toHaveCount(0);
+  await expect(page.locator(".settings-nav").getByRole("button", { name: "돕기", exact: true })).toHaveCount(0);
 
   assert.deepEqual(errors, []);
   console.log("Pumasi mode on the web passed: a browser asked, a desktop app answered, one relay. A sensitive question and a request with a phone number were not posted; the answer was opened, reviewed and recomputed in the browser; the device key stays unreadable in IndexedDB and survives a reload; no helper screens on the web.");
