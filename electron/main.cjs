@@ -46,6 +46,15 @@ if (process.env.AURORA_QA_DATA) {
 }
 // show: false makes a window nobody sees. Helping automatically needs one to run programs in
 // after the user has closed theirs.
+// Pages drawn by their own scripts are drawn in a hidden, walled-off window before being read.
+let renderer = null;
+const pageRenderer = () =>
+  (renderer ??= require("./render.cjs").createRenderer({
+    BrowserWindow,
+    session,
+    publicUrl: require("./search.cjs").publicUrl,
+  }));
+
 function createWindow({ show = true } = {}) {
   const win = new BrowserWindow({
     show,
@@ -730,7 +739,7 @@ else
       if (!authorized(event)) throw forbiddenError();
       if (typeof url !== "string" || url.length > 2000) throw new Error(tr("주소가 올바르지 않습니다."));
       try {
-        return await require("./search.cjs").readPage(url);
+        return await require("./search.cjs").readPage(url, { render: pageRenderer() });
       } catch (error) {
         throw new Error(
           /not a public page/.test(error?.message) ? tr("내 컴퓨터나 내부 네트워크 주소는 읽지 않습니다.") : tr("이 페이지를 읽지 못했습니다."),
@@ -863,6 +872,7 @@ else
               runCode: runCodeIn(event.sender),
               // Only the user's own questions may search; requests from other people never do.
               tools: require("./tools.cjs").forUser({ web: payload?.search !== false }),
+              render: pageRenderer(),
               signalFor: control.signalFor,
               skipped: control.skipped,
               onProgress: (e) => {

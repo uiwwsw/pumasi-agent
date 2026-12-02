@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
-const { search, readResults, pageText, publicUrl, asReference } = require("../electron/search.cjs");
+const { search, readResults, pageText, publicUrl, asReference, pageLinks, relevant } = require("../electron/search.cjs");
 const { run } = require("../electron/smart.cjs");
 const { createStatsStore } = require("../electron/worker-stats.cjs");
 
@@ -156,4 +156,83 @@ test("no search is offered when the app cannot search or it is turned off; a fai
   );
   assert.equal(r3.text, "확인하지 못했지만 아마 26입니다.");
   assert.deepEqual(r3.searched, { query: "node lts", sources: [] });
+});
+
+test("page links are absolute, public, unique, without hashes, and not the page itself", () => {
+  const html = `
+    <head><title>Test</title></head>
+    <body>
+      <a href="/page1">첫 페이지</a>
+      <a href="/page1">중복된 페이지</a>
+      <a href="/page2">두 번째 페이지</a>
+      <a href="#hash">해시만 있는 링크</a>
+      <a href="/page3#section">해시가 있는 페이지</a>
+      <a href="http://192.168.0.1/router">라우터</a>
+      <a href="/page1">빈 텍스트 <></a>
+      <a href="/page4">   공백 텍스트   </a>
+    </body>
+  `;
+  const links = pageLinks(html, "https://example.com");
+  assert.deepEqual(links, [
+    { text: "첫 페이지", url: "https://example.com/page1" },
+    { text: "두 번째 페이지", url: "https://example.com/page2" },
+    { text: "해시가 있는 페이지", url: "https://example.com/page3" },
+    { text: "공백 텍스트", url: "https://example.com/page4" },
+  ]);
+});
+
+test("a link back to the page itself is left out", () => {
+  const html = `
+    <head></head>
+    <body>
+      <a href="/same">같은 페이지</a>
+      <a href="/other">다른 페이지</a>
+    </body>
+  `;
+  const links = pageLinks(html, "https://example.com/same");
+  assert.deepEqual(links, [
+    { text: "다른 페이지", url: "https://example.com/other" },
+  ]);
+});
+
+test("relative links are resolved against the page address", () => {
+  const html = `<body><a href="about.html">About</a></body>`;
+  const links = pageLinks(html, "https://example.com/folder/page.html");
+  assert.deepEqual(links, [
+    { text: "About", url: "https://example.com/folder/about.html" },
+  ]);
+});
+
+test("a short text is kept whole", () => {
+  const text = "짧은 글";
+  assert.equal(relevant(text, "짧은", 100), text);
+});
+
+test("a long text keeps its first line and the lines that share words with the question", () => {
+  const text = "제목\n\n" + "x".repeat(50) + "\n\n" + "맥미니 가격에 관한 설명이 들어갑니다.\n\n" + "y".repeat(50) + "\n\n네째 문단 다른 내용";
+  const result = relevant(text, "맥미니 가격", 60);
+  assert.ok(result.includes("제목"));
+  assert.ok(result.includes("맥미니 가격"));
+  assert.ok(result.length <= 60);
+});
+
+test("Korean words match with endings attached", () => {
+  const text = "맥미니의 가격은 매우 높습니다.\n" + "x".repeat(50) + "\n다른 제품도 있습니다.";
+  const result = relevant(text, "맥미니 가격", 40);
+  assert.ok(result.includes("맥미니의 가격"));
+});
+
+test("the kept text fits the limit", () => {
+  const text = "제목\n\n" + "x".repeat(100) + "\n\n" + "y".repeat(100) + "\n\n" + "z".repeat(100);
+  const result = relevant(text, "제목", 50);
+  assert.ok(result.length <= 50);
+});
+
+test("left-out lines are marked with …", () => {
+  const text = "첫째\n\n둘째\n\n셋째\n\n넷째\n\n다섯째";
+  const result = relevant(text, "넷째", 10);
+  assert.ok(result.includes("…"));
+  assert.ok(result.includes("첫째"));
+  assert.ok(result.includes("넷째"));
+  assert.ok(result.length <= 10);
 });
