@@ -1,42 +1,43 @@
 {
   "schema": 1,
   "id": "pumasi-agent",
-  "name": "Pumasi Agent",
+  "name": "푸마시 에이전트",
   "en": "Pumasi Agent",
   "category": "개발 도구",
   "symbol": "✦",
   "color": "#c0cfa5",
-  "summary": "Free AI models that keep going, and people who help",
-  "description": "A macOS, Windows and web app that connects free AI models from several providers, so when one hits its limit the next carries on. When an answer is not good enough, Pumasi mode posts a short request that other users can accept; their app solves it with their own free keys. Requests with personal details are refused, and answers are reviewed before you see them. It is a developer preview.",
+  "summary": "막힌 질문을 사용자끼리 나눠 맡아 풀어 주는 무료 AI 앱",
+  "description": "푸마시 에이전트는 사람들이 서로 일을 나눠 맡는 AI 앱입니다. 답이 마음에 들지 않으면 푸마시를 눌러 짧은 요청을 올리고, 다른 사용자가 수락하면 그 사람의 앱이 자기 무료 모델로 풀어 답을 보냅니다. 나도 남의 요청을 맡아 풀 수 있고, 도운 만큼 점수가 쌓입니다. 개인정보가 든 요청은 올라가지 않고, 받은 답은 내 앱이 검수한 뒤 보여 줍니다. 평소에는 여러 회사의 무료 모델을 이어 써서 한 모델이 한도에 걸리면 다음 모델이 답합니다. macOS와 Windows 앱, 웹에서 쓸 수 있는 개발자 미리보기입니다.",
   "features": [
-    "Carries on with the next free model at a limit",
-    "Pumasi mode: ask other users for help",
-    "Personal details are kept out of public requests",
-    "Answers from others are reviewed before shown",
-    "Focus depth: a second model checks calculations",
-    "A work log of finished steps on each answer",
-    "Code mode on desktop: edits files you approve",
-    "Optional GitHub sign-in on desktop",
-    "English and Korean, on macOS, Windows and the web"
+    "막힌 질문을 푸마시로 올려 다른 사용자에게 맡기기",
+    "다른 사람의 요청을 맡아 내 무료 모델로 풀어 주기",
+    "도우면 쌓이고 도움받으면 줄어드는 점수",
+    "개인정보가 든 요청은 올리기 전에 막기",
+    "다른 사용자가 보낸 답을 내 앱이 검수한 뒤 보기",
+    "한 모델이 한도에 걸리면 다음 무료 모델이 이어서 답하기",
+    "집중 모드에서 다른 모델이 따로 계산해 답 맞춰 보기",
+    "답마다 어떤 모델이 무엇을 했는지 남는 작업 기록",
+    "설치 앱에서 승인한 만큼만 파일을 고치는 코드 모드",
+    "한국어와 영어 화면"
   ],
   "status": "development",
   "links": [
     {
-      "platform": "source",
-      "url": "https://github.com/uiwwsw/pumasi-agent"
+      "platform": "web",
+      "url": "https://pumasi-agent.vercel.app/app/"
     },
     {
       "platform": "package",
       "url": "https://github.com/uiwwsw/pumasi-agent/releases/latest"
     },
     {
-      "platform": "web",
-      "url": "https://pumasi-agent.vercel.app"
+      "platform": "source",
+      "url": "https://github.com/uiwwsw/pumasi-agent"
     }
   ],
   "evidence": {
     "verifiedAt": "2026-12-02",
-    "note": "v0.2.8 published on GitHub Releases on 2026-12-01 (macOS arm64 and x64 signed and notarized, Windows EXE unsigned); its manifest marks it a preview and the README badge says developer preview, so status stays development. Web app live at pumasi-agent.vercel.app and /app (HTTP 200); the live bundle contains Focus and the work log. Team was replaced by Focus. Keyless internet search and reading a page named in the question are on main but not confirmed in the 0.2.8 desktop build, so they are left out."
+    "note": "Korean name follows the 0.2.7 changelog (푸마시 에이전트, feature 푸마시). Web app at /app/ returns 200 and its bundle contains 푸마시 하기, 요청 카드 받기, 자동으로 돕기, 집중 and the work log steps; code mode is desktop-only per README and present in 0.2.8. Desktop v0.2.8 on GitHub Releases (2026-12-01, macOS and Windows); README badge says developer preview, so status stays development. Team mode (lead and worker models) is not presented; it is a later feature. Internet search landed after 0.2.8 and is not in the web app, so it is left out."
   },
   "visibility": "public"
 }
