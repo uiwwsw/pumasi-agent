@@ -44,7 +44,7 @@ test("a named page is read once it is a public address; local ones are refused",
   const got = await readPage("example.com/post).", {
     fetchImpl: async (url: string) => page("<html><head><title>글 &amp; 제목</title></head><body><nav>메뉴</nav><p>본문입니다</p></body></html>", url),
   });
-  assert.deepEqual(got, { url: "https://example.com/post", title: "글 & 제목", text: "본문입니다" });
+  assert.deepEqual(got, { url: "https://example.com/post", title: "글 & 제목", text: "본문입니다", links: [] });
   await assert.rejects(readPage("http://192.168.0.1/admin", { fetchImpl: async () => page("x", "") }), /not a public page/);
   await assert.rejects(readPage("https://example.com/a", { fetchImpl: async () => page("<p>x</p>", "http://localhost/secret") }), /not a public page/);
   await assert.rejects(readPage("https://example.com/a.pdf", { fetchImpl: async (u: string) => page("%PDF", u, "application/pdf") }), /not a text page/);
@@ -93,4 +93,113 @@ test("a tool that needs a yes is not run for a model when nobody can be asked", 
   );
   assert.equal(ran, 0);
   assert.equal(r.text, "저장하지 못했습니다.");
+});
+
+test("a page its scripts draw is drawn in the app's browser, and its links come back", async () => {
+  const page = (body: string, url: string) => ({ ok: true, status: 200, url, headers: { get: () => "text/html" }, text: async () => body });
+  const drawn: string[] = [];
+  const render = async (url: string) => {
+    drawn.push(url);
+    const body = `<p>${"맥미니 M4 가격은 85만 원부터입니다. ".repeat(20)}</p><a href="/spec">사양</a><a href="http://10.0.0.1/">공유기</a>`;
+    return { url, title: "", html: `<html><head><title>맥미니</title></head><body>${body}</body></html>` };
+  };
+  const got = await readPage("https://shop.example.com/mac", {
+    fetchImpl: async (url: string) => page(`<html><body><div id="root"></div><script>app()</script></body></html>`, url),
+    render,
+  });
+  assert.deepEqual(drawn, ["https://shop.example.com/mac"]);
+  assert.match(got.text, /85만 원/);
+  assert.deepEqual(got.links, [{ text: "사양", url: "https://shop.example.com/spec" }]);
+  // A page named on its own is drawn even when fetching gave text, and the fuller one is used.
+  drawn.length = 0;
+  const full = await readPage("https://example.com/a", { fetchImpl: async (u: string) => page(`<p>${"글 ".repeat(210)}</p>`, u), render });
+  assert.deepEqual(drawn, ["https://example.com/a"]);
+  assert.match(full.text, /85만 원/);
+  drawn.length = 0;
+  const kept = await readPage("https://example.com/a", { fetchImpl: async (u: string) => page(`<p>${"긴 글 ".repeat(900)}</p>`, u), render });
+  assert.match(kept.text, /^긴 글/);
+  drawn.length = 0;
+  await readPage("https://example.com/b", { fetchImpl: async (u: string) => ({ ...page("", u), ok: false, status: 403 }), render });
+  assert.deepEqual(drawn, ["https://example.com/b"]);
+  // A local address is never drawn either.
+  await assert.rejects(readPage("http://127.0.0.1/", { render }), /not a public page/);
+  assert.deepEqual(drawn, ["https://example.com/b"]);
+});
+
+test("a model reads on by number: it searches, opens a result, and cites it by that number", async () => {
+  const users: string[] = [];
+  const fetchImpl = async (_url: string, init: any) => {
+    const user = String(JSON.parse(init.body).messages?.at(-1)?.content ?? "");
+    users.push(user);
+    if (user.includes("The app opened")) return reply("85만 원부터입니다 [2].");
+    if (user.includes("The app searched")) return reply("// OPEN: 2");
+    return reply("// SEARCH: 맥미니 가격");
+  };
+  const search = async (q: string) => ({
+    query: q,
+    results: [
+      { title: "뉴스", url: "https://news.example.com/a", snippet: "맥미니 출시" },
+      { title: "가게", url: "https://shop.example.com/mac", snippet: "맥미니" },
+    ],
+  });
+  const opened: string[] = [];
+  const open = {
+    ...toolbox.OPEN,
+    run: (arg: string, io: any) => {
+      const n = Number(arg);
+      const url = io.links[n - 1].url;
+      opened.push(url);
+      return Promise.resolve({ arg: url, reference: `[${n}] 가게\n${url}\n85만 원부터`, sources: [{ title: "가게", url }] });
+    },
+  };
+  const events: any[] = [];
+  const r = await run(
+    { text: "맥미니 얼마야?", context: [], model: "auto-free" },
+    { env, fetchImpl, stats: createStatsStore(), sleep: async () => {}, tools: [toolbox.searchWith(search), open], onProgress: (e: any) => events.push(e) },
+  );
+  assert.deepEqual(opened, ["https://shop.example.com/mac"]);
+  assert.equal(users.length, 3);
+  // While it still may read on, it is told how; the search results stay in front of it.
+  assert.match(users[1], /\/\/ OPEN: <number>/);
+  assert.match(users[2], /\[1\] 뉴스/);
+  assert.match(users[2], /85만 원부터/);
+  assert.ok(events.some((e) => e.state === "reading" && e.query === "https://shop.example.com/mac"));
+  assert.match(r.text, /^85만 원부터입니다 \[2\]\.\n\n찾아본 곳:\n\n1\. \[뉴스\]/);
+  assert.deepEqual(r.searched?.query, "맥미니 가격");
+});
+
+test("a model that keeps asking is made to answer after a few reads", async () => {
+  let asked = 0;
+  const users: string[] = [];
+  const fetchImpl = async (_url: string, init: any) => {
+    const user = String(JSON.parse(init.body).messages?.at(-1)?.content ?? "");
+    users.push(user);
+    if (user.includes("do not ask the app for anything else")) return reply("찾은 만큼으로 답합니다 [1].");
+    asked++;
+    return reply(`// SEARCH: 다른 말 ${asked}`);
+  };
+  const search = async (q: string) => ({ query: q, results: [{ title: q, url: `https://example.com/${encodeURIComponent(q)}`, snippet: "조금" }] });
+  const r = await run(
+    { text: "아무도 모르는 것", context: [], model: "auto-free" },
+    { env, fetchImpl, stats: createStatsStore(), sleep: async () => {}, tools: [toolbox.searchWith(search)] },
+  );
+  assert.equal(asked, 2);
+  assert.match(r.text, /^찾은 만큼으로 답합니다/);
+  assert.match(users.at(-1)!, /\[2\] 다른 말 2/);
+});
+
+test("asking for the same search again does not search again; it answers", async () => {
+  let searched = 0;
+  const fetchImpl = async (_url: string, init: any) => {
+    const user = String(JSON.parse(init.body).messages?.at(-1)?.content ?? "");
+    if (user.includes("do not ask the app for anything else")) return reply("있는 것으로 답합니다 [1].");
+    return reply("// SEARCH: vite 8.4.1 fixes");
+  };
+  const search = async (q: string) => (searched++, { query: q, results: [{ title: "a", url: "https://example.com/a", snippet: "x" }] });
+  const r = await run(
+    { text: "Vite 8.4.1에서 고쳐진 것", context: [], model: "auto-free" },
+    { env, fetchImpl, stats: createStatsStore(), sleep: async () => {}, tools: [toolbox.searchWith(search)] },
+  );
+  assert.equal(searched, 1);
+  assert.match(r.text, /^있는 것으로 답합니다/);
 });

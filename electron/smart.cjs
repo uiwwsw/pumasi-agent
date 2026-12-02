@@ -150,6 +150,14 @@ const partPrompt = (shared, part) =>
   [shared, part.text, part.note ? `(${part.note})` : ""].filter(Boolean).join("\n\n");
 
 /** One signal that fires when any of the given ones does; undefined when none is given. */
+// How many times one piece of work may search or open a page before it has to answer. Measured
+// with free models, a third read never helped, and the chance to read on made them wander off
+// from answers already in front of them: one look, then at most one more.
+const MAX_TOOL_STEPS = 2;
+// All that was gathered, as the model reads it. Past this, older material is cut to its start:
+// a free model's request failed outright when two full pages and a result list were sent.
+const GATHERED_CHARS = 12000;
+
 const anySignal = (...signals) => {
   const real = signals.filter(Boolean);
   return real.length > 1 ? AbortSignal.any(real) : real[0];
@@ -410,37 +418,82 @@ async function run(p, io = {}) {
   };
 
   /**
-   * The same work, with a tool when the model asks for one and the app has it (io.tools): an
+   * The same work, with tools when the model asks for them and the app has them (io.tools): an
    * internet search, opening a page. The model's request is one line; the app does it and asks
-   * again with the result. One tool per piece of work.
+   * again with everything gathered so far. A small model rarely finds the answer in the first
+   * result list, so it may read on, by number, a few times before it has to answer.
    */
   const usable = io.tools ?? (io.search ? [toolbox.searchWith(io.search)] : []);
   const researched = async (id, title, prompt, opts = {}) => {
     if (!usable.length) return together(id, title, prompt, opts);
-    const first = await together(id, title, `${prompt}\n\n${toolbox.offer(usable, new Date(now()))}`, opts);
-    const asked = first.incomplete ? null : toolbox.request(first.text, usable);
-    if (!asked || io.skipped?.(id)) return first;
-    const { tool } = asked;
-    onProgress({ stage: "part", id, title, state: tool.state, model: first.model, query: asked.arg });
-    let got = null;
-    try {
-      if (await toolbox.permitted(tool, asked.arg, io))
-        got = await tool.run(asked.arg, { signal: anySignal(io.signalFor?.(id) ?? io.signal, opts.signal) });
-    } catch (error) {
-      if (opts.signal?.aborted || io.signal?.aborted) throw Object.assign(error, { stopped: true });
+    let reply = await together(id, title, `${prompt}\n\n${toolbox.offer(usable, new Date(now()))}`, opts);
+    const gathered = [];
+    const sources = [];
+    const links = [];
+    let searched;
+    let opened;
+    let failed = null;
+    const done = new Set();
+    for (let step = 0; step < MAX_TOOL_STEPS; step++) {
+      const asked = reply.incomplete ? null : toolbox.request(reply.text, usable);
+      if (!asked || io.skipped?.(id)) break;
+      // The same search again finds the same pages: it answers from them instead.
+      const ask = `${asked.tool.name}:${asked.arg.toLowerCase().replace(/\s+/g, " ")}`;
+      if (done.has(ask)) break;
+      done.add(ask);
+      const { tool } = asked;
+      // A page asked for by number is shown by its address.
+      const byNumber = /^\[?(\d{1,3})\]?$/.exec(asked.arg);
+      const shown = (byNumber && links[Number(byNumber[1]) - 1]?.url) || asked.arg;
+      onProgress({ stage: "part", id, title, state: tool.state, model: reply.model, query: shown });
+      let got = null;
+      try {
+        if (await toolbox.permitted(tool, asked.arg, io))
+          got = await tool.run(asked.arg, { signal: anySignal(io.signalFor?.(id) ?? io.signal, opts.signal), question: prompt, links, render: io.render });
+      } catch (error) {
+        if (opts.signal?.aborted || io.signal?.aborted) throw Object.assign(error, { stopped: true });
+      }
+      // The request line was streamed as if it were the answer: clear it before the real one.
+      opts.onDelta?.("");
+      const arg = got?.arg ?? asked.arg;
+      const found = got?.sources ?? [];
+      if (tool.name === "search") searched ??= { query: arg, sources: [] };
+      else if (tool.name === "open") opened ??= { url: arg, sources: [] };
+      (tool.name === "search" ? searched : tool.name === "open" ? opened : null)?.sources.push(...found);
+      for (const x of found) if (!sources.some((y) => y.url === x.url)) sources.push(x);
+      if (!found.length) {
+        // Nothing gathered at all: answer without, and say it could not be checked.
+        if (!gathered.length) {
+          failed = tool;
+          break;
+        }
+        gathered.push(`${tool.failed}`);
+      } else gathered.push(toolbox.resultBlock(tool, arg, got.reference));
+      for (let k = 0; k < gathered.length - 1 && gathered.join("").length > GATHERED_CHARS; k++)
+        gathered[k] = `${gathered[k].slice(0, 1500)}\n…`;
+      if (gathered.join("").length > GATHERED_CHARS) gathered[gathered.length - 1] = gathered.at(-1).slice(0, GATHERED_CHARS - 1600 * (gathered.length - 1));
+      const left = MAX_TOOL_STEPS - step - 1;
+      reply = await together(id, title, `${prompt}\n\n${toolbox.resultNote(gathered, usable, left)}`, opts);
     }
-    // The request line was streamed as if it were the answer: clear it before the real one.
-    opts.onDelta?.("");
-    const arg = got?.arg ?? asked.arg;
-    const sources = got?.sources ?? [];
-    const mark = tool.name === "search" ? { searched: { query: arg, sources } } : { opened: { url: arg, sources } };
-    if (!sources.length) {
-      const plain = await together(id, title, `${prompt}\n\n${toolbox.failedNote(tool)}`, opts);
+    const mark = { ...(searched && { searched }), ...(opened && { opened }) };
+    if (failed) {
+      const plain = await together(id, title, `${prompt}\n\n${toolbox.failedNote(failed)}`, opts);
       return { ...plain, ...mark };
     }
-    const done = await together(id, title, `${prompt}\n\n${toolbox.resultNote(tool, arg, got.reference)}`, opts);
-    const list = sources.map((x, k) => `${k + 1}. [${x.title.replace(/[\[\]]/g, "")}](${x.url})`).join("\n");
-    return { ...done, text: `${done.text}\n\n${tr("찾아본 곳:")}\n\n${list}`, ...mark };
+    if (!gathered.length) return reply;
+    // Out of steps and still asking: it answers from what it has.
+    if (!reply.incomplete && toolbox.request(reply.text, usable)) {
+      opts.onDelta?.("");
+      reply = await together(id, title, `${prompt}\n\n${toolbox.resultNote(gathered, usable, 0)}`, opts);
+    }
+    if (!sources.length) return { ...reply, ...mark };
+    // Each source keeps the number the model cited it by; links it saw but never read are left out.
+    const nums = sources.map((x, k) => links.findIndex((l) => l.url === x.url) + 1 || k + 1);
+    const inOrder = nums.every((n, k) => n === k + 1);
+    const list = sources
+      .map((x, k) => `${inOrder ? `${k + 1}.` : `- [${nums[k]}]`} [${x.title.replace(/[\[\]]/g, "")}](${x.url})`)
+      .join("\n");
+    return { ...reply, text: `${reply.text}\n\n${tr("찾아본 곳:")}\n\n${list}`, ...mark };
   };
 
   // 2b comes first when the request still has to be looked at: answering starts at once, and a
