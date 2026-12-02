@@ -436,10 +436,10 @@ export function CodeWorkspace() {
                   type="button"
                   className="together-toggle"
                   disabled
-                  title={t("코드 모드에서는 아직 Pitch in을 쓸 수 없습니다.")}
+                  title={t("코드 모드에서는 아직 푸마시를 쓸 수 없습니다.")}
                 >
                   <Users size={14} />
-                  {t("Pitch in")}
+                  {t("푸마시")}
                 </button>
                 {busy ? (
                   <button className="send-button" aria-label={t("중지")} onClick={() => codeStore.stop()}>

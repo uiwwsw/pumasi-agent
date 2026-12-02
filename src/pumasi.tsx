@@ -15,7 +15,23 @@ const HOST_LABELS: Record<PumasiHost, string> = {
   google: "Gemini (Google AI Studio)",
 };
 
-export function PumasiPanel() {
+/** One thing that happened through Pumasi on this device, newest first. */
+export type PumasiHistoryItem = { kind: "gave" | "got"; title: string };
+
+/**
+ * Pumasi. part "home" is the page the sidebar opens: points, the requests waiting, helping by
+ * itself, signing in and what happened on this device. part "settings" is the rest: request
+ * cards, opening at login, which keys may be lent, the daily limit and the relay address.
+ */
+export function PumasiPanel({
+  part = "home",
+  history = [],
+  onSettings,
+}: {
+  part?: "home" | "settings";
+  history?: PumasiHistoryItem[];
+  onSettings?: () => void;
+} = {}) {
   const bridge = window.auroraAI?.pumasi;
   const [state, setState] = useState<PumasiState | null>(null);
   const [slots, setSlots] = useState<PumasiSlot[]>([]);
@@ -76,7 +92,7 @@ export function PumasiPanel() {
   if (!bridge) {
     return (
       <p className="small-copy">
-        {t("Pitch in은 데스크톱 앱에서만 쓸 수 있습니다.")}
+        {t("다른 사람을 돕는 일은 데스크톱 앱에서만 할 수 있습니다.")}
       </p>
     );
   }
@@ -191,31 +207,33 @@ export function PumasiPanel() {
     }
   };
 
-  return (
-    <section className="secret-settings pumasi-panel" aria-label={t("Pitch in")}>
-      <p className="small-copy">
-        {t(
-          "다른 사용자가 푸마시로 올린 요청을 내 앱이 내 무료 키로 풀어 답을 돌려줍니다. 요청이나 답에 개인정보나 내 컴퓨터 정보가 있으면 풀지도 보내지도 않습니다. 도운 만큼 점수가 쌓이고, 그 점수로 나도 요청합니다.",
+  if (part === "home")
+    return (
+      <section className="pumasi-panel pumasi-home" aria-label={t("푸마시")}>
+        <p className="pumasi-lead">
+          {t("다른 사람의 앱이 내 질문을 풀어 주고, 내 앱은 다른 사람의 질문을 풉니다. 도운 만큼 점수가 쌓이고, 그 점수로 도움을 받습니다.")}
+        </p>
+        {state?.error && (
+        <p className="secret-warning" role="alert">
+          {state.error}
+        </p>
+      )}
+        {state?.me && (
+          <dl className="pumasi-numbers">
+            <div>
+              <dt>{t("내 점수")}</dt>
+              <dd>{state.me.credits.toLocaleString()}</dd>
+            </div>
+            <div>
+              <dt>{t("도와준 요청")}</dt>
+              <dd>{state.me.helped.toLocaleString()}</dd>
+            </div>
+            <div>
+              <dt>{t("도움받는 데 쓴 점수")}</dt>
+              <dd>{state.me.used.toLocaleString()}</dd>
+            </div>
+          </dl>
         )}
-      </p>
-
-      <label className="setting-row">
-        <span>
-          <strong>{t("요청 카드 받기")}</strong>
-          <small>
-            {t("다른 사용자의 요청이 화면 오른쪽 위에 30초 동안 뜹니다. 수락을 눌러야 내 앱이 풉니다. 무료 키를 연결하면 이름 없는 기기 번호로 등록돼 보이기 시작합니다.")}
-          </small>
-        </span>
-        <input
-          type="checkbox"
-          aria-label={t("요청 카드 받기")}
-          checked={state?.notify !== false}
-          disabled={!state}
-          onChange={(e) => {
-            bridge.update({ notify: e.target.checked }).then(setState).catch(fail);
-          }}
-        />
-      </label>
       <label className="setting-row">
         <span>
           <strong>{t("자동으로 돕기")}</strong>
@@ -231,35 +249,6 @@ export function PumasiPanel() {
           onChange={(e) => void handleAuto(e.target.checked)}
         />
       </label>
-      {state && state.openAtLogin !== null && (
-        <label className="setting-row">
-          <span>
-            <strong>{t("로그인할 때 앱 열기")}</strong>
-            <small>{t("컴퓨터를 켜면 앱이 함께 열려, 따로 열지 않아도 돕기가 이어집니다.")}</small>
-          </span>
-          <input
-            type="checkbox"
-            aria-label={t("로그인할 때 앱 열기")}
-            checked={state.openAtLogin}
-            onChange={(e) => {
-              bridge.update({ openAtLogin: e.target.checked }).then(setState).catch(fail);
-            }}
-          />
-        </label>
-      )}
-
-      {state?.error && (
-        <p className="secret-warning" role="alert">
-          {state.error}
-        </p>
-      )}
-
-      {state?.me && (
-        <p className="small-copy">
-          {t("점수 {credits} · 도운 작업 {helped}개 · 쓴 토큰 {used}", state.me)}
-        </p>
-      )}
-
       {state && (
         <div className="setting-row pumasi-account">
           <span>
@@ -294,10 +283,9 @@ export function PumasiPanel() {
           )}
         </div>
       )}
-
       {state?.joined && (
         <>
-          <h4>{t("도움을 기다리는 작업")}</h4>
+          <h4>{t("지금 도움을 기다리는 요청")}</h4>
           <div className="secret-row">
             <div className="secret-form">
               <button type="button" onClick={handleRefresh}>
@@ -328,7 +316,7 @@ export function PumasiPanel() {
                     disabled={helping}
                     onClick={() => handleHelp(slot.slotId)}
                   >
-                    {slot.preview ? t("수락") : t("Pitch in")}
+                    {t("수락")}
                   </button>
                 </div>
               </div>
@@ -336,7 +324,6 @@ export function PumasiPanel() {
           )}
         </>
       )}
-
       {state && !state.joined && !needInvite && (
         <div className="secret-row">
           <div className="secret-head">
@@ -368,7 +355,66 @@ export function PumasiPanel() {
           </div>
         </form>
       )}
-
+        {history.length > 0 && (
+          <>
+            <h4>{t("이 기기에서 주고받은 것")}</h4>
+            <ol className="pumasi-history">
+              {history.slice(0, 8).map((h, i) => (
+                <li key={i}>
+                  <span>{h.kind === "gave" ? t("도와줌") : t("도움받음")}</span>
+                  <span>{h.title}</span>
+                </li>
+              ))}
+            </ol>
+          </>
+        )}
+        {onSettings && (
+          <button type="button" className="text-button" onClick={onSettings}>
+            {t("돕기 설정: 요청 카드, 빌려줄 키, 하루 한도")}
+          </button>
+        )}
+      {message && (
+        <p className="small-copy" role="status">
+          {message}
+        </p>
+      )}
+      </section>
+    );
+  return (
+    <section className="secret-settings pumasi-panel" aria-label={t("돕기")}>
+      <label className="setting-row">
+        <span>
+          <strong>{t("요청 카드 받기")}</strong>
+          <small>
+            {t("다른 사용자의 요청이 화면 오른쪽 위에 30초 동안 뜹니다. 수락을 눌러야 내 앱이 풉니다. 무료 키를 연결하면 이름 없는 기기 번호로 등록돼 보이기 시작합니다.")}
+          </small>
+        </span>
+        <input
+          type="checkbox"
+          aria-label={t("요청 카드 받기")}
+          checked={state?.notify !== false}
+          disabled={!state}
+          onChange={(e) => {
+            bridge.update({ notify: e.target.checked }).then(setState).catch(fail);
+          }}
+        />
+      </label>
+      {state && state.openAtLogin !== null && (
+        <label className="setting-row">
+          <span>
+            <strong>{t("로그인할 때 앱 열기")}</strong>
+            <small>{t("컴퓨터를 켜면 앱이 함께 열려, 따로 열지 않아도 돕기가 이어집니다.")}</small>
+          </span>
+          <input
+            type="checkbox"
+            aria-label={t("로그인할 때 앱 열기")}
+            checked={state.openAtLogin}
+            onChange={(e) => {
+              bridge.update({ openAtLogin: e.target.checked }).then(setState).catch(fail);
+            }}
+          />
+        </label>
+      )}
       <h4>{t("빌려줄 무료 키")}</h4>
       <p className="small-copy">
         {t(
@@ -425,7 +471,7 @@ export function PumasiPanel() {
 
       <div className="secret-row">
         <label className="secret-head" htmlFor="pumasi-server">
-          <strong>{t("Pitch in 서버")}</strong>
+          <strong>{t("중계 서버")}</strong>
         </label>
         <div className="secret-form">
           <input

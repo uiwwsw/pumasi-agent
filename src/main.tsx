@@ -50,7 +50,17 @@ import {
   type Completion,
 } from "./routing";
 import { SecretSettings } from "./secrets";
-import { PumasiPanel } from "./pumasi";
+
+type SettingsTab = "keys" | "answer" | "tools" | "help" | "screen" | "chats";
+const SETTINGS_TABS: { id: SettingsTab; name: () => string }[] = [
+  { id: "keys", name: () => t("AI 키") },
+  { id: "answer", name: () => t("답하는 방식") },
+  { id: "tools", name: () => t("인터넷과 도구") },
+  { id: "help", name: () => t("돕기") },
+  { id: "screen", name: () => t("화면") },
+  { id: "chats", name: () => t("대화 저장") },
+];
+import { PumasiPanel, type PumasiHistoryItem } from "./pumasi";
 import { CodeWorkspace } from "./code-view";
 import { CodeChatList } from "./code-list";
 import { codeStore } from "./code-store";
@@ -283,6 +293,12 @@ function App() {
   const [dialog, setDialog] = useState<
     "settings" | "pumasi" | "help" | null
   >(null);
+  // Which part of settings is open. Opening settings from elsewhere may name one.
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>("keys");
+  const openSettings = (tab: SettingsTab = "keys") => {
+    setSettingsTab(tab);
+    setDialog("settings");
+  };
   // Pumasi mode: the user's model writes a short public request from the question, the user
   // approves it, and then it waits for another user to accept and their app to answer.
   const [help, setHelp] = useState<{
@@ -311,6 +327,21 @@ function App() {
   const [showModels, setShowModels] = useState(0);
   // What the user has to spend on help: earned by helping others, spent by asking.
   const [points, setPoints] = useState<{ joined: boolean; credits?: number; helpers?: number; watching?: number; account?: string } | null>(null);
+  // The sidebar's Pumasi row shows the points: read them at start, and again whenever a window
+  // closes or a request finishes, since either may have changed them.
+  const helpWaiting = !!help?.waiting;
+  useEffect(() => {
+    const bridge = window.auroraAI?.pumasi;
+    if (!bridge || dialog || helpWaiting) return;
+    let live = true;
+    bridge
+      .state()
+      .then((st) => live && setPoints({ joined: st.joined, credits: st.me?.credits, helpers: st.me?.helpers, watching: st.me?.watching, account: st.me?.account }))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [dialog, helpWaiting]);
   const openHelp = (question: string) => {
     if (help?.waiting) return setNotice(t("이미 도움을 요청하는 중입니다."));
     const bridge = window.auroraAI?.pumasi;
@@ -1015,6 +1046,21 @@ function App() {
       t("작업 묶음을 복원했습니다. 새 요청의 문맥에는 자동 포함하지 않습니다."),
     );
   }
+  // Settings, one part at a time. Parts that cannot work here (the web) are left out.
+  const canHelp = !!window.auroraAI?.pumasi && !window.auroraAI.pumasi.askOnly;
+  const settingsTabs = SETTINGS_TABS.filter(
+    (x) => (x.id !== "tools" || !!window.auroraAI?.canSearch) && (x.id !== "help" || canHelp),
+  );
+  // What went through Pumasi on this device: requests answered for others, answers received.
+  const pumasiHistory: PumasiHistoryItem[] = workspace.bundles
+    .flatMap((b): PumasiHistoryItem[] =>
+      b.pumasi
+        ? [{ kind: "gave", title: b.title }]
+        : b.messages.some((m) => m.pumasi)
+          ? [{ kind: "got", title: b.title }]
+          : [],
+    )
+    .reverse();
   // No key that can answer yet: show the key setup instead of a message box that cannot work.
   const needsKey =
     routing.live &&
@@ -1152,19 +1198,7 @@ function App() {
         )}
         <div className="sidebar-bottom">
           {/* Pumasi is what the app is for: its state is always in view, not inside settings. */}
-          <button
-            className="account pumasi-status"
-            onClick={() => {
-              setDialog("settings");
-              // Straight to the Pumasi part of settings, opened.
-              setTimeout(() => {
-                const part = document.getElementById("settings-pumasi") as HTMLDetailsElement | null;
-                if (!part) return;
-                part.open = true;
-                part.scrollIntoView({ block: "start" });
-              }, 60);
-            }}
-          >
+          <button className="account pumasi-status" onClick={() => setDialog("pumasi")}>
             <PumasiMark size={18} />
             <span>
               <strong>{getLang() === "en" ? "Pumasi" : "푸마시"}</strong>
@@ -1587,7 +1621,7 @@ function App() {
           }}
         >
           <section
-            className="modal"
+            className={`modal${dialog === "settings" ? " settings-modal" : ""}`}
             ref={modal}
             tabIndex={-1}
             role="dialog"
@@ -1596,7 +1630,7 @@ function App() {
           >
             <header>
               <h2 id="dialog-title">
-                {dialog === "pumasi" ? t("Pitch in") : dialog === "help" ? t("푸마시") : t("설정")}
+                {dialog === "settings" ? t("설정") : t("푸마시")}
               </h2>
               <button
                 className="icon-button"
@@ -1711,12 +1745,12 @@ function App() {
               )
             ) : dialog === "pumasi" ? (
               window.auroraAI?.pumasi && !window.auroraAI.pumasi.askOnly ? (
-                <PumasiPanel />
+                <PumasiPanel part="home" history={pumasiHistory} onSettings={() => openSettings("help")} />
               ) : (
                 <div className="desktop-only">
                   <p>
                     {t(
-                      "Pitch in은 데스크톱 앱에서만 쓸 수 있습니다. 다른 사람의 작업을 받아 푸는 일은 앱이 켜져 있는 동안 내 컴퓨터에서 돌아갑니다.",
+                      "다른 사람의 요청을 받아 푸는 일은 데스크톱 앱에서만 할 수 있습니다. 앱이 켜져 있는 동안 내 컴퓨터에서 돌아갑니다. 웹에서는 답 아래의 “푸마시 하기”로 도움을 요청할 수 있습니다.",
                     )}
                   </p>
                   <a
@@ -1731,7 +1765,23 @@ function App() {
                 </div>
               )
             ) : (
-              <>
+              <div className="settings-layout">
+                <nav className="settings-nav" aria-label={t("설정 항목")}>
+                  {settingsTabs.map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      aria-current={settingsTab === tab.id ? "page" : undefined}
+                      onClick={() => setSettingsTab(tab.id)}
+                    >
+                      {tab.name()}
+                    </button>
+                  ))}
+                  <p className="app-version">{appName()} {__APP_VERSION__}</p>
+                </nav>
+                <div className="settings-body">
+                  <h3>{settingsTabs.find((x) => x.id === settingsTab)?.name()}</h3>
+                  {settingsTab === "keys" && (
                 <SecretSettings
                   status={providerStatus}
                   onChanged={() => void refreshStatus()}
@@ -1740,29 +1790,12 @@ function App() {
                     setShowModels((n) => n + 1);
                   }}
                 />
-                {window.auroraAI?.pumasi && !window.auroraAI.pumasi.askOnly && (
-                  <details className="routing-settings" id="settings-pumasi">
-                    <summary>
-                      {t("다른 사용자 돕기")}
-                      <small>
-                        {waitingRequests > 0
-                          ? t("수락을 기다리는 요청 {n}개", { n: waitingRequests })
-                          : t("다른 사용자의 요청을 내 무료 키로 풀고 점수를 모읍니다.")}
-                      </small>
-                    </summary>
-                    <PumasiPanel />
-                  </details>
-                )}
-                <details className="routing-settings">
-                  <summary>
-                    {t("고급: 모델")}
-                    <small>
-                      {t("그대로 두면 알아서 고릅니다. 무료 모델이 먼저 답하고, 무료 한도가 모두 막히면 넣어 둔 유료 키를 씁니다.")}
-                    </small>
-                  </summary>
-                  <p className="small-copy">
-                    {t("답할 모델은 입력창 아래 메뉴의 \"모델 고르기\"에서 정합니다. 여기서는 자동일 때 쓰는 순서를 정합니다.")}
-                  </p>
+                  )}
+                  {settingsTab === "answer" && (
+                    <>
+                      <p className="small-copy">
+                        {t("그대로 두면 알아서 고릅니다. 무료 모델이 먼저 답하고, 무료 한도가 모두 막히면 넣어 둔 유료 키를 씁니다. 한 번에 한 모델만 쓰려면 입력창 아래 메뉴의 “모델 고르기”에서 고릅니다.")}
+                      </p>
                   {routing.lead === "auto-free" && (
                     <div className="setting-row lead-order">
                       <span>
@@ -1817,15 +1850,26 @@ function App() {
                       )}
                     </div>
                   )}
-                  <p className="small-copy">
-                    {t("OpenAI 키 {openai} · Claude 키 {anthropic} · Gemini 키 {gemini} · 무료 제공자 {compat}. 키는 아래 API 키에서 넣거나 환경 변수로 줄 수 있습니다. 모델 접근 권한은 실제 호출 시 확인됩니다. 모델 설정은 대화 저장과 별도로 이 기기에 유지됩니다.", {
-                      openai: providerStatus.openai ? t("감지됨 (미검증)") : t("없음"),
-                      anthropic: providerStatus.anthropic ? t("감지됨 (미검증)") : t("없음"),
-                      gemini: providerStatus.gemini ? t("감지됨 (미검증)") : t("없음"),
-                      compat: providerStatus.compat ? t("연결됨 (미검증)") : t("없음"),
-                    })}
-                  </p>
-                </details>
+                    </>
+                  )}
+                  {settingsTab === "tools" && (
+                  <label className="setting-row">
+                    <span>
+                      <strong>{t("인터넷 검색")}</strong>
+                      <small>
+                        {t("모델이 모르거나 바뀌었을 수 있는 내용이면 앱이 검색해서 답하고, 질문에 적은 웹 주소는 열어서 읽습니다. 검색어만 검색 사이트(DuckDuckGo)로 가고, 답에 찾아본 곳을 붙입니다.")}
+                      </small>
+                    </span>
+                    <input
+                      type="checkbox"
+                      checked={routing.webSearch !== false}
+                      onChange={(e) => setRouting((r) => ({ ...r, webSearch: e.target.checked }))}
+                    />
+                  </label>
+                  )}
+                  {settingsTab === "help" && <PumasiPanel part="settings" />}
+                  {settingsTab === "screen" && (
+                    <>
                 <label className="setting-row">
                   <span>
                     <strong>{t("화면 언어")}</strong>
@@ -1846,6 +1890,24 @@ function App() {
                 </label>
                 <label className="setting-row">
                   <span>
+                    <strong>{t("화면 테마")}</strong>
+                    <small>{t("이 기기에 기억합니다.")}</small>
+                  </span>
+                  <select
+                    aria-label={t("화면 테마")}
+                    value={theme}
+                    onChange={(e) => setTheme(e.target.value)}
+                  >
+                    <option value="light">{t("라이트")}</option>
+                    <option value="dark">{t("다크")}</option>
+                  </select>
+                </label>
+                    </>
+                  )}
+                  {settingsTab === "chats" && (
+                    <>
+                <label className="setting-row">
+                  <span>
                     <strong>{t("대화 방식")}</strong>
                     <small>
                       {t("이어 쓰기는 대화 하나를 계속 이어 갑니다. 나눠 쓰기는 새 대화를 직접 만들어 나눕니다. 바꿔도 대화는 지워지지 않습니다.")}
@@ -1864,35 +1926,6 @@ function App() {
                 </label>
                 <label className="setting-row">
                   <span>
-                    <strong>{t("화면 테마")}</strong>
-                    <small>{t("이 기기에 기억합니다.")}</small>
-                  </span>
-                  <select
-                    aria-label={t("화면 테마")}
-                    value={theme}
-                    onChange={(e) => setTheme(e.target.value)}
-                  >
-                    <option value="light">{t("라이트")}</option>
-                    <option value="dark">{t("다크")}</option>
-                  </select>
-                </label>
-                {window.auroraAI?.canSearch && (
-                  <label className="setting-row">
-                    <span>
-                      <strong>{t("인터넷 검색")}</strong>
-                      <small>
-                        {t("모델이 모르거나 바뀌었을 수 있는 내용이면 앱이 검색해서 답하고, 질문에 적은 웹 주소는 열어서 읽습니다. 검색어만 검색 사이트(DuckDuckGo)로 가고, 답에 찾아본 곳을 붙입니다.")}
-                      </small>
-                    </span>
-                    <input
-                      type="checkbox"
-                      checked={routing.webSearch !== false}
-                      onChange={(e) => setRouting((r) => ({ ...r, webSearch: e.target.checked }))}
-                    />
-                  </label>
-                )}
-                <label className="setting-row">
-                  <span>
                     <strong>{t("이 기기에 대화 저장")}</strong>
                     <small>
                       {t("끄면 저장 사본을 지웁니다. 현재 창의 대화는 유지됩니다.")}
@@ -1906,8 +1939,10 @@ function App() {
                     }
                   />
                 </label>
-                <p className="app-version">{appName()} {__APP_VERSION__}</p>
-              </>
+                    </>
+                  )}
+                </div>
+              </div>
             )}
           </section>
         </div>

@@ -33,11 +33,12 @@ try {
     await editor.fill(text);
     await page.getByRole("button", { name: "보내기", exact: true }).click();
   };
-  const settings = async () => {
+  const settings = async (part) => {
     // The usage panel starts closed after each load.
     if (!(await page.getByLabel("사용량", { exact: true }).isVisible()))
       await page.getByRole("button", { name: "사용량 패널 전환", exact: true }).click();
     await page.getByRole("button", { name: "설정", exact: true }).click();
+    if (part) await page.locator(".settings-nav").getByRole("button", { name: part, exact: true }).click();
   };
   const close = () =>
     page.getByRole("button", { name: "닫기", exact: true }).click();
@@ -66,8 +67,13 @@ try {
   await settings();
   // The running version is shown, and it is the one in package.json.
   await expect(page.locator(".app-version")).toHaveText(`푸마시 에이전트 ${JSON.parse(await readFile("package.json", "utf8")).version}`);
-  await page.locator("summary", { hasText: "고급: 모델" }).click();
-  await expect(page.getByText("답할 모델은 입력창 아래 메뉴의", { exact: false })).toBeVisible();
+  // Settings show one part at a time, picked on the left.
+  const nav = page.locator(".settings-nav");
+  await expect(nav.getByRole("button")).toHaveText(["AI 키", "답하는 방식", "인터넷과 도구", "돕기", "화면", "대화 저장"]);
+  await nav.getByRole("button", { name: "답하는 방식" }).click();
+  await expect(nav.getByRole("button", { name: "답하는 방식" })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByText("그대로 두면 알아서 고릅니다.", { exact: false })).toBeVisible();
+  await expect(page.getByText("모델 순서", { exact: true })).toBeVisible();
   await expect(page.getByText("실제 API 사용", { exact: true })).toHaveCount(0);
   await page.screenshot({ path: "artifacts/aurora-model-settings.png" });
   await close();
@@ -249,7 +255,7 @@ try {
     }));
   });
   // Saving, legacy sessions and search. The installed app saves on this device from the start.
-  await settings();
+  await settings("대화 저장");
   await expect(page.locator("label", { hasText: "이 기기에 대화 저장" }).locator("input")).toBeChecked();
   await page.getByLabel("대화 방식", { exact: true }).selectOption("legacy");
   await close();
@@ -270,8 +276,9 @@ try {
   await page.getByLabel("대화 검색", { exact: true }).fill("");
   await expect(page.locator(".chat-item")).toHaveCount(2);
   await page.screenshot({ path: "artifacts/aurora-legacy.png" });
-  await settings();
+  await settings("대화 저장");
   await page.getByLabel("대화 방식", { exact: true }).selectOption("auto");
+  await page.locator(".settings-nav").getByRole("button", { name: "화면", exact: true }).click();
   await page.getByLabel("화면 테마").selectOption("dark");
   await close();
   await expect(page.locator(".message")).toHaveCount(6);
@@ -279,11 +286,11 @@ try {
   // Saved conversations survive a reload.
   await page.reload();
   await expect(page.locator(".message")).toHaveCount(6);
-  await settings();
+  await settings("대화 저장");
   await page.getByLabel("대화 방식", { exact: true }).selectOption("legacy");
   await close();
   await expect(page.locator(".chat-item")).toHaveCount(2);
-  await settings();
+  await settings("대화 저장");
   await page.getByLabel("대화 방식", { exact: true }).selectOption("auto");
   await close();
   await page.setViewportSize({ width: 900, height: 700 });
@@ -292,7 +299,7 @@ try {
     await page.evaluate(() => document.documentElement.scrollWidth > innerWidth),
   ).toBe(false);
   // Turning saving off clears the stored copy.
-  await settings();
+  await settings("대화 저장");
   await page.getByText("이 기기에 대화 저장", { exact: true }).click();
   await close();
   await page.reload();

@@ -222,11 +222,22 @@ try {
   await asker.app.evaluate(() => (globalThis.reviewReply = { fits: true, sound: true, harmful: false, calc: true, final: "391" }));
 
   // Helping automatically: the helper turns the switch on in settings and touches nothing else.
-  await helper.page.locator(".account:not(.pumasi-status)").click();
-  await helper.page.locator("summary", { hasText: "다른 사용자 돕기" }).click();
+  // Pumasi in the sidebar opens its own page, not settings; its settings are one link away.
+  await helper.page.locator(".account.pumasi-status").click();
+  await expect(helper.page.locator(".pumasi-home .pumasi-numbers")).toContainText("내 점수");
+  await helper.page.getByRole("button", { name: "돕기 설정: 요청 카드, 빌려줄 키, 하루 한도" }).click();
+  await expect(helper.page.locator('.settings-nav [aria-current="page"]')).toHaveText("돕기");
   await expect(helper.page.getByLabel("요청 카드 받기")).toBeChecked();
+  await helper.page.getByRole("dialog").getByRole("button", { name: "닫기", exact: true }).click();
+  await helper.page.locator(".account.pumasi-status").click();
   await helper.page.getByLabel("자동으로 돕기").click();
   await expect(helper.page.getByLabel("자동으로 돕기")).toBeChecked();
+  await helper.page.screenshot({ path: "artifacts/pumasi-home.png" });
+  // Once a window closes, the sidebar shows the points instead of the invitation.
+  await helper.page.getByRole("dialog").getByRole("button", { name: "닫기", exact: true }).click();
+  // Reading the points goes through the relay, which can be slow while the app is helping.
+  await expect(helper.page.locator(".account.pumasi-status")).toContainText("내 점수", { timeout: 20000 });
+  await helper.page.locator(".account.pumasi-status").click();
   // Within a round or two the asker is told a helper is there, and sees their points.
   await expect.poll(async () => (await state(asker)).me.helpers, { timeout: 40000 }).toBe(1);
   await openRequest();
