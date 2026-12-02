@@ -370,7 +370,11 @@ export interface AIBridge {
     /** watch: the list is being shown to the user as cards, which the relay tells askers about. */
     open(watch?: boolean): Promise<PumasiSlot[]>;
     /** request and text come back for a public request: what was asked and what this app sent. */
-    help(slotId: string): Promise<{ tokens: number; request?: string; text?: string }>;
+    help(slotId: string): Promise<{ tokens: number; slot?: string; request?: string; text?: string }>;
+    /** How the answers this person gave were rated, by slot. */
+    given?(): Promise<{ slot: string; rating: 1 | -1 | 0 }[]>;
+    /** Read one public web page (desktop app). */
+    readPage?(url: string): Promise<{ url: string; title: string; text: string }>;
     onProgress(fn: (e: PumasiProgress) => void): () => void;
     /** The user's model writes the public request; blocked says why it may not be posted. */
     prepare(payload: { question: string; context?: string }): Promise<{ text?: string; blocked?: string }>;

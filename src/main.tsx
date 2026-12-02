@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
-  Activity,
   Square,
   Paperclip,
   FileText,
@@ -54,6 +53,7 @@ import {
 } from "./routing";
 import { SecretSettings } from "./secrets";
 import { ProfileCard } from "./profile-card";
+import { SidePanel, type PanelTab } from "./side-panel";
 import { GitHubMark } from "./github-mark";
 
 type SettingsTab = "keys" | "answer" | "tools" | "help" | "screen" | "chats";
@@ -275,15 +275,13 @@ function App() {
   // The answer so far while it streams in.
   const [streamed, setStreamed] = useState("");
   // Tokens the provider reported for the last answer. Nothing is guessed before sending.
-  const [lastUsage, setLastUsage] = useState<{
-    model: string;
-    input: number;
-    output: number;
-  } | null>(null);
+
   const [sidebar, setSidebar] = useState(
     () => !window.matchMedia("(max-width: 680px)").matches,
   );
   const [usageOpen, setUsageOpen] = useState(false);
+  // Which part of the side panel is open: Pumasi first.
+  const [panelTab, setPanelTab] = useState<PanelTab>("pumasi");
   useEffect(() => {
     const media = window.matchMedia("(max-width: 680px)");
     const collapse = () => {
@@ -335,7 +333,7 @@ function App() {
   // Counts up to open the model list under the message box from elsewhere (settings).
   const [showModels, setShowModels] = useState(0);
   // What the user has to spend on help: earned by helping others, spent by asking.
-  const [points, setPoints] = useState<{ joined: boolean; credits?: number; helpers?: number; watching?: number; account?: string } | null>(null);
+  const [points, setPoints] = useState<{ joined: boolean; credits?: number; helpers?: number; watching?: number; account?: string; likes?: number; dislikes?: number } | null>(null);
   // Rate an answer received through Pumasi. Pressing the same one again takes it back.
   const rateAnswer = (message: Message, value: 1 | -1) => {
     const slot = message.from?.slot;
@@ -357,8 +355,8 @@ function App() {
       setNotice(plainError(error));
     });
   };
-  // The sidebar's Pumasi row shows the points: read them at start, and again whenever a window
-  // closes or a request finishes, since either may have changed them.
+  // The sidebar's Pumasi row and the side panel show the points: read them at start, and again
+  // whenever a window closes, a request finishes or the side panel opens.
   const helpWaiting = !!help?.waiting;
   useEffect(() => {
     const bridge = window.auroraAI?.pumasi;
@@ -366,12 +364,12 @@ function App() {
     let live = true;
     bridge
       .state()
-      .then((st) => live && setPoints({ joined: st.joined, credits: st.me?.credits, helpers: st.me?.helpers, watching: st.me?.watching, account: st.me?.account }))
+      .then((st) => live && setPoints({ joined: st.joined, credits: st.me?.credits, helpers: st.me?.helpers, watching: st.me?.watching, account: st.me?.account, likes: st.me?.likes, dislikes: st.me?.dislikes }))
       .catch(() => {});
     return () => {
       live = false;
     };
-  }, [dialog, helpWaiting]);
+  }, [dialog, helpWaiting, usageOpen]);
   const openHelp = (question: string) => {
     if (help?.waiting) return setNotice(t("이미 도움을 요청하는 중입니다."));
     const bridge = window.auroraAI?.pumasi;
@@ -382,7 +380,7 @@ function App() {
     const mine = (h: typeof help) => (h && h.question === question && !h.waiting ? h : null);
     const start = async () => {
       const st = await bridge.state().catch(() => null);
-      if (st) setPoints({ joined: st.joined, credits: st.me?.credits, helpers: st.me?.helpers, watching: st.me?.watching, account: st.me?.account });
+      if (st) setPoints({ joined: st.joined, credits: st.me?.credits, helpers: st.me?.helpers, watching: st.me?.watching, account: st.me?.account, likes: st.me?.likes, dislikes: st.me?.dislikes });
       // Asking is for people signed in with GitHub, in the app and on the web.
       if (!st?.me?.account) {
         setHelp((h) => (mine(h) ? { ...h!, writing: false, needLogin: true } : h));
@@ -408,7 +406,7 @@ function App() {
   // Whether Pumasi mode was used in this window: the moment signing in starts to matter.
   const [pumasiUsed, setPumasiUsed] = useState(false);
   /** A request this app answered for someone else becomes a conversation of its own. */
-  const keepAnswered = (done: { request: string; text: string; tokens: number; by?: string }) => {
+  const keepAnswered = (done: { request: string; text: string; tokens: number; by?: string; slot?: string }) => {
     setPumasiUsed(true);
     const id = crypto.randomUUID();
     const chat = {
@@ -424,18 +422,16 @@ function App() {
           text: done.text,
           live: true,
           how: [t("이 요청에 내 앱이 답함"), t("토큰 {n}", { n: done.tokens.toLocaleString() })].join(" · "),
-          from: done.by ? { by: done.by } : {},
+          from: { ...(done.by ? { by: done.by } : {}), ...(done.slot ? { gave: done.slot } : {}) },
         },
       ],
     };
-    setWorkspace((w) =>
-      w.mode === "legacy"
-        ? { ...w, legacyChats: [...w.legacyChats, chat] }
-        : { ...w, bundles: [...w.bundles, { ...chat, status: "grouped" as const }] },
-    );
-    if (workspace.mode === "legacy") setLegacyId(id);
+    // Kept with the other bundles in either conversation mode, out of the model's context.
+    setWorkspace((w) => ({ ...w, bundles: [...w.bundles, { ...chat, status: "grouped" as const }] }));
     setFilter("current");
-    setTimeout(() => document.getElementById(`bundle-${id}`)?.scrollIntoView({ block: "start" }), 50);
+    // Answers given are kept in the side panel, not in the conversation.
+    setPanelTab("pumasi");
+    setUsageOpen(true);
   };
   // Chat: questions and answers. Code: work on files in one folder (beta).
   const [appMode, setAppMode] = useState<"chat" | "code">(() => {
@@ -513,7 +509,7 @@ function App() {
   const end = useRef<HTMLDivElement>(null);
   const auto = workspace.mode === "auto";
   const legacyChat = workspace.legacyChats.find((c) => c.id === legacyId);
-  const visible = workspace.bundles.filter((b) =>
+  const visible = workspace.bundles.filter((b) => !b.pumasi).filter((b) =>
     filter === "current"
       ? b.status === "active" || b.status === "grouped"
       : b.status === filter,
@@ -690,6 +686,7 @@ function App() {
     let team: TeamResult | null = null;
     let how = "";
     let trail: ReturnType<typeof trailOf>;
+    let sources: { title: string; url: string }[] = [];
     if (routing.live && routing.team && routing.pumasi && window.auroraAI?.team) {
       busyRef.current = true;
       setBusy(true);
@@ -845,8 +842,10 @@ function App() {
             depth: p.modelId === "auto-free" ? routing.depth : undefined,
             search: routing.webSearch !== false,
           });
-          // How it was produced and how long it took.
-          how = `${howLine(r)} · ${clock(Date.now() - askedAt)}`;
+          // How it was produced, how long it took and what it cost.
+          const spent = r.usage.route.out + r.usage.work.out + r.usage.check.out + r.usage.route.in + r.usage.work.in + r.usage.check.in;
+          how = [howLine(r), clock(Date.now() - askedAt), spent ? t("토큰 {n}", { n: spent.toLocaleString() }) : ""].filter(Boolean).join(" · ");
+          sources = [...(r.searched?.sources ?? []), ...(r.opened?.sources ?? [])].slice(0, 10);
           // The steps as they happened, then who did which part.
           const steps = [...logTrail(runRef.current), ...(trailOf(r) ?? [])];
           trail = steps.length ? steps : undefined;
@@ -885,18 +884,7 @@ function App() {
         setBusy(false);
       }
     }
-    if (
-      completion &&
-      typeof completion.inputTokens === "number" &&
-      typeof completion.outputTokens === "number"
-    )
-      setLastUsage({
-        model: team
-          ? t("팀 합계")
-          : modelById(completion.modelId ?? p.modelId).name,
-        input: completion.inputTokens,
-        output: completion.outputTokens,
-      });
+
     const next = [
       {
         id: crypto.randomUUID(),
@@ -921,6 +909,7 @@ function App() {
         model: completion?.modelId ?? p.modelId,
         ...(how ? { how } : {}),
         ...(trail ? { trail } : {}),
+        ...(sources.length ? { sources } : {}),
       },
     ];
     const newId = crypto.randomUUID();
@@ -1306,7 +1295,7 @@ function App() {
             {appMode === "chat" && (
               <button
                 className="icon-button"
-                aria-label={t("사용량 패널 전환")}
+                aria-label={t("옆 패널 전환")}
                 aria-pressed={usageOpen}
                 onClick={() => setUsageOpen((v) => !v)}
               >
@@ -1580,79 +1569,20 @@ function App() {
         )}
       </main>
       {usageOpen && appMode === "chat" && (
-        <aside className="usage-panel" aria-label={t("사용량")}>
-          <div className="usage-heading">
-            <span>
-              <Activity size={16} />
-              {t("모델과 사용량")}
-            </span>
-            <button
-              className="icon-button"
-              aria-label={t("사용량 닫기")}
-              onClick={() => setUsageOpen(false)}
-            >
-              <X size={15} />
-            </button>
-          </div>
-          <div className="usage-scroll">
-            <div className="data-source">
-              <span className="source-dot" />
-              {routing.live
-                ? t("API 키 모드")
-                : t("미리보기 · API 호출 꺼짐")}
-            </div>
-            <section className="usage-card">
-              <div className="usage-card-title">
-                <span>{t("마지막 응답")}</span>
-              </div>
-              {lastUsage ? (
-                <>
-                  <div className="usage-number">
-                    {(lastUsage.input + lastUsage.output).toLocaleString()}
-                    <small>{t("토큰")}</small>
-                  </div>
-                  <p className="small-copy">
-                    {t("{model} · 입력 {input} / 출력 {output}. 제공자가 알려 준 숫자입니다.", {
-                      model: lastUsage.model,
-                      input: lastUsage.input.toLocaleString(),
-                      output: lastUsage.output.toLocaleString(),
-                    })}
-                  </p>
-                </>
-              ) : (
-                <p className="small-copy">
-                  {t("응답을 받으면 실제로 쓴 토큰이 여기에 나옵니다. 보내기 전에는 예상하지 않습니다.")}
-                </p>
-              )}
-            </section>
-            <div className="next-section">
-              <div>
-                <strong>{t("문맥")}</strong>
-                <p>
-                  {t("묶거나 보관한 작업은 다음 요청의")}
-                  <br />
-                  {t("문맥에서 제외합니다.")}
-                  <br />
-                  {t("현재 문맥 {count}개 메시지", { count: context().length })}
-                </p>
-              </div>
-            </div>
-            <button
-              className="usage-settings"
-              onClick={() => setDialog("settings")}
-            >
-              <Settings2 size={14} />
-              {t("설정")}
-              <ChevronRight size={14} />
-            </button>
-          </div>
-          <div className="panel-footer">
-            <span className="status-dot" />
-            {routing.live
-              ? t("키 감지는 접근 검증과 다릅니다")
-              : t("설정에서 내부·실행 모델 선택")}
-          </div>
-        </aside>
+        <SidePanel
+          tab={panelTab}
+          onTab={setPanelTab}
+          onClose={() => setUsageOpen(false)}
+          bundles={workspace.bundles}
+          messages={messages}
+          points={points}
+          onProfile={setProfileOf}
+          onJump={jump}
+          onAsk={(text) => {
+            setDraft(text);
+            document.querySelector<HTMLTextAreaElement>('textarea[aria-label="메시지"], textarea[aria-label="Message"]')?.focus();
+          }}
+        />
       )}
       {dialog && (
         <div

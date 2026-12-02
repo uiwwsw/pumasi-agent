@@ -720,6 +720,23 @@ else
       if (typeof slot !== "string" || !/^[\w-]{8,64}$/.test(slot) || ![1, -1, 0].includes(value)) throw new Error("bad rating");
       return pumasi().api("POST", `/v1/answers/${slot}/rate`, { value });
     });
+    ipcMain.handle("aurora:pumasi-given", async (event) => {
+      if (!authorized(event)) throw forbiddenError();
+      if (!pumasi().settings.get().joined) return [];
+      return (await pumasi().api("GET", "/v1/answers/given")).answers;
+    });
+    // The side panel's page reader: one public page the user typed, read the way the tool reads it.
+    ipcMain.handle("aurora:read-page", async (event, url) => {
+      if (!authorized(event)) throw forbiddenError();
+      if (typeof url !== "string" || url.length > 2000) throw new Error(tr("주소가 올바르지 않습니다."));
+      try {
+        return await require("./search.cjs").readPage(url);
+      } catch (error) {
+        throw new Error(
+          /not a public page/.test(error?.message) ? tr("내 컴퓨터나 내부 네트워크 주소는 읽지 않습니다.") : tr("이 페이지를 읽지 못했습니다."),
+        );
+      }
+    });
     // Someone's public card, by their GitHub name.
     ipcMain.handle("aurora:pumasi-profile", async (event, login) => {
       if (!authorized(event)) throw forbiddenError();

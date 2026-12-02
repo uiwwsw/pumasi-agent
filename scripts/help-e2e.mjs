@@ -179,12 +179,17 @@ try {
   await card.getByRole("button", { name: "수락" }).click();
   await expect(card).toContainText("답을 보냈습니다.", { timeout: 20000 });
 
-  // The helper keeps the request and what its app sent as a conversation marked Pumasi.
-  await expect(helper.page.locator(".bundle-heading .pumasi-tag")).toHaveText("푸마시");
-  await expect(helper.page.locator(".bundle-heading .pumasi-person").first()).toHaveText("@asker-kim");
-  await expect(helper.page.locator(".message.user").last()).toContainText("17 × 23을 계산해 주세요.");
-  await expect(helper.page.locator(".message.assistant").last()).toContainText("17 × 23 = 391");
-  await expect(helper.page.locator(".message.assistant").last()).toContainText("이 요청에 내 앱이 답함");
+  // The helper keeps the request and what its app sent in the side panel, not among its own
+  // conversations: who asked, what, and what was sent.
+  await expect(helper.page.locator(".side-panel")).toBeVisible();
+  await expect(helper.page.locator(".bundle-heading .pumasi-tag")).toHaveCount(0);
+  await helper.page.locator(".pumasi-log-switch").getByRole("tab", { name: /내가 도운 것 1/ }).click();
+  const given = helper.page.locator(".pumasi-log-list li").first();
+  await expect(given.locator(".pumasi-person")).toHaveText("@asker-kim");
+  await given.locator(".pumasi-log-question").click();
+  await expect(given.locator(".pumasi-log-detail")).toContainText("17 × 23을 계산해 주세요.");
+  await expect(given.locator(".pumasi-log-detail")).toContainText("17 × 23 = 391");
+  await helper.page.screenshot({ path: "artifacts/pumasi-given.png" });
 
   // The asker's conversation gets the answer after its own app reviewed it and worked the value
   // out again with a program.
@@ -207,6 +212,13 @@ try {
   await expect.poll(likes).toBe(0);
   await last.getByRole("button", { name: "좋아요", exact: true }).click();
   await expect.poll(likes).toBe(1);
+  // The asker's side panel lists the help received, with their rating.
+  await asker.page.getByRole("button", { name: "옆 패널 전환", exact: true }).click();
+  const received = asker.page.locator(".pumasi-log-list li").first();
+  await expect(received.locator(".pumasi-person")).toHaveText("@helper-lee");
+  await expect(received.locator(".is-rated")).toHaveCount(1);
+  await asker.page.screenshot({ path: "artifacts/pumasi-received.png" });
+  await asker.page.getByRole("button", { name: "옆 패널 닫기", exact: true }).click();
   await expect(last).toContainText("검수 통과, 다시 계산해 같은 값");
   // The answer carries what happened on the way: posted, accepted, reviewed.
   await expect(last).toHaveClass(/from-pumasi/);

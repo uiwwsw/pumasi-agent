@@ -19,8 +19,13 @@ export type Message = {
   files?: Attachment[];
   /** Another user's app produced this answer (Pumasi mode). */
   pumasi?: boolean;
-  /** Who it went to or came from through Pumasi: slot is set on an answer received, for rating. */
-  from?: { slot?: string; by?: string };
+  /**
+   * Who it went to or came from through Pumasi. slot: an answer received, which the user can rate.
+   * gave: an answer this app sent, whose rating the asker may give later.
+   */
+  from?: { slot?: string; by?: string; gave?: string };
+  /** The pages a search or a page read used for this answer. */
+  sources?: { title: string; url: string }[];
   /** The asker's rating of an answer received through Pumasi. */
   rating?: 1 | -1;
 };

@@ -1,4 +1,7 @@
 {
+  "주소가 올바르지 않습니다.": "That address is not valid.",
+  "내 컴퓨터나 내부 네트워크 주소는 읽지 않습니다.": "Addresses on your computer or network are not read.",
+  "이 페이지를 읽지 못했습니다.": "This page could not be read.",
   "요청 형식 또는 출력 한도가 올바르지 않습니다.": "Invalid request format or output limit.",
   "전송할 문맥이 너무 큽니다. 이전 작업을 묶거나 보관한 뒤 다시 검토해 주세요.": "The context to send is too large. Bundle or archive previous work and try again.",
   "결과가 이미 정해져 이 요청은 멈췄습니다.": "The result has already been decided, so this request has stopped.",

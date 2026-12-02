@@ -40,6 +40,8 @@ contextBridge.exposeInMainWorld("auroraAI", {
     },
     askCancel: () => ipcRenderer.invoke("aurora:pumasi-ask-cancel"),
     rate: (slot, value) => ipcRenderer.invoke("aurora:pumasi-rate", slot, value),
+    given: () => ipcRenderer.invoke("aurora:pumasi-given"),
+    readPage: (url) => ipcRenderer.invoke("aurora:read-page", url),
     profile: (login) => ipcRenderer.invoke("aurora:pumasi-profile", login),
     onAskProgress: (fn) => {
       const h = (_e, data) => fn(data);
