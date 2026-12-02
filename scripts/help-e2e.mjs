@@ -95,6 +95,14 @@ async function openRequest() {
   await expect(asker.page.getByLabel("공개할 요청")).toHaveValue("17 × 23을 계산해 주세요.");
 }
 const post = () => asker.page.getByRole("button", { name: "공개하고 요청" }).click();
+// Signing in with GitHub, as the relay records it once GitHub has said who it is. The test does
+// not reach GitHub: it links the device to an account row the way the sign-in route does.
+const devices = () => relay.db.prepare("SELECT id FROM users WHERE id NOT LIKE 'gh:%' ORDER BY created, id").all().map((r) => r.id);
+function signIn(device, n, login) {
+  relay.db.prepare("INSERT OR IGNORE INTO users (id, credits, created, login, avatar) VALUES (?, 0, ?, ?, ?)").run(`gh:${n}`, Date.now(), login, `https://avatars.githubusercontent.com/u/${n}`);
+  relay.db.prepare("UPDATE users SET credits=credits+(SELECT credits FROM users WHERE id=?) WHERE id=?").run(device, `gh:${n}`);
+  relay.db.prepare("UPDATE users SET account=?, credits=0 WHERE id=?").run(`gh:${n}`, device);
+}
 const card = helper.page.locator(".pumasi-request");
 try {
   // Both use the same relay. The helper has a free key, so it joins by itself: nobody opened its
@@ -121,6 +129,18 @@ try {
   // From here on the asker's own model computes with a program, as it would when checking.
   await asker.app.evaluate((_e, reply) => (globalThis.modelReply = reply), PROGRAM);
 
+  // 0. Asking needs a GitHub sign-in: before it, 푸마시 하기 asks for that and nothing goes out.
+  await asker.page.getByRole("button", { name: "푸마시 하기" }).first().click();
+  await expect(asker.page.locator(".github-signin")).toContainText("푸마시를 요청하려면 GitHub로 로그인합니다.");
+  await expect(asker.page.getByRole("button", { name: "GitHub로 로그인" })).toBeVisible();
+  await asker.page.screenshot({ path: "artifacts/pumasi-signin.png" });
+  await asker.page.getByRole("button", { name: "취소" }).click();
+  assert.equal(jobsOnRelay(), 0);
+  const helperId = devices()[0];
+  await asker.page.evaluate(() => window.auroraAI.pumasi.join(""));
+  const askerId = devices().find((id) => id !== helperId);
+  signIn(askerId, 1, "asker-kim");
+
   // 1. A sensitive question cannot be posted, and the reason is shown.
   await asker.app.evaluate(() => (globalThis.requestReply = { sensitive: true, why: "특정인의 건강 정보", request: "" }));
   await asker.page.getByRole("button", { name: "푸마시 하기" }).first().click();
@@ -134,12 +154,11 @@ try {
   // as typed does not go out. A phone number typed into it is refused, with the reason.
   await openRequest();
   await expect(asker.page.getByText("아래 요청이 다른 사용자에게 공개됩니다.")).toBeVisible();
-  await expect(asker.page.locator(".help-points")).toContainText("처음 요청하면 바로 가입됩니다.");
+  await expect(asker.page.locator(".help-points")).toContainText("내 점수 20,000");
   await asker.page.getByLabel("공개할 요청").fill("17 × 23을 계산해서 010-1234-5678 로 알려 주세요.");
   await post();
   await expect(asker.page.locator(".inline-notice")).toContainText("전화번호 때문에 푸마시로 올릴 수 없습니다.");
   assert.equal(jobsOnRelay(), 0);
-  assert.equal((await state(asker)).joined, false);
 
   // 3. The request goes out and shows on the helper's screen as a card, for the helper to accept.
   await openRequest();
@@ -147,13 +166,22 @@ try {
   await expect(asker.page.locator(".help-waiting")).toContainText("수락할 사람을 기다리는 중입니다.");
   await expect(card).toBeVisible({ timeout: 15000 });
   await expect(card).toContainText("17 × 23을 계산해 주세요.");
+  // Who asked shows on the card as their GitHub id.
+  await expect(card.locator(".pumasi-person")).toHaveText("@asker-kim");
   await expect(card).not.toContainText("회의 자료");
   await expect(helper.page.locator(".account .nav-count")).toHaveText("1");
+  // Anyone sees the request; accepting it needs a sign-in, so the Pumasi page opens for that.
+  await card.getByRole("button", { name: "수락" }).click();
+  await expect(helper.page.locator(".pumasi-home")).toBeVisible();
+  await expect(helper.page.getByLabel("자동으로 돕기")).toBeDisabled();
+  await helper.page.getByRole("dialog").getByRole("button", { name: "닫기", exact: true }).click();
+  signIn(helperId, 2, "helper-lee");
   await card.getByRole("button", { name: "수락" }).click();
   await expect(card).toContainText("답을 보냈습니다.", { timeout: 20000 });
 
   // The helper keeps the request and what its app sent as a conversation marked Pumasi.
   await expect(helper.page.locator(".bundle-heading .pumasi-tag")).toHaveText("푸마시");
+  await expect(helper.page.locator(".bundle-heading .pumasi-person").first()).toHaveText("@asker-kim");
   await expect(helper.page.locator(".message.user").last()).toContainText("17 × 23을 계산해 주세요.");
   await expect(helper.page.locator(".message.assistant").last()).toContainText("17 × 23 = 391");
   await expect(helper.page.locator(".message.assistant").last()).toContainText("이 요청에 내 앱이 답함");
@@ -162,7 +190,13 @@ try {
   // out again with a program.
   const last = asker.page.locator(".message.assistant").last();
   await expect(last).toContainText("17 × 23 = 391", { timeout: 30000 });
-  await expect(last).toContainText("이름 없는 이웃");
+  // Who helped: their GitHub id, which opens their card.
+  await expect(last.locator(".pumasi-person")).toHaveText("@helper-lee");
+  await last.locator(".pumasi-person").click();
+  await expect(asker.page.locator(".profile-card")).toContainText("@helper-lee");
+  await expect(asker.page.locator(".profile-card")).toContainText("푸마시 해 준 횟수");
+  await asker.page.screenshot({ path: "artifacts/pumasi-profile.png" });
+  await asker.page.locator(".profile-modal").getByRole("button", { name: "닫기" }).click();
   // The asker rates it; the count goes to whoever gave it, and pressing it again takes it back.
   const likes = () => relay.db.prepare("SELECT SUM(likes) AS n FROM users").get().n;
   await last.getByRole("button", { name: "좋아요", exact: true }).click();
@@ -183,11 +217,7 @@ try {
   await asker.page.screenshot({ path: "artifacts/pumasi-trail.png" });
   await expect(asker.page.locator(".help-waiting")).toHaveCount(0);
   await expect(asker.page.locator(".message.assistant")).toHaveCount(2);
-  // Having used Pumasi mode without signing in, the asker is offered the sign-in once, in one
-  // line above the message box; closing it keeps it closed.
-  await expect(asker.page.locator(".nudge")).toContainText("GitHub로 로그인하면 점수가 다른 기기에서도 이어지고");
-  if (process.env.PUMASI_E2E_SHOT) await asker.page.screenshot({ path: process.env.PUMASI_E2E_SHOT });
-  await asker.page.locator(".nudge").getByRole("button", { name: "닫기" }).click();
+  // Signed in, nobody is asked to sign in again.
   await expect(asker.page.locator(".nudge")).toHaveCount(0);
 
   // The helper's model worked on the request as shown, and nothing else of the conversation.

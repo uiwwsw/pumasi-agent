@@ -474,7 +474,12 @@ test("helping automatically: takes the oldest request by itself, and askers see 
     // Off, not joined, no key lent: nothing is asked of the relay, so nobody is told a helper is there.
     helper.settings.update({ joined: true });
     assert.deepEqual(await once(), { did: "off" });
+    // Off until the user turns it on.
+    assert.equal(helper.settings.get().auto, false);
     helper.settings.update({ auto: true });
+    // Helping is for people signed in with GitHub: the switch waits until then.
+    assert.deepEqual(await once(), { did: "sign in" });
+    helper.settings.update({ account: "helper-lee" });
     assert.deepEqual(await once(), { did: "no keys" });
     helper.settings.update({ donate: { nvidia: true } });
     assert.deepEqual(await once(true), { did: "busy" });
@@ -770,6 +775,32 @@ test("signing in with GitHub: one account for a person's devices, their name on 
     assert.equal((await laptop.api("GET", "/v1/me")).credits, 950);
     // Signing in again does not mint anything.
     assert.deepEqual(pick(await desktop.api("POST", "/v1/account/github", { token: "token-of-mina-from-our-app-000" })), { credits: 950, account: "mina" });
+  } finally {
+    await new Promise((r) => server.close(r));
+  }
+});
+
+test("a relay that requires a sign-in refuses public requests and accepting them without one", async () => {
+  const dir = tmp();
+  const relay = createRelay({
+    file: path.join(dir, "relay.db"), invites: ["hello"], grant: 1000, githubClientId: "our-app", requireAccount: true,
+    github: async (token: string) => ({ id: token === "token-of-kim-from-our-app-000" ? 7 : 8, login: token.slice(9, 12), clientId: "our-app" }),
+  });
+  const server = http.createServer(relay.handle);
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => r()));
+  const url = `http://127.0.0.1:${(server.address() as any).port}`;
+  try {
+    const asker = device(url);
+    const helper = device(url);
+    for (const d of [asker, helper]) await d.api("POST", "/v1/join", { invite: "hello" });
+    const keys = pumasi.boxKeys();
+    const post = () => asker.api("POST", "/v1/jobs", { copies: 1, tasks: [5], jobKey: keys.publicRaw, preview: "17 × 23은?" });
+    await assert.rejects(post(), (e: any) => e.code === "sign in" && /GitHub로 로그인해야/.test(e.message));
+    await asker.api("POST", "/v1/account/github", { token: "token-of-kim-from-our-app-000" });
+    const job = await post();
+    await assert.rejects(helper.api("POST", `/v1/slots/${job.slots[0].slotId}/claim`, { helperKey: pumasi.boxKeys().publicRaw }), (e: any) => e.code === "sign in");
+    await helper.api("POST", "/v1/account/github", { token: "token-of-lee-from-our-app-000" });
+    assert.deepEqual(await helper.api("POST", `/v1/slots/${job.slots[0].slotId}/claim`, { helperKey: pumasi.boxKeys().publicRaw }), { ok: true });
   } finally {
     await new Promise((r) => server.close(r));
   }

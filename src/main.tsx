@@ -54,6 +54,7 @@ import {
 } from "./routing";
 import { SecretSettings } from "./secrets";
 import { ProfileCard } from "./profile-card";
+import { GitHubMark } from "./github-mark";
 
 type SettingsTab = "keys" | "answer" | "tools" | "help" | "screen" | "chats";
 const SETTINGS_TABS: { id: SettingsTab; name: () => string }[] = [
@@ -64,7 +65,7 @@ const SETTINGS_TABS: { id: SettingsTab; name: () => string }[] = [
   { id: "screen", name: () => t("화면") },
   { id: "chats", name: () => t("대화 저장") },
 ];
-import { PumasiPanel, type PumasiHistoryItem } from "./pumasi";
+import { PumasiPanel, GitHubSignIn, type PumasiHistoryItem } from "./pumasi";
 import { CodeWorkspace } from "./code-view";
 import { CodeChatList } from "./code-list";
 import { codeStore } from "./code-store";
@@ -323,6 +324,8 @@ function App() {
     since?: number;
     /** Why Pumasi mode cannot be used in this browser at all (web only). */
     unusable?: string;
+    /** Not signed in with GitHub yet: the dialog asks for that first. */
+    needLogin?: boolean;
   } | null>(null);
   // The desktop app's main process sends programs here to be run in the sandboxed frame.
   useEffect(() => window.auroraAI?.onRunCode?.(runCode), []);
@@ -377,11 +380,14 @@ function App() {
     setPoints(null);
     if (!bridge) return;
     const mine = (h: typeof help) => (h && h.question === question && !h.waiting ? h : null);
-    const start = () => {
-      bridge
-        .state()
-        .then((st) => setPoints({ joined: st.joined, credits: st.me?.credits, helpers: st.me?.helpers, watching: st.me?.watching, account: st.me?.account }))
-        .catch(() => setPoints(null));
+    const start = async () => {
+      const st = await bridge.state().catch(() => null);
+      if (st) setPoints({ joined: st.joined, credits: st.me?.credits, helpers: st.me?.helpers, watching: st.me?.watching, account: st.me?.account });
+      // Asking is for people signed in with GitHub, where signing in is possible (the desktop app).
+      if (!bridge.askOnly && !st?.me?.account) {
+        setHelp((h) => (mine(h) ? { ...h!, writing: false, needLogin: true } : h));
+        return;
+      }
       bridge
         .prepare({ question })
         .then((r) =>
@@ -393,9 +399,9 @@ function App() {
           setNotice(plainError(error));
         });
     };
-    if (!bridge.usable) return start();
+    if (!bridge.usable) return void start();
     void bridge.usable().then((can) => {
-      if (can.ok) return start();
+      if (can.ok) return void start();
       setHelp((h) => (mine(h) ? { ...h!, writing: false, unusable: can.why ?? "" } : h));
     });
   };
@@ -1105,7 +1111,7 @@ function App() {
     <div
       className={`app ${sidebar ? "" : "sidebar-closed"} ${usageOpen ? "" : "usage-closed"} ${MAC_WINDOW ? "mac-window" : ""}`}
     >
-      <PumasiRequests onAnswered={keepAnswered} onCount={setWaitingRequests} />
+      <PumasiRequests onAnswered={keepAnswered} onCount={setWaitingRequests} onNeedLogin={() => setDialog("pumasi")} />
       <aside className="sidebar" aria-label={t("사이드바")}>
         <div className="window-space" />
         <div className="brand">
@@ -1384,6 +1390,15 @@ function App() {
                       <div className="bundle-heading">
                         {b.pumasi ? <PumasiMark size={15} /> : <Layers size={14} />}
                         {b.pumasi && <span className="pumasi-tag">{getLang() === "en" ? "Pumasi" : "푸마시"}</span>}
+                        {b.pumasi && (() => {
+                          // Who asked: kept on the answer this app sent.
+                          const by = b.messages.find((m) => m.from?.by)?.from?.by;
+                          return by ? (
+                            <button type="button" className="pumasi-person" onClick={() => setProfileOf(by)}>
+                              <GitHubMark />@{by}
+                            </button>
+                          ) : null;
+                        })()}
                         <strong>{b.title}</strong>
                         <span className="sample-tag">
                           {statusNames[b.status]}
@@ -1674,7 +1689,12 @@ function App() {
             {dialog === "help" ? (
               window.auroraAI?.pumasi && !help?.unusable ? (
                 <div className="help-confirm">
-                  {help?.writing ? (
+                  {help?.needLogin ? (
+                    <GitHubSignIn
+                      reason={t("푸마시를 요청하려면 GitHub로 로그인합니다.")}
+                      onDone={() => help && openHelp(help.question)}
+                    />
+                  ) : help?.writing ? (
                     <p className="help-writing" role="status">
                       {t("내 모델이 질문을 짧은 요청으로 줄이는 중입니다.")}
                     </p>
@@ -1721,7 +1741,7 @@ function App() {
                       )}
                     </>
                   )}
-                  {points && !help?.blocked && (
+                  {points && !help?.blocked && !help?.needLogin && (
                     <p className="small-copy help-points">
                       {!points.joined
                         ? window.auroraAI?.pumasi?.askOnly
@@ -1736,7 +1756,7 @@ function App() {
                             : t("점수가 없습니다. 다른 사람을 도우면 점수가 쌓이고, 그만큼 도움을 요청할 수 있습니다.")}
                     </p>
                   )}
-                  {points?.joined && points.helpers !== undefined && !help?.blocked && (
+                  {points?.joined && points.helpers !== undefined && !help?.blocked && !help?.needLogin && (
                     <p className="small-copy help-helpers">
                       {points.helpers > 0 || (points.watching ?? 0) > 0
                         ? t("지금 요청이 뜨는 앱 {w}개, 자동으로 돕는 앱 {h}개.", { w: points.watching ?? 0, h: points.helpers })
@@ -1747,6 +1767,7 @@ function App() {
                     <button type="button" onClick={() => setDialog(null)}>
                       {t("취소")}
                     </button>
+                    {!help?.needLogin && (
                     <button
                       type="button"
                       className="primary-button"
@@ -1755,6 +1776,7 @@ function App() {
                     >
                       {t("공개하고 요청")}
                     </button>
+                    )}
                   </div>
                 </div>
               ) : (
@@ -1999,17 +2021,6 @@ function App() {
         </div>
       )}
     </div>
-  );
-}
-/** GitHub's mark (from GitHub's Octicons, MIT), drawn next to a GitHub id. */
-function GitHubMark() {
-  return (
-    <svg className="github-mark" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-      <path
-        fill="currentColor"
-        d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"
-      />
-    </svg>
   );
 }
 function MessageView({

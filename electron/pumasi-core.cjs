@@ -38,7 +38,7 @@ function createClient({ server, identity, digest: sha256, fetchImpl = (...a) => 
         signal: AbortSignal.timeout(20000),
       });
     } catch {
-      throw Object.assign(new Error(tr("Pitch in 서버에 연결하지 못했습니다.")), { transient: true });
+      throw Object.assign(new Error(tr("푸마시 서버에 연결하지 못했습니다.")), { transient: true });
     }
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw Object.assign(new Error(relayMessage(data.error, res.status)), { status: res.status, code: data.error });
@@ -50,7 +50,8 @@ function relayMessage(code, status) {
   const known = {
     invite: tr("초대 코드가 맞지 않습니다."),
     "too many joins": tr("오늘은 이 네트워크에서 더 가입할 수 없습니다. 내일 다시 해 보세요."),
-    "join first": tr("먼저 Pitch in에 가입하세요."),
+    "join first": tr("먼저 푸마시에 가입하세요."),
+    "sign in": tr("GitHub로 로그인해야 푸마시를 쓸 수 있습니다."),
     "no points": tr("점수가 없습니다. 다른 사람을 도와 점수를 모으세요."),
     taken: tr("다른 사람이 먼저 맡았습니다."),
     "one at a time": tr("한 번에 하나씩만 도울 수 있습니다."),
@@ -62,7 +63,7 @@ function relayMessage(code, status) {
     preview: tr("요청이 너무 깁니다. 줄여서 다시 보내세요."),
     clock: tr("기기 시계가 맞지 않습니다. 시간을 자동으로 맞추세요."),
   };
-  return known[code] ?? tr("Pitch in 서버 오류 ({status})", { status });
+  return known[code] ?? tr("푸마시 서버 오류 ({status})", { status });
 }
 
 // ---------- what must not leave the device ----------

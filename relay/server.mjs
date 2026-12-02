@@ -79,6 +79,9 @@ export function createRelay({
   // looked up. Without a client id nobody can sign in.
   githubClientId = "",
   github = githubUser,
+  // Posting a public request or taking one needs a GitHub sign-in. Off by default: apps before
+  // 0.2.9 and the web version could not sign in.
+  requireAccount = false,
   // Web pages allowed to call this relay from a browser, as exact origins
   // ("https://pumasi-agent.vercel.app"). The desktop app sends no Origin and is not affected.
   origins = [],
@@ -182,7 +185,7 @@ export function createRelay({
   };
   const slotOf = (id) => {
     if (typeof id !== "string" || !b64.test(id)) throw fail(404, "no slot");
-    return q(`SELECT slots.*, jobs.owner, jobs.job_key, jobs.avoid FROM slots JOIN jobs ON jobs.id=slots.job WHERE slots.id=?`).get(id) ?? (() => { throw fail(404, "no slot"); })();
+    return q(`SELECT slots.*, jobs.owner, jobs.job_key, jobs.avoid, jobs.preview FROM slots JOIN jobs ON jobs.id=slots.job WHERE slots.id=?`).get(id) ?? (() => { throw fail(404, "no slot"); })();
   };
   const avoided = (s) => {
     try {
@@ -274,6 +277,7 @@ export function createRelay({
     }],
     ["POST", /^\/v1\/jobs$/, (id, body) => {
       member(id);
+      if (requireAccount && body.preview !== undefined && !user(id).account) throw fail(403, "sign in");
       if (user(ledger(id)).credits <= 0) throw fail(402, "no points");
       const copies = body.copies;
       const tasks = body.tasks;
@@ -351,6 +355,7 @@ export function createRelay({
       member(id);
       const helperKey = rawKey(body.helperKey, SPKI_X25519, "helperKey");
       const s = slotOf(slot);
+      if (requireAccount && s.preview != null && !user(id).account) throw fail(403, "sign in");
       if (s.owner === id || ledger(s.owner) === ledger(id)) throw fail(409, "own job");
       if (s.state !== "open" || avoided(s).includes(id)) throw fail(409, "taken");
       if (q(`SELECT COUNT(*) AS n FROM slots WHERE helper=? AND state IN ('claimed','sent')`).get(id).n) throw fail(409, "one at a time");
@@ -539,6 +544,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     open: process.env.PUMASI_OPEN === "1",
     trustProxy: process.env.PUMASI_TRUST_PROXY === "1",
     githubClientId: process.env.PUMASI_GITHUB_CLIENT_ID ?? "",
+    requireAccount: process.env.PUMASI_REQUIRE_ACCOUNT === "1",
     origins: (process.env.PUMASI_ORIGINS ?? "").split(",").map((s) => s.trim()).filter(Boolean),
     log: (line) => console.log(line),
   });

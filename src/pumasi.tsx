@@ -15,6 +15,56 @@ const HOST_LABELS: Record<PumasiHost, string> = {
   google: "Gemini (Google AI Studio)",
 };
 
+/**
+ * Sign in with GitHub, for a place that needs it before going on (asking, helping). Shows the
+ * code to type on github.com while it waits, and calls onDone once signed in.
+ */
+export function GitHubSignIn({ reason, onDone }: { reason: string; onDone: () => void }) {
+  const bridge = window.auroraAI?.pumasi;
+  const [code, setCode] = useState("");
+  const [waiting, setWaiting] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => bridge?.onLoginCode?.((e) => setCode(e.userCode)), [bridge]);
+  if (!bridge) return null;
+  const start = async () => {
+    setError("");
+    setWaiting(true);
+    try {
+      const st = await bridge.login();
+      if (st.me?.account) onDone();
+    } catch (e) {
+      setError(String((e as Error)?.message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, ""));
+    } finally {
+      setWaiting(false);
+      setCode("");
+    }
+  };
+  return (
+    <div className="github-signin">
+      <p>
+        <strong>{reason}</strong>{" "}
+        {t("로그인하면 요청과 답에 GitHub 아이디가 보이고, 여러 기기에서 같은 점수를 씁니다. 한 번 로그인하면 로그아웃하기 전까지 유지됩니다.")}
+      </p>
+      {waiting && code && (
+        <p className="small-copy">
+          {t("브라우저에 열린 GitHub 화면에 아래 코드를 입력하세요.")}
+          <code className="pumasi-login-code">{code}</code>
+        </p>
+      )}
+      {error && <p className="secret-warning" role="alert">{error}</p>}
+      {waiting ? (
+        <button type="button" onClick={() => void bridge.loginCancel()}>
+          {t("그만두기")}
+        </button>
+      ) : (
+        <button type="button" className="primary-button" onClick={() => void start()}>
+          {t("GitHub로 로그인")}
+        </button>
+      )}
+    </div>
+  );
+}
+
 /** One thing that happened through Pumasi on this device, newest first. */
 export type PumasiHistoryItem = { kind: "gave" | "got"; title: string };
 
@@ -253,7 +303,7 @@ export function PumasiPanel({
           type="checkbox"
           aria-label={t("자동으로 돕기")}
           checked={state?.auto === true}
-          disabled={!state}
+          disabled={!state || !state.me?.account}
           onChange={(e) => void handleAuto(e.target.checked)}
         />
       </label>
@@ -294,6 +344,7 @@ export function PumasiPanel({
       {state?.joined && (
         <>
           <h4>{t("지금 도움을 기다리는 요청")}</h4>
+          {!state.me?.account && <p className="small-copy">{t("요청은 누구나 볼 수 있고, 수락하려면 위에서 GitHub로 로그인합니다.")}</p>}
           <div className="secret-row">
             <div className="secret-form">
               <button type="button" onClick={handleRefresh}>
@@ -321,7 +372,8 @@ export function PumasiPanel({
                 <div className="secret-actions">
                   <button
                     type="button"
-                    disabled={helping}
+                    disabled={helping || !state?.me?.account}
+                    title={state?.me?.account ? undefined : t("GitHub로 로그인해야 도울 수 있습니다.")}
                     onClick={() => handleHelp(slot.slotId)}
                   >
                     {t("수락")}

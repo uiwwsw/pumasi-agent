@@ -129,6 +129,13 @@ const post = () => page.getByRole("button", { name: "공개하고 요청" }).cli
 
 try {
   await expect.poll(async () => (await helperState()).joined, { timeout: 20000 }).toBe(true);
+  // Helping needs a GitHub sign-in. The test links the desktop app to an account the way the
+  // relay's sign-in route does, without reaching GitHub.
+  {
+    const id = relay.db.prepare("SELECT id FROM users WHERE id NOT LIKE 'gh:%'").get().id;
+    relay.db.prepare("INSERT INTO users (id, credits, created, login) VALUES ('gh:2', 0, ?, 'helper-lee')").run(Date.now());
+    relay.db.prepare("UPDATE users SET account='gh:2' WHERE id=?").run(id);
+  }
   const before = (await helperState()).me;
 
   // The web version asks and does nothing else: it has not joined, takes no requests, lends no key.
@@ -179,7 +186,7 @@ try {
   // The browser opens the sealed answer, reviews it, and works the value out again in its sandbox.
   const last = page.locator(".message.assistant").last();
   await expect(last).toContainText("17 × 23 = 391", { timeout: 30000 });
-  await expect(last).toContainText("이름 없는 이웃");
+  await expect(last.locator(".pumasi-person")).toHaveText("@helper-lee");
   await expect(last).toContainText("검수 통과, 다시 계산해 같은 값");
   await expect(page.locator(".message.assistant")).toHaveCount(2);
 
@@ -219,7 +226,7 @@ try {
   await page.reload();
   assert.equal((await webState()).joined, true);
   assert.equal((await webState()).me.credits, 20000 - 100);
-  assert.equal(relay.db.prepare("SELECT COUNT(*) AS n FROM users").get().n, 2);
+  assert.equal(relay.db.prepare("SELECT COUNT(*) AS n FROM users WHERE id NOT LIKE 'gh:%'").get().n, 2);
 
   // The web version shows nothing for helping: no request cards, no helper settings.
   await expect(page.locator(".pumasi-request")).toHaveCount(0);
