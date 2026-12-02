@@ -49,13 +49,9 @@ try {
   });
   expect(Object.values(status.models).every((v) => v === false)).toBe(true);
   expect(Object.values(status.hosts).every((v) => v === false)).toBe(true);
-  // The usage panel starts closed.
-  await page.getByRole("button", { name: "사용량 패널 전환", exact: true }).click();
-  await page
-    .getByRole("button", { name: "설정", exact: true })
-    .click();
-  await page.locator("summary", { hasText: "고급: 모델" }).click();
-  await expect(page.getByText("답할 모델은 입력창 아래 메뉴의", { exact: false })).toBeVisible();
+  await page.locator(".account:not(.pumasi-status)").click();
+  await page.locator(".settings-nav").getByRole("button", { name: "답하는 방식", exact: true }).click();
+  await expect(page.getByText("그대로 두면 알아서 고릅니다.", { exact: false })).toBeVisible();
   await page.screenshot({
     path: `artifacts/installed-${process.platform}-${process.arch}.png`,
   });

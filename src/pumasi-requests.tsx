@@ -42,7 +42,7 @@ export function PumasiRequests({
   onCount,
 }: {
   /** The user accepted a request and their app sent an answer: show both in a chat of their own. */
-  onAnswered: (done: { request: string; text: string; tokens: number; by?: string }) => void;
+  onAnswered: (done: { request: string; text: string; tokens: number; by?: string; slot?: string }) => void;
   /** Accepting needs a GitHub sign-in: open the place where the user signs in. */
   onNeedLogin?: () => void;
   /** How many requests are waiting, for the count in the sidebar. */
@@ -149,7 +149,7 @@ export function PumasiRequests({
         until: Date.now() + 6000,
         note: t("답을 보냈습니다. 점수 {n} 쌓임", { n: r.tokens.toLocaleString() }),
       });
-      if (r.text) onAnswered({ request: r.request ?? card.preview, text: r.text, tokens: r.tokens, by: card.by });
+      if (r.text) onAnswered({ request: r.request ?? card.preview, text: r.text, tokens: r.tokens, by: card.by, slot: r.slot });
     } catch (e) {
       patch(card.slotId, { phase: "failed", until: Date.now() + 10000, note: plain(e) });
     }

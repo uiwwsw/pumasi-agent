@@ -252,7 +252,8 @@ async function help(slotId, { api, env, settings, request, solve, onProgress = (
   settings.addUsed(r.tokens);
   onProgress({ slotId, state: "done", tokens: r.tokens });
   // A public request was shown to the user who accepted it; they also see what their app sent.
-  return { tokens: r.tokens, ...(preview ? { request: preview, text } : {}) };
+  // slot: which answer this was, so the helper can later see how the asker rated it.
+  return { tokens: r.tokens, slot: slotId, ...(preview ? { request: preview, text } : {}) };
 }
 
 /**

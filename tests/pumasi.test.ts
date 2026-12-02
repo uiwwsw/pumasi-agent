@@ -364,7 +364,9 @@ test("ask for help: one question goes out, a helper's whole app answers it, the 
     })();
     const seen: any[] = [];
     const answer = await pumasi.ask("  17 곱하기 23은?  ", { api: asker.api, sleep: (ms: number) => sleep(Math.min(ms, 50)), onProgress: (e: any) => seen.push(e) });
-    assert.deepEqual(await helping, { tokens: 100 });
+    const helped = await helping;
+    assert.deepEqual({ ...helped, slot: undefined }, { tokens: 100, slot: undefined });
+    assert.match(helped.slot, /^[\w-]{8,64}$/);
     assert.equal(answer.text, "답: 17 곱하기 23은?");
     assert.deepEqual(solved, [{ text: "17 곱하기 23은?", env: { NVIDIA_API_KEY: FAKE_KEY } }]);
     // The asker's window hears counts only while it waits.
@@ -534,7 +536,9 @@ test("Pumasi mode: the request is public, a helper who accepts solves what was s
       solve: async (text: string) => (solved.push(text), { text: "391", inputTokens: 10, outputTokens: 5 }),
     });
     // The helper's window gets the request and the answer its app sent, for a chat of its own.
-    assert.deepEqual(done, { tokens: 15, request: "17 × 23을 계산해 주세요.", text: "391" });
+    // slot: the answer given, so the helper can see later how it was rated.
+    assert.deepEqual({ ...done, slot: undefined }, { tokens: 15, slot: undefined, request: "17 × 23을 계산해 주세요.", text: "391" });
+    assert.equal(typeof done.slot, "string");
     assert.deepEqual(solved, ["17 × 23을 계산해 주세요."]);
     const { slot: answeredSlot, ...answered } = await asking;
     assert.match(answeredSlot, /^[\w-]{8,64}$/);
@@ -634,6 +638,9 @@ test("Pumasi mode: an answer that fails review costs nothing and the request goe
     await assert.rejects(bad.api("POST", `/v1/answers/${got.slot}/rate`, { value: 1 }), (e: any) => e.status === 404);
     assert.deepEqual(await asker.api("POST", `/v1/answers/${got.slot}/rate`, { value: 1 }), { ok: true, rating: 1 });
     assert.equal((await good.api("GET", "/v1/me")).likes, 1);
+    // The helper sees how each answer they gave was rated; the one turned down is not there.
+    assert.deepEqual((await good.api("GET", "/v1/answers/given")).answers, [{ slot: got.slot, rating: 1 }]);
+    assert.deepEqual((await bad.api("GET", "/v1/answers/given")).answers, []);
     assert.equal((await bad.api("GET", "/v1/me")).likes, 0);
     assert.ok(states.includes("reviewing0") && states.includes("waiting1"));
     // Points: nothing moved for the answer that failed, 50 for the one that passed.

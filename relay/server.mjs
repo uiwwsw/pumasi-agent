@@ -491,6 +491,16 @@ export function createRelay({
       }
       return { ok: true, rating: value };
     }],
+    // How the answers this person gave were rated, one by one, for the last month. Only slot ids and
+    // ratings: the helper's app already keeps what was asked and what it sent.
+    ["GET", /^\/v1\/answers\/given$/, (id) => {
+      member(id);
+      return {
+        answers: q(`SELECT slot, rating FROM answers WHERE helper=? ORDER BY created DESC LIMIT 200`)
+          .all(ledger(id))
+          .map((a) => ({ slot: a.slot, rating: a.rating ?? 0 })),
+      };
+    }],
     // A signed-in person's public card: what GitHub shows, and how their help went here. Only for
     // accounts: a device that never signed in has no name to look up.
     ["GET", /^\/v1\/profiles\/([A-Za-z0-9-]{1,39})$/, (id, _b, [login]) => {

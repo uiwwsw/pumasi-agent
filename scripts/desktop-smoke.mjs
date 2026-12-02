@@ -34,10 +34,7 @@ try {
     await page.getByRole("button", { name: "보내기", exact: true }).click();
   };
   const settings = async (part) => {
-    // The usage panel starts closed after each load.
-    if (!(await page.getByLabel("사용량", { exact: true }).isVisible()))
-      await page.getByRole("button", { name: "사용량 패널 전환", exact: true }).click();
-    await page.getByRole("button", { name: "설정", exact: true }).click();
+    await page.locator(".account:not(.pumasi-status)").click();
     if (part) await page.locator(".settings-nav").getByRole("button", { name: part, exact: true }).click();
   };
   const close = () =>
@@ -162,8 +159,17 @@ try {
   await expect(editor).toHaveValue("");
   // Only reported numbers: nothing estimated before sending, real usage after.
   await expect(page.locator(".draft-estimate")).toHaveCount(0);
-  await page.getByRole("button", { name: "사용량 패널 전환", exact: true }).click();
-  await expect(page.getByLabel("사용량", { exact: true })).toContainText("79");
+  // The tokens an answer took are on its own line; the side panel holds Pumasi and tools.
+  await expect(page.locator(".message.assistant").last().locator(".message-meta")).toContainText("토큰 79");
+  await page.getByRole("button", { name: "옆 패널 전환", exact: true }).click();
+  await expect(page.locator(".side-tabs").getByRole("tab")).toHaveText(["푸마시", "페이지", "찾아본 곳"]);
+  await expect(page.locator(".pumasi-log")).toContainText("아직 받은 도움이 없습니다.");
+  // The page reader refuses an address inside this computer's network.
+  await page.locator(".side-tabs").getByRole("tab", { name: "페이지" }).click();
+  await page.getByLabel("페이지 주소").fill("http://192.168.0.1/");
+  await page.getByRole("button", { name: "읽기", exact: true }).click();
+  await expect(page.locator(".page-reader [role=alert]")).toContainText("내 컴퓨터나 내부 네트워크 주소는 읽지 않습니다.");
+  await page.locator(".side-tabs").getByRole("tab", { name: "푸마시" }).click();
   await page.screenshot({ path: "artifacts/aurora-answer.png" });
   // The model is chosen in the menu under the message box.
   await page.locator(".mode-picker > button").click();
