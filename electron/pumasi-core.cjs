@@ -59,6 +59,7 @@ function relayMessage(code, status) {
     "no sign-in": tr("이 서버는 GitHub 로그인을 받지 않습니다."),
     "not ours": tr("GitHub 로그인을 확인하지 못했습니다. 다시 로그인해 보세요."),
     github: tr("GitHub에 연결하지 못했습니다. 잠시 뒤 다시 해 보세요."),
+    denied: tr("GitHub에서 로그인을 취소했습니다."),
     private: tr("요청에 연락처나 키처럼 보이는 내용이 있어 서버가 받지 않았습니다."),
     preview: tr("요청이 너무 깁니다. 줄여서 다시 보내세요."),
     clock: tr("기기 시계가 맞지 않습니다. 시간을 자동으로 맞추세요."),

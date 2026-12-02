@@ -22,9 +22,17 @@ const HOST_LABELS: Record<PumasiHost, string> = {
 export function GitHubSignIn({ reason, onDone }: { reason: string; onDone: () => void }) {
   const bridge = window.auroraAI?.pumasi;
   const [code, setCode] = useState("");
+  const [uri, setUri] = useState("");
   const [waiting, setWaiting] = useState(false);
   const [error, setError] = useState("");
-  useEffect(() => bridge?.onLoginCode?.((e) => setCode(e.userCode)), [bridge]);
+  useEffect(
+    () =>
+      bridge?.onLoginCode?.((e) => {
+        setCode(e.userCode);
+        setUri(e.uri);
+      }),
+    [bridge],
+  );
   if (!bridge) return null;
   const start = async () => {
     setError("");
@@ -47,8 +55,13 @@ export function GitHubSignIn({ reason, onDone }: { reason: string; onDone: () =>
       </p>
       {waiting && code && (
         <p className="small-copy">
-          {t("브라우저에 열린 GitHub 화면에 아래 코드를 입력하세요.")}
+          {bridge.askOnly ? t("아래 링크에서 GitHub에 이 코드를 입력하세요.") : t("브라우저에 열린 GitHub 화면에 아래 코드를 입력하세요.")}
           <code className="pumasi-login-code">{code}</code>
+          {bridge.askOnly && uri && (
+            <a href={uri} target="_blank" rel="noreferrer">
+              {t("GitHub에서 코드 입력하기")}
+            </a>
+          )}
         </p>
       )}
       {error && <p className="secret-warning" role="alert">{error}</p>}

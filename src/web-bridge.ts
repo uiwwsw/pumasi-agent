@@ -134,8 +134,10 @@ function webPumasi(parts: { runCode: typeof runCode; workerStats: unknown }): No
   let identity: Promise<pumasiWeb.WebIdentity> | null = null;
   let prepared = "";
   let asking: AbortController | null = null;
+  let signingIn: AbortController | null = null;
+  const codeListeners = new Set<(e: { userCode: string; uri: string }) => void>();
   const notHere = async (): Promise<never> => {
-    throw new Error(i18n.tr("웹에서는 푸마시 요청만 할 수 있습니다. 다른 사용자를 돕는 일과 GitHub 로그인은 데스크톱 앱에서 합니다."));
+    throw new Error(i18n.tr("웹에서는 푸마시 요청만 할 수 있습니다. 다른 사용자를 돕는 일은 데스크톱 앱에서 합니다."));
   };
   const usable = async () => {
     if (!(await pumasiWeb.supported()))
@@ -192,10 +194,44 @@ function webPumasi(parts: { runCode: typeof runCode; workerStats: unknown }): No
     open: async () => [],
     help: notHere,
     onProgress: () => () => {},
-    login: notHere,
-    loginCancel: async () => {},
-    logout: notHere,
-    onLoginCode: () => () => {},
+    // Signing in with GitHub through the relay: GitHub does not let a web page call its sign-in
+    // endpoints. The page shows the code; the relay waits for GitHub and keeps the token to itself.
+    login: async () => {
+      if (signingIn) throw new Error(i18n.tr("이미 로그인하는 중입니다."));
+      const control = (signingIn = new AbortController());
+      try {
+        const api = await client();
+        if (!joined()) {
+          await api("POST", "/v1/join", {});
+          localStorage.setItem(JOINED_STORE, relayUrl());
+        }
+        const start = await api("POST", "/v1/account/github/code", {});
+        codeListeners.forEach((fn) => fn({ userCode: start.userCode, uri: start.uri }));
+        let wait = Math.max(5, Number(start.interval) || 5) * 1000;
+        const until = Date.now() + 15 * 60_000;
+        while (Date.now() < until) {
+          await sleep(wait);
+          if (control.signal.aborted) throw new Error(i18n.tr("로그인을 그만두었습니다."));
+          const r = await api("POST", "/v1/account/github/wait", { ticket: start.ticket });
+          if (!r.waiting) return state();
+          if (r.slower) wait += 5000;
+        }
+        throw new Error(i18n.tr("시간 안에 코드가 입력되지 않았습니다. 다시 로그인해 보세요."));
+      } catch (e) {
+        throw clean(e);
+      } finally {
+        if (signingIn === control) signingIn = null;
+      }
+    },
+    loginCancel: async () => signingIn?.abort(),
+    logout: async () => {
+      await (await client())("POST", "/v1/account/signout", {});
+      return state();
+    },
+    onLoginCode: (fn) => {
+      codeListeners.add(fn);
+      return () => codeListeners.delete(fn);
+    },
     prepare: async (payload) => {
       try {
         const r = await pumasiCore.prepare(String(payload?.question ?? ""), {

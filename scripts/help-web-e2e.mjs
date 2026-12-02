@@ -30,7 +30,15 @@ await new Promise((r) => site.listen(0, "127.0.0.1", r));
 const siteUrl = `http://127.0.0.1:${site.address().port}`;
 
 // Only this page may call the relay from a browser.
-const relay = createRelay({ file: ":memory:", open: true, grant: 20000, origins: [siteUrl] });
+// GitHub's device sign-in, as the relay sees it: a code first, then a token once the user typed it.
+const githubDevice = async (url) =>
+  url.endsWith("/login/device/code")
+    ? { device_code: "device-code-e2e", user_code: "WDJB-MJHT", interval: 5, expires_in: 900 }
+    : { access_token: "token-of-web-park-e2e-000000" };
+const relay = createRelay({
+  file: ":memory:", open: true, grant: 20000, origins: [siteUrl], githubClientId: "e2e-app", githubDevice,
+  github: async (token) => (token === "token-of-web-park-e2e-000000" ? { id: 3, login: "web-park", clientId: "e2e-app" } : null),
+});
 const server = http.createServer(relay.handle);
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const relayUrl = `http://127.0.0.1:${server.address().port}`;
@@ -153,6 +161,19 @@ try {
   // From here on the asker's own model computes with a program, as it would when checking.
   await page.evaluate((reply) => (globalThis.modelReply = reply), PROGRAM);
 
+  // Asking needs a GitHub sign-in on the web too. The relay asks GitHub for the code and waits for
+  // it; the page shows the code and a link, and never sees a token.
+  await page.getByRole("button", { name: "푸마시 하기" }).first().click();
+  await expect(page.locator(".github-signin")).toContainText("푸마시를 요청하려면 GitHub로 로그인합니다.");
+  await page.getByRole("button", { name: "GitHub로 로그인" }).click();
+  await expect(page.locator(".pumasi-login-code")).toHaveText("WDJB-MJHT");
+  await expect(page.locator(".github-signin a")).toHaveAttribute("href", "https://github.com/login/device");
+  // Once signed in, the dialog goes on to the request by itself.
+  await expect(page.getByLabel("공개할 요청")).toBeVisible({ timeout: 20000 });
+  assert.equal((await webState()).me.account, "web-park");
+  assert.ok(!relayCalls.some((c) => c.includes("token")));
+  await page.getByRole("button", { name: "취소" }).click();
+
   // A sensitive question is refused in the browser too, with the reason.
   await page.evaluate(() => (globalThis.requestReply = { sensitive: true, why: "특정인의 건강 정보", request: "" }));
   await page.getByRole("button", { name: "푸마시 하기" }).first().click();
@@ -170,8 +191,7 @@ try {
   await post();
   await expect(page.locator(".inline-notice")).toContainText("전화번호 때문에 푸마시로 올릴 수 없습니다.");
   assert.equal(jobsOnRelay(), 0);
-  assert.equal((await webState()).joined, false);
-  assert.deepEqual(relayCalls, []);
+  assert.ok(!relayCalls.includes("POST /v1/jobs"));
 
   // The request goes out from the browser and shows on the desktop app as a card.
   await openRequest();
