@@ -91,7 +91,7 @@ const app = await electron.launch({
     NVIDIA_API_KEY: FAKE_KEY,
   },
 });
-await app.evaluate((_electron, [source, text]) => (0, eval)(source)(text), [fakeModelSource, "도운 답: 17 × 23 = 391"]);
+await app.evaluate((_electron, [source, text]) => (0, eval)(source)(text), [fakeModelSource, "17 × 23 = 391"]);
 const helper = await app.firstWindow();
 const errors = [];
 helper.on("pageerror", (e) => errors.push(`helper: ${e.message}`));
@@ -178,8 +178,8 @@ try {
 
   // The browser opens the sealed answer, reviews it, and works the value out again in its sandbox.
   const last = page.locator(".message.assistant").last();
-  await expect(last).toContainText("도운 답: 17 × 23 = 391", { timeout: 30000 });
-  await expect(last).toContainText("푸마시 · 다른 사용자의 앱이 푼 답");
+  await expect(last).toContainText("17 × 23 = 391", { timeout: 30000 });
+  await expect(last).toContainText("이름 없는 이웃");
   await expect(last).toContainText("검수 통과, 다시 계산해 같은 값");
   await expect(page.locator(".message.assistant")).toHaveCount(2);
 

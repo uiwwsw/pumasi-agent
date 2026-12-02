@@ -245,7 +245,7 @@ test("a web page asks, a desktop app answers, and the page opens and reviews the
     assert.deepEqual(reviewed, ["틀린 답: 381"]);
     const second = desktop(r.url);
     await second.api("POST", "/v1/join", {});
-    reply = "도운 답: 17 × 23 = 391";
+    reply = "답: 17 × 23 = 391";
     const done = await (async () => {
       for (let i = 0; i < 100; i++) {
         const { slots } = await second.api("GET", "/v1/open");
@@ -263,7 +263,7 @@ test("a web page asks, a desktop app answers, and the page opens and reviews the
     })();
     assert.equal(done.tokens, 100);
     const answer = await asking;
-    assert.equal(answer.text, "도운 답: 17 × 23 = 391");
+    assert.equal(answer.text, "답: 17 × 23 = 391");
     assert.deepEqual(answer.review, { ok: true, checked: true, recomputed: true });
     assert.equal(answer.tries, 2);
     assert.deepEqual(solved, ["17 곱하기 23은?"]);

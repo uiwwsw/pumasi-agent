@@ -349,7 +349,7 @@ test("ask for help: one question goes out, a helper's whole app answers it, the 
     // The helper's app solves with its own way of working, given only the donated key.
     const solve = async (text: string, o: any) => {
       solved.push({ text, env: o.env });
-      return { text: `도운 답: ${text}`, inputTokens: 40, outputTokens: 60 };
+      return { text: `답: ${text}`, inputTokens: 40, outputTokens: 60 };
     };
     const never = async () => {
       throw new Error("the single-model path must not run when solve is given");
@@ -365,7 +365,7 @@ test("ask for help: one question goes out, a helper's whole app answers it, the 
     const seen: any[] = [];
     const answer = await pumasi.ask("  17 곱하기 23은?  ", { api: asker.api, sleep: (ms: number) => sleep(Math.min(ms, 50)), onProgress: (e: any) => seen.push(e) });
     assert.deepEqual(await helping, { tokens: 100 });
-    assert.equal(answer.text, "도운 답: 17 곱하기 23은?");
+    assert.equal(answer.text, "답: 17 곱하기 23은?");
     assert.deepEqual(solved, [{ text: "17 곱하기 23은?", env: { NVIDIA_API_KEY: FAKE_KEY } }]);
     // The asker's window hears counts only while it waits.
     assert.ok(seen.length && seen.every((e) => !("text" in e)));
@@ -463,7 +463,7 @@ test("helping automatically: takes the oldest request by itself, and askers see 
     await asker.api("POST", "/v1/join", { invite: "hello" });
     await helper.api("POST", "/v1/join", { invite: "hello" });
     const env = { NVIDIA_API_KEY: FAKE_KEY, OPENAI_API_KEY: "paid-key-should-not-be-used" };
-    const solve = async (text: string) => ({ text: `도운 답: ${text}`, inputTokens: 40, outputTokens: 60 });
+    const solve = async (text: string) => ({ text: `답: ${text}`, inputTokens: 40, outputTokens: 60 });
     const never = async () => {
       throw new Error("not used");
     };
@@ -492,7 +492,7 @@ test("helping automatically: takes the oldest request by itself, and askers see 
       did = await once();
     }
     assert.deepEqual(did, { did: "helped", tokens: 100 });
-    assert.equal((await asking).text, "도운 답: 17 곱하기 23은?");
+    assert.equal((await asking).text, "답: 17 곱하기 23은?");
     // Past the day's limit it stops asking.
     helper.settings.update({ dailyCap: 100 });
     assert.deepEqual(await once(), { did: "cap" });
@@ -531,7 +531,9 @@ test("Pumasi mode: the request is public, a helper who accepts solves what was s
     // The helper's window gets the request and the answer its app sent, for a chat of its own.
     assert.deepEqual(done, { tokens: 15, request: "17 × 23을 계산해 주세요.", text: "391" });
     assert.deepEqual(solved, ["17 × 23을 계산해 주세요."]);
-    assert.deepEqual(await asking, { text: "391", review: { ok: true, checked: false, recomputed: false }, tries: 1 });
+    const { slot: answeredSlot, ...answered } = await asking;
+    assert.match(answeredSlot, /^[\w-]{8,64}$/);
+    assert.deepEqual(answered, { text: "391", review: { ok: true, checked: false, recomputed: false }, tries: 1 });
     // The answer never sat on the relay in the clear.
     assert.ok(!JSON.stringify(r.relay.db.prepare("SELECT * FROM slots").all()).includes("391"));
   } finally {
@@ -620,7 +622,14 @@ test("Pumasi mode: an answer that fails review costs nothing and the request goe
     await sleep(200);
     assert.equal((await bad.api("GET", "/v1/open")).slots.length, 0);
     await take(good, "391");
-    assert.deepEqual(await asking, { text: "391", review: { ok: true, checked: true, recomputed: true }, tries: 2 });
+    const got = await asking;
+    assert.equal(typeof got.slot, "string");
+    assert.deepEqual({ ...got, slot: undefined }, { text: "391", review: { ok: true, checked: true, recomputed: true }, tries: 2, slot: undefined });
+    // An answer that was turned down cannot be rated; the one that passed can, by its asker only.
+    await assert.rejects(bad.api("POST", `/v1/answers/${got.slot}/rate`, { value: 1 }), (e: any) => e.status === 404);
+    assert.deepEqual(await asker.api("POST", `/v1/answers/${got.slot}/rate`, { value: 1 }), { ok: true, rating: 1 });
+    assert.equal((await good.api("GET", "/v1/me")).likes, 1);
+    assert.equal((await bad.api("GET", "/v1/me")).likes, 0);
     assert.ok(states.includes("reviewing0") && states.includes("waiting1"));
     // Points: nothing moved for the answer that failed, 50 for the one that passed.
     assert.equal((await bad.api("GET", "/v1/me")).credits, 1000);
@@ -665,12 +674,18 @@ test("askers are told how many apps would show their request right now", async (
   }
 });
 
+const pickRating = (x: any) => ({ likes: x.likes, dislikes: x.dislikes });
+
 test("signing in with GitHub: one account for a person's devices, their name on requests, other apps' tokens refused", async () => {
   const dir = tmp();
   // GitHub as the relay sees it: whose token, and which app it was issued to.
   const people: Record<string, any> = {
-    "token-of-mina-from-our-app-000": { id: 101, login: "mina", clientId: "our-app" },
-    "token-of-joon-from-our-app-000": { id: 202, login: "joon", clientId: "our-app" },
+    // A picture from anywhere but GitHub's own host is not kept.
+    "token-of-mina-from-our-app-000": { id: 101, login: "mina", clientId: "our-app", avatar: "https://tracker.example/pixel.png" },
+    "token-of-joon-from-our-app-000": {
+      id: 202, login: "joon", clientId: "our-app",
+      name: "Joon Park", avatar: "https://avatars.githubusercontent.com/u/202?v=4", bio: "백엔드를 합니다", repos: 31,
+    },
     "token-of-mina-from-another-app": { id: 101, login: "mina", clientId: "someone-elses-app" },
   };
   const asked: string[] = [];
@@ -719,6 +734,26 @@ test("signing in with GitHub: one account for a person's devices, their name on 
     assert.equal((await laptop.api("GET", "/v1/me")).credits, 950);
     assert.equal((await desktop.api("GET", "/v1/me")).credits, 950);
     assert.equal((await other.api("GET", "/v1/me")).credits, 1050);
+
+    // A signed-in person's card: their public GitHub profile and how their help went.
+    const answered = await asking;
+    assert.deepEqual(await laptop.api("GET", "/v1/profiles/JOON"), {
+      login: "joon", name: "Joon Park", avatar: "https://avatars.githubusercontent.com/u/202?v=4", bio: "백엔드를 합니다", repos: 31, helped: 1, likes: 0, dislikes: 0,
+    });
+    assert.equal((await laptop.api("GET", "/v1/profiles/mina")).avatar, undefined);
+    await assert.rejects(laptop.api("GET", "/v1/profiles/nobody-here"), (e: any) => e.status === 404);
+    // The asker rates it, on any of their devices' behalf only from the one that asked; a new
+    // rating replaces the old, and 0 takes it back.
+    await assert.rejects(other.api("POST", `/v1/answers/${answered.slot}/rate`, { value: 1 }), (e: any) => e.status === 404);
+    await assert.rejects(laptop.api("POST", `/v1/answers/${answered.slot}/rate`, { value: 5 }), (e: any) => e.status === 400);
+    await laptop.api("POST", `/v1/answers/${answered.slot}/rate`, { value: 1 });
+    await laptop.api("POST", `/v1/answers/${answered.slot}/rate`, { value: 1 });
+    assert.deepEqual(pickRating(await laptop.api("GET", "/v1/profiles/joon")), { likes: 1, dislikes: 0 });
+    await laptop.api("POST", `/v1/answers/${answered.slot}/rate`, { value: -1 });
+    assert.deepEqual(pickRating(await laptop.api("GET", "/v1/profiles/joon")), { likes: 0, dislikes: 1 });
+    assert.deepEqual(pickRating(await other.api("GET", "/v1/me")), { likes: 0, dislikes: 1 });
+    await laptop.api("POST", `/v1/answers/${answered.slot}/rate`, { value: 0 });
+    assert.deepEqual(pickRating(await laptop.api("GET", "/v1/profiles/joon")), { likes: 0, dislikes: 0 });
 
     // Posting without the name.
     const hidden = pumasi.ask("23 × 17을 계산해 주세요.", { api: desktop.api, sleep: quick, anonymous: true, acceptMs: 600 });

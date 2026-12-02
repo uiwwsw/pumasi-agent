@@ -21,6 +21,8 @@ import {
   Users,
   X,
   Download,
+  ThumbsUp,
+  ThumbsDown,
 } from "lucide-react";
 import {
   Chat,
@@ -36,6 +38,7 @@ import {
   type Attachment,
   restoreWorkspace,
   type TrailStep,
+  type Message,
 } from "./domain";
 import {
   models,
@@ -50,6 +53,7 @@ import {
   type Completion,
 } from "./routing";
 import { SecretSettings } from "./secrets";
+import { ProfileCard } from "./profile-card";
 
 type SettingsTab = "keys" | "answer" | "tools" | "help" | "screen" | "chats";
 const SETTINGS_TABS: { id: SettingsTab; name: () => string }[] = [
@@ -293,6 +297,8 @@ function App() {
   const [dialog, setDialog] = useState<
     "settings" | "pumasi" | "help" | null
   >(null);
+  // Whose Pumasi card is open, by GitHub name.
+  const [profileOf, setProfileOf] = useState<string | null>(null);
   // Which part of settings is open. Opening settings from elsewhere may name one.
   const [settingsTab, setSettingsTab] = useState<SettingsTab>("keys");
   const openSettings = (tab: SettingsTab = "keys") => {
@@ -327,6 +333,27 @@ function App() {
   const [showModels, setShowModels] = useState(0);
   // What the user has to spend on help: earned by helping others, spent by asking.
   const [points, setPoints] = useState<{ joined: boolean; credits?: number; helpers?: number; watching?: number; account?: string } | null>(null);
+  // Rate an answer received through Pumasi. Pressing the same one again takes it back.
+  const rateAnswer = (message: Message, value: 1 | -1) => {
+    const slot = message.from?.slot;
+    const bridge = window.auroraAI?.pumasi;
+    if (!slot || !bridge?.rate) return;
+    const next = message.rating === value ? 0 : value;
+    const set = (rating: 1 | -1 | undefined) =>
+      setWorkspace((w) => {
+        const fix = (m: Message) => (m.id === message.id ? { ...m, rating } : m);
+        return {
+          ...w,
+          bundles: w.bundles.map((b) => ({ ...b, messages: b.messages.map(fix) })),
+          legacyChats: w.legacyChats.map((c) => ({ ...c, messages: c.messages.map(fix) })),
+        };
+      });
+    set(next === 0 ? undefined : next);
+    bridge.rate(slot, next).catch((error) => {
+      set(message.rating);
+      setNotice(plainError(error));
+    });
+  };
   // The sidebar's Pumasi row shows the points: read them at start, and again whenever a window
   // closes or a request finishes, since either may have changed them.
   const helpWaiting = !!help?.waiting;
@@ -375,7 +402,7 @@ function App() {
   // Whether Pumasi mode was used in this window: the moment signing in starts to matter.
   const [pumasiUsed, setPumasiUsed] = useState(false);
   /** A request this app answered for someone else becomes a conversation of its own. */
-  const keepAnswered = (done: { request: string; text: string; tokens: number }) => {
+  const keepAnswered = (done: { request: string; text: string; tokens: number; by?: string }) => {
     setPumasiUsed(true);
     const id = crypto.randomUUID();
     const chat = {
@@ -390,7 +417,8 @@ function App() {
           role: "assistant" as const,
           text: done.text,
           live: true,
-          how: t("다른 사용자의 요청에 내 앱이 보낸 답 · 토큰 {n}", { n: done.tokens.toLocaleString() }),
+          how: [t("이 요청에 내 앱이 답함"), t("토큰 {n}", { n: done.tokens.toLocaleString() })].join(" · "),
+          from: done.by ? { by: done.by } : {},
         },
       ],
     };
@@ -1003,9 +1031,9 @@ function App() {
         text: r.text,
         live: true,
         pumasi: true,
+        from: { ...(r.slot ? { slot: r.slot } : {}), ...(r.by ? { by: r.by } : {}) },
         trail: steps.length > 1 ? steps : undefined,
         how: [
-          r.by ? t("푸마시 · @{name}의 앱이 푼 답", { name: r.by }) : t("푸마시 · 다른 사용자의 앱이 푼 답"),
           r.recomputed ? t("검수 통과, 다시 계산해 같은 값") : r.checked ? t("검수 통과") : t("검수하지 못함"),
           clock(Date.now() - askedAt),
         ].join(" · "),
@@ -1369,12 +1397,12 @@ function App() {
                         )}
                       </div>
                       {b.messages.map((m, i) => (
-                        <MessageView key={m.id} message={m} onHelp={b.pumasi ? undefined : helpFor(b.messages, i)} />
+                        <MessageView key={m.id} message={m} onHelp={b.pumasi ? undefined : helpFor(b.messages, i)} onRate={rateAnswer} onProfile={setProfileOf} />
                       ))}
                     </section>
                   ))
                 : messages.map((m, i) => (
-                    <MessageView key={m.id} message={m} onHelp={helpFor(messages, i)} />
+                    <MessageView key={m.id} message={m} onHelp={helpFor(messages, i)} onRate={rateAnswer} onProfile={setProfileOf} />
                   ))}
               {sending && (
                 <>
@@ -1947,6 +1975,24 @@ function App() {
           </section>
         </div>
       )}
+      {profileOf && (
+        <div
+          className="modal-backdrop"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setProfileOf(null);
+          }}
+        >
+          <section className="modal profile-modal" role="dialog" aria-modal="true" aria-label={t("@{name}님의 프로필", { name: profileOf })}>
+            <header>
+              <h2>{t("프로필")}</h2>
+              <button className="icon-button" aria-label={t("닫기")} onClick={() => setProfileOf(null)}>
+                <X size={18} />
+              </button>
+            </header>
+            <ProfileCard login={profileOf} />
+          </section>
+        </div>
+      )}
       {storageError && (
         <div className="toast" role="alert">
           {t("저장하지 못했습니다. 창을 닫기 전에 내용을 복사해 주세요.")}
@@ -1955,13 +2001,30 @@ function App() {
     </div>
   );
 }
+/** GitHub's mark (from GitHub's Octicons, MIT), drawn next to a GitHub id. */
+function GitHubMark() {
+  return (
+    <svg className="github-mark" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+      <path
+        fill="currentColor"
+        d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"
+      />
+    </svg>
+  );
+}
 function MessageView({
   message,
   onHelp,
+  onRate,
+  onProfile,
 }: {
   message: Chat["messages"][number];
   /** Share the question behind this answer with other users. */
   onHelp?: () => void;
+  /** Rate an answer received through Pumasi. */
+  onRate?: (message: Chat["messages"][number], value: 1 | -1) => void;
+  /** Open the card of the person behind a Pumasi answer. */
+  onProfile?: (login: string) => void;
 }) {
   if (message.role === "user")
     return (
@@ -1988,10 +2051,28 @@ function MessageView({
   const line = message.live
     ? message.how || (message.model && modelById(message.model)?.name) || t("API 응답")
     : t("로컬 미리보기");
+  // Through Pumasi the person is the point: their GitHub id, which opens their card.
+  const person = message.from ? (
+    message.from.by ? (
+      <button
+        type="button"
+        className="pumasi-person"
+        title={t("@{name}님의 프로필", { name: message.from.by })}
+        onClick={(e) => {
+          e.preventDefault();
+          onProfile?.(message.from!.by!);
+        }}
+      >
+        <GitHubMark />@{message.from.by}
+      </button>
+    ) : (
+      <span className="pumasi-person">{t("이름 없는 이웃")}</span>
+    )
+  ) : null;
   const who = (
     <>
-      {message.pumasi && <PumasiMark size={16} />}
-      {!message.pumasi && crew.length > 0 && (
+      {person ?? (message.pumasi && <PumasiMark size={16} />)}
+      {!message.pumasi && !person && crew.length > 0 && (
         <span className="token-stack">
           {crew.map((id) => (
             <ModelToken key={id} id={id} />
@@ -2044,6 +2125,30 @@ function MessageView({
             <Users size={14} />
             {t("푸마시 하기")}
           </button>
+        )}
+        {message.from?.slot && onRate && (
+          <span className="rate" role="group" aria-label={t("이 답 평가")}>
+            <button
+              type="button"
+              className="msg-action"
+              aria-label={t("좋아요")}
+              aria-pressed={message.rating === 1}
+              title={t("좋아요")}
+              onClick={() => onRate(message, 1)}
+            >
+              <ThumbsUp size={14} />
+            </button>
+            <button
+              type="button"
+              className="msg-action"
+              aria-label={t("싫어요")}
+              aria-pressed={message.rating === -1}
+              title={t("싫어요")}
+              onClick={() => onRate(message, -1)}
+            >
+              <ThumbsDown size={14} />
+            </button>
+          </span>
         )}
       </div>
     </article>

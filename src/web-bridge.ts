@@ -248,6 +248,7 @@ function webPumasi(parts: { runCode: typeof runCode; workerStats: unknown }): No
           checked: r.review.checked === true,
           recomputed: r.review.recomputed === true,
           tries: r.tries,
+          slot: r.slot,
           by: typeof r.by === "string" ? r.by.slice(0, 60) : undefined,
         };
       } catch (e) {
@@ -257,6 +258,15 @@ function webPumasi(parts: { runCode: typeof runCode; workerStats: unknown }): No
       }
     },
     askCancel: async () => asking?.abort(),
+    // The web can ask, so it can also rate what it got back and look at who answered.
+    rate: async (slot, value) => {
+      if (!/^[\w-]{8,64}$/.test(slot) || ![1, -1, 0].includes(value)) throw new Error("bad rating");
+      return (await client())("POST", `/v1/answers/${slot}/rate`, { value });
+    },
+    profile: async (login) => {
+      if (!/^[A-Za-z0-9-]{1,39}$/.test(login)) throw new Error("bad name");
+      return (await client())("GET", `/v1/profiles/${login}`);
+    },
     onAskProgress: (fn) => {
       askListeners.add(fn);
       return () => askListeners.delete(fn);

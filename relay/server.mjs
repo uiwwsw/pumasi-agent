@@ -59,6 +59,12 @@ function sealedOk(s) {
  * open: anyone may join without an invite. Each new id gets the starting points, so new ids are
  * limited per network address and in total per day (an invite is not counted).
  */
+// A rating can be given or changed for this long after the answer arrived.
+const RATE_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
+const clip = (v, n) => (typeof v === "string" && v.trim() ? v.trim().slice(0, n) : null);
+/** Only GitHub's own picture host: a profile picture is shown in other people's apps. */
+const safeAvatar = (v) => (typeof v === "string" && /^https:\/\/avatars\.githubusercontent\.com\/[\w/?=&.-]+$/.test(v) ? v.slice(0, 300) : null);
+
 export function createRelay({
   file = ":memory:",
   invites = [],
@@ -99,6 +105,12 @@ export function createRelay({
   const userColumns = db.prepare(`PRAGMA table_info(users)`).all().map((c) => c.name);
   if (!userColumns.includes("account")) db.exec(`ALTER TABLE users ADD COLUMN account TEXT`);
   if (!userColumns.includes("login")) db.exec(`ALTER TABLE users ADD COLUMN login TEXT`);
+  // Added after 0.2.8. An account's public GitHub profile, copied at sign-in, and how the answers
+  // it gave were rated. answers: one row per answer that reached its asker, so the asker can rate
+  // it once (and change their mind); nothing of the question or the answer is kept.
+  for (const [col, type] of [["name", "TEXT"], ["avatar", "TEXT"], ["bio", "TEXT"], ["repos", "INTEGER"], ["likes", "INTEGER NOT NULL DEFAULT 0"], ["dislikes", "INTEGER NOT NULL DEFAULT 0"]])
+    if (!userColumns.includes(col)) db.exec(`ALTER TABLE users ADD COLUMN ${col} ${type}`);
+  db.exec(`CREATE TABLE IF NOT EXISTS answers (slot TEXT PRIMARY KEY, helper TEXT NOT NULL, asker TEXT NOT NULL, created INTEGER NOT NULL, rating INTEGER)`);
   const q = (sql) => db.prepare(sql);
   const seen = new Map(); // recent signatures, to refuse replays inside the clock window
   const hits = new Map(); // requests per id per minute
@@ -129,6 +141,8 @@ export function createRelay({
     for (const [id, h] of hits) if (h.minute !== Math.floor(t / 60000)) hits.delete(id);
     for (const [id, at] of ready) if (at < t - READY_MS) ready.delete(id);
     for (const [id, at] of watching) if (at < t - WATCH_MS) watching.delete(id);
+    // An answer can be rated for a month; after that only the counts remain.
+    q(`DELETE FROM answers WHERE created<?`).run(t - RATE_WINDOW_MS);
   }
   function dropJob(id) {
     q(`DELETE FROM slots WHERE job=?`).run(id);
@@ -193,6 +207,9 @@ export function createRelay({
     used: u.used,
     // The GitHub name this device is signed in under, if it is.
     account: device.account ? (u.login ?? undefined) : undefined,
+    // How the answers this person gave were rated.
+    likes: u.likes ?? 0,
+    dislikes: u.dislikes ?? 0,
     helpers: [...ready].filter(([id, at]) => id !== device.id && at >= now() - READY_MS).length,
     // watching: other apps that would show a request to their user right now.
     watching: [...watching].filter(([id, at]) => id !== device.id && at >= now() - WATCH_MS).length,
@@ -230,6 +247,10 @@ export function createRelay({
       try {
         if (!user(account)) q(`INSERT INTO users (id, credits, created, login) VALUES (?, 0, ?, ?)`).run(account, now(), who.login);
         else q(`UPDATE users SET login=? WHERE id=?`).run(who.login, account);
+        // What GitHub shows anyone about this person, refreshed at each sign-in.
+        q(`UPDATE users SET name=?, avatar=?, bio=?, repos=? WHERE id=?`).run(
+          clip(who.name, 100), safeAvatar(who.avatar), clip(who.bio, 300), Number.isInteger(who.repos) ? who.repos : null, account,
+        );
         if (device.account !== account) {
           // The first device brings all its points. A later one brings what it earned beyond the
           // starting grant, so signing in more devices does not multiply the grant.
@@ -354,6 +375,7 @@ export function createRelay({
         q(`UPDATE slots SET state='done', sealed_result=?, sealed_task=NULL, tokens=?, updated=? WHERE id=?`).run(JSON.stringify(body.sealed), tokens, now(), slot);
         q(`UPDATE users SET credits=credits+?, helped=helped+1 WHERE id=?`).run(tokens, ledger(id));
         q(`UPDATE users SET credits=credits-?, used=used+? WHERE id=?`).run(tokens, tokens, ledger(s.owner));
+        q(`INSERT OR REPLACE INTO answers (slot, helper, asker, created, rating) VALUES (?, ?, ?, ?, NULL)`).run(slot, ledger(id), s.owner, now());
         db.exec("COMMIT");
       } catch (e) {
         db.exec("ROLLBACK");
@@ -379,12 +401,52 @@ export function createRelay({
         q(`UPDATE users SET credits=credits+?, used=MAX(0, used-?) WHERE id=?`).run(tokens, tokens, ledger(id));
         q(`UPDATE jobs SET avoid=? WHERE id=?`).run(JSON.stringify([...avoided(s), s.helper].slice(-20)), s.job);
         q(`UPDATE slots SET state='open', helper=NULL, helper_key=NULL, sealed_result=NULL, tokens=NULL, updated=? WHERE id=?`).run(now(), slot);
+        q(`DELETE FROM answers WHERE slot=?`).run(slot);
         db.exec("COMMIT");
       } catch (e) {
         db.exec("ROLLBACK");
         throw e;
       }
       return { ok: true, tokens };
+    }],
+    // The asker rates an answer they received: 1 (good), -1 (not good) or 0 (take it back). The
+    // count goes to whoever gave it. One rating per answer; a new one replaces the old.
+    ["POST", /^\/v1\/answers\/([\w-]+)\/rate$/, (id, body, [slot]) => {
+      const value = body.value;
+      if (![1, -1, 0].includes(value)) throw fail(400, "value");
+      const a = typeof slot === "string" && q(`SELECT * FROM answers WHERE slot=?`).get(slot);
+      if (!a || a.asker !== id) throw fail(404, "no answer");
+      const column = (v) => (v === 1 ? "likes" : v === -1 ? "dislikes" : null);
+      db.exec("BEGIN");
+      try {
+        const was = column(a.rating);
+        if (was) q(`UPDATE users SET ${was}=MAX(0, ${was}-1) WHERE id=?`).run(a.helper);
+        const now_ = column(value);
+        if (now_) q(`UPDATE users SET ${now_}=${now_}+1 WHERE id=?`).run(a.helper);
+        q(`UPDATE answers SET rating=? WHERE slot=?`).run(value || null, slot);
+        db.exec("COMMIT");
+      } catch (e) {
+        db.exec("ROLLBACK");
+        throw e;
+      }
+      return { ok: true, rating: value };
+    }],
+    // A signed-in person's public card: what GitHub shows, and how their help went here. Only for
+    // accounts: a device that never signed in has no name to look up.
+    ["GET", /^\/v1\/profiles\/([A-Za-z0-9-]{1,39})$/, (id, _b, [login]) => {
+      member(id);
+      const u = q(`SELECT * FROM users WHERE id LIKE 'gh:%' AND lower(login)=lower(?)`).get(login);
+      if (!u) throw fail(404, "no profile");
+      return {
+        login: u.login,
+        name: u.name ?? undefined,
+        avatar: u.avatar ?? undefined,
+        bio: u.bio ?? undefined,
+        repos: u.repos ?? undefined,
+        helped: u.helped,
+        likes: u.likes ?? 0,
+        dislikes: u.dislikes ?? 0,
+      };
     }],
     ["POST", /^\/v1\/slots\/([\w-]+)\/release$/, (id, _b, [slot]) => {
       const s = slotOf(slot);
@@ -457,7 +519,15 @@ async function githubUser(token) {
   });
   if (!res.ok) throw new Error("github");
   const data = await res.json();
-  return { id: data.id, login: data.login, clientId: res.headers.get("x-oauth-client-id") ?? "" };
+  return {
+    id: data.id,
+    login: data.login,
+    name: data.name,
+    avatar: data.avatar_url,
+    bio: data.bio,
+    repos: data.public_repos,
+    clientId: res.headers.get("x-oauth-client-id") ?? "",
+  };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {

@@ -211,7 +211,7 @@ export async function buildWeb({
   }
   // The web version of the app itself: full screen, its own page. It calls AI providers from the
   // browser, so only this page may connect out (https, or a server on this computer).
-  const appCsp = `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src https: http://127.0.0.1:* http://localhost:*; object-src 'none'; base-uri 'none'; form-action 'none'`;
+  const appCsp = `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://avatars.githubusercontent.com; font-src 'self'; connect-src https: http://127.0.0.1:* http://localhost:*; object-src 'none'; base-uri 'none'; form-action 'none'`;
   await mkdir(path.join(outputDir, "app"), { recursive: true });
   await writeFile(
     path.join(outputDir, "app", "index.html"),

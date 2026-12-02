@@ -84,7 +84,7 @@ async function launch(answer, { joinsByItself = false } = {}) {
 }
 
 const asker = await launch("처음 답: 381");
-const helper = await launch("도운 답: 17 × 23 = 391", { joinsByItself: true });
+const helper = await launch("17 × 23 = 391", { joinsByItself: true });
 const PROGRAM = "```js\n// RUN\nconsole.log(17 * 23)\n```";
 const state = (who) => who.page.evaluate(() => window.auroraAI.pumasi.state());
 const openSlots = (who) => who.page.evaluate(() => window.auroraAI.pumasi.open());
@@ -155,13 +155,24 @@ try {
   // The helper keeps the request and what its app sent as a conversation marked Pumasi.
   await expect(helper.page.locator(".bundle-heading .pumasi-tag")).toHaveText("푸마시");
   await expect(helper.page.locator(".message.user").last()).toContainText("17 × 23을 계산해 주세요.");
-  await expect(helper.page.locator(".message.assistant").last()).toContainText("도운 답: 17 × 23 = 391");
+  await expect(helper.page.locator(".message.assistant").last()).toContainText("17 × 23 = 391");
+  await expect(helper.page.locator(".message.assistant").last()).toContainText("이 요청에 내 앱이 답함");
 
   // The asker's conversation gets the answer after its own app reviewed it and worked the value
   // out again with a program.
   const last = asker.page.locator(".message.assistant").last();
-  await expect(last).toContainText("도운 답: 17 × 23 = 391", { timeout: 30000 });
-  await expect(last).toContainText("푸마시 · 다른 사용자의 앱이 푼 답");
+  await expect(last).toContainText("17 × 23 = 391", { timeout: 30000 });
+  await expect(last).toContainText("이름 없는 이웃");
+  // The asker rates it; the count goes to whoever gave it, and pressing it again takes it back.
+  const likes = () => relay.db.prepare("SELECT SUM(likes) AS n FROM users").get().n;
+  await last.getByRole("button", { name: "좋아요", exact: true }).click();
+  await expect(last.getByRole("button", { name: "좋아요", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(likes).toBe(1);
+  await last.getByRole("button", { name: "좋아요", exact: true }).click();
+  await expect(last.getByRole("button", { name: "좋아요", exact: true })).toHaveAttribute("aria-pressed", "false");
+  await expect.poll(likes).toBe(0);
+  await last.getByRole("button", { name: "좋아요", exact: true }).click();
+  await expect.poll(likes).toBe(1);
   await expect(last).toContainText("검수 통과, 다시 계산해 같은 값");
   // The answer carries what happened on the way: posted, accepted, reviewed.
   await expect(last).toHaveClass(/from-pumasi/);
@@ -218,7 +229,7 @@ try {
   assert.equal((await state(helper)).me.credits, before.helper.credits + 100);
   assert.equal((await state(helper)).me.helped, before.helper.helped + 1);
   assert.equal((await state(asker)).me.credits, 20000 - 100);
-  await helper.app.evaluate(() => (globalThis.modelReply = "도운 답: 17 × 23 = 391"));
+  await helper.app.evaluate(() => (globalThis.modelReply = "17 × 23 = 391"));
   await asker.app.evaluate(() => (globalThis.reviewReply = { fits: true, sound: true, harmful: false, calc: true, final: "391" }));
 
   // Helping automatically: the helper turns the switch on in settings and touches nothing else.
@@ -245,7 +256,7 @@ try {
   await expect(asker.page.locator(".help-helpers")).toContainText("지금 요청이 뜨는 앱 1개, 자동으로 돕는 앱 1개.");
   await post();
   await expect(asker.page.locator(".message.assistant")).toHaveCount(3, { timeout: 60000 });
-  await expect(asker.page.locator(".message.assistant").last()).toContainText("도운 답: 17 × 23 = 391");
+  await expect(asker.page.locator(".message.assistant").last()).toContainText("17 × 23 = 391");
   assert.equal((await state(helper)).me.helped, before.helper.helped + 2);
   await helper.page.getByLabel("자동으로 돕기").click();
   await expect(helper.page.getByLabel("자동으로 돕기")).not.toBeChecked();
@@ -264,7 +275,7 @@ try {
     await helper.page.getByLabel("자동으로 돕기").click();
     await expect(helper.page.getByLabel("자동으로 돕기")).toBeChecked();
     await helper.app.evaluate(() => {
-      globalThis.modelReply = "```js\n// RUN\nconsole.log('숨은 창에서 도운 답: ' + 17 * 23)\n```";
+      globalThis.modelReply = "```js\n// RUN\nconsole.log('창을 닫은 채 계산: ' + 17 * 23)\n```";
     });
     await helper.page.close();
     assert.equal(await helper.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length), 0);
@@ -273,8 +284,8 @@ try {
     await post();
     await expect(asker.page.locator(".message.assistant")).toHaveCount(count + 1, { timeout: 120000 });
     const hidden = asker.page.locator(".message.assistant").last();
-    await expect(hidden).toContainText("숨은 창에서 도운 답: 391");
-    await expect(hidden).toContainText("console.log('숨은 창에서 도운 답: ' + 17 * 23)");
+    await expect(hidden).toContainText("창을 닫은 채 계산: 391");
+    await expect(hidden).toContainText("console.log('창을 닫은 채 계산: ' + 17 * 23)");
     assert.deepEqual(
       await helper.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map((w) => w.isVisible())),
       [false],

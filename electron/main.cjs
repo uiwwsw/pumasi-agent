@@ -701,12 +701,24 @@ else
             event.sender.isDestroyed() ||
             event.sender.send("aurora:pumasi-ask-progress", { state: e.state, tries: e.tries }),
         });
-        return { text: scrub(r.text, env), checked: r.review.checked === true, recomputed: r.review.recomputed === true, tries: r.tries, by: typeof r.by === "string" ? r.by.slice(0, 60) : undefined };
+        return { text: scrub(r.text, env), checked: r.review.checked === true, recomputed: r.review.recomputed === true, tries: r.tries, slot: r.slot, by: typeof r.by === "string" ? r.by.slice(0, 60) : undefined };
       } catch (error) {
         throw new Error(redact(error?.message ?? String(error), env));
       } finally {
         asking = null;
       }
+    });
+    // Rate an answer this app received: 1, -1, or 0 to take it back.
+    ipcMain.handle("aurora:pumasi-rate", async (event, slot, value) => {
+      if (!authorized(event)) throw forbiddenError();
+      if (typeof slot !== "string" || !/^[\w-]{8,64}$/.test(slot) || ![1, -1, 0].includes(value)) throw new Error("bad rating");
+      return pumasi().api("POST", `/v1/answers/${slot}/rate`, { value });
+    });
+    // Someone's public card, by their GitHub name.
+    ipcMain.handle("aurora:pumasi-profile", async (event, login) => {
+      if (!authorized(event)) throw forbiddenError();
+      if (typeof login !== "string" || !/^[A-Za-z0-9-]{1,39}$/.test(login)) throw new Error("bad name");
+      return pumasi().api("GET", `/v1/profiles/${login}`);
     });
     ipcMain.handle("aurora:pumasi-ask-cancel", (event) => {
       if (!authorized(event)) throw forbiddenError();

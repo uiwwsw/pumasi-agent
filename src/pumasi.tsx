@@ -234,6 +234,14 @@ export function PumasiPanel({
             </div>
           </dl>
         )}
+        {state?.me && (
+          <p className="pumasi-ratings">
+            {t("내가 해 준 답이 받은 평가: 좋아요 {up} · 싫어요 {down}", {
+              up: (state.me.likes ?? 0).toLocaleString(),
+              down: (state.me.dislikes ?? 0).toLocaleString(),
+            })}
+          </p>
+        )}
       <label className="setting-row">
         <span>
           <strong>{t("자동으로 돕기")}</strong>
