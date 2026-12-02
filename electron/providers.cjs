@@ -47,7 +47,7 @@ Reply with only compact JSON: {"mode":"direct|split","effort":"low|mid|high","sh
 <<<LIST path>>>      list a folder ("." is the project root)
 <<<READ path>>>      read a file; it comes back with line numbers. A long file comes back in part: read the rest with a line range, <<<READ path 200-320>>>
 <<<SEARCH text>>>    find lines containing the text across the project
-<<<RUN command>>>    run a shell command in the project root (the user approves it first; 2 minute limit; nothing interactive)
+<<<RUN command>>>    run a shell command in the project root (the user approves it first; 2 minute limit; nothing interactive). A command may run over several lines; it ends at >>>
 To change part of an existing file, give the exact lines to find and the lines to put there instead:
 <<<EDIT path
 <<<<<<< SEARCH

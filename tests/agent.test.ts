@@ -392,3 +392,68 @@ test("silence in the middle of a file being written is not taken for the end", a
   );
   assert.equal(fs.readFileSync(path.join(root, "src/new.js"), "utf8"), "const a = 1;\nconst b = 2;\n");
 });
+
+test("any number of closing marks ends an action", () => {
+  const { actions } = parseActions('<<<LIST .>>>>>>>\n<<<READ src/a.js>>>>');
+  assert.deepEqual(actions, [{ kind: "list", arg: "." }, { kind: "read", arg: "src/a.js" }]);
+});
+
+test("a command may run over several lines", () => {
+  const { actions } = parseActions('<<<RUN node -e "\nconsole.log(1)\n">>>\n<<<READ a>>>');
+  assert.deepEqual(actions, [{ kind: "run", arg: 'node -e "\nconsole.log(1)\n"' }, { kind: "read", arg: "a" }]);
+  const { actions: actions2 } = parseActions('<<<RUN python3 - <<EOF\nprint(1)\nEOF\n>>>');
+  assert.deepEqual(actions2, [{ kind: "run", arg: "python3 - <<EOF\nprint(1)\nEOF" }]);
+  const { actions: actions3 } = parseActions('<<<RUN echo "it is\n<<<READ a>>>');
+  assert.deepEqual(actions3, [{ kind: "run", arg: 'echo "it is' }, { kind: "read", arg: "a" }]);
+});
+
+test("the same command twice with no file change between runs once", () => {
+  assert.equal(planActions(parseActions("<<<RUN npm test>>>\n<<<RUN npm test>>>").actions).length, 1);
+  assert.equal(planActions(parseActions("<<<RUN npm test>>>\n<<<FILE a.js\nx\n>>>FILE\n<<<RUN npm test>>>").actions).length, 3);
+});
+
+test("an edit whose lines differ only in indentation is applied with the file's indentation", () => {
+  const file = "function f() {\n  const base = 1;\n  let total = base;\n  return total;\n}\n";
+  const result = applyEdits(file, [{ search: "  const base = 1;\n    let total = base;\n    return total;", replace: "  const base = 1;\n    const n = 2;\n    let total = base;\n    return total;" }]);
+  assert.equal(result.text, "function f() {\n  const base = 1;\n  const n = 2;\n  let total = base;\n  return total;\n}\n");
+  // Python
+  const py = applyEdits("class A:\n    def f(self):\n        return 1\n", [{ search: "def f(self):\n    return 1", replace: "def f(self):\n    x = 2\n    return x" }]);
+  assert.equal(py.text, "class A:\n    def f(self):\n        x = 2\n        return x\n");
+});
+
+test("indentation-only matching still needs one place", () => {
+  const result = applyEdits("if (a) {\n  x();\n}\nif (b) {\n    x();\n}\n", [{ search: " x();", replace: "y();" }]);
+  assert.match(result.error, /2 times/);
+});
+
+test("a failed edit shows what the file says at the first line", () => {
+  const result = applyEdits("a\n  const base = 1;\n  let total = base;\n", [{ search: "  const base = 1;\n  let total = 9;", replace: "x" }]);
+  assert.match(result.error, /line 2/);
+  assert.match(result.error, /let total = base;/);
+});
+
+test("after a command that does not finish, the reply's other commands are not run", async () => {
+  const { workspace } = project();
+  const sent: any[] = [];
+  let execCalls = 0;
+  const r = await runAgent(
+    { text: "x", history: [], model: "auto-free" },
+    {
+      workspace,
+      request: async (req: any) => {
+        sent.push(req);
+        if (sent.length === 1) return { text: '<<<RUN npm test>>>\n<<<RUN node other.js>>>' };
+        return { text: "끝", inputTokens: 10, outputTokens: 3 };
+      },
+      exec: async (cmd: string) => {
+        execCalls++;
+        return { code: null, output: "stopped" };
+      },
+      ask: async () => true,
+      emit: () => {},
+    },
+  );
+  assert.equal(execCalls, 1);
+  assert.match(sent[1].text, /not run/);
+  assert.match(sent[1].text, /did not finish/);
+});
