@@ -13,6 +13,9 @@ const ONE_PAGE_CHARS = 8000;
 const SEARCH_MS = 8000;
 // Fetched text shorter than this means the page is probably drawn by its scripts.
 const THIN = 400;
+// How long drawing may take when the fetched text is there to fall back on: a search reads three
+// pages at once, and one slow page should not hold up the answer.
+const DRAW_MS = 8000;
 const PAGE_MS = 6000;
 
 const ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
@@ -131,7 +134,16 @@ async function fetchPage(url, io, ms, always = false) {
   }
   if (io.render && (always || !got || pageText(got.html.replace(/<head\b[\s\S]*?<\/head>/i, " ")).length < THIN)) {
     try {
-      const drawn = await io.render(got?.url ?? url, { signal: io.signal });
+      // With fetched text to fall back on, a slow drawing is stopped and its window closed.
+      const limit = got ? AbortSignal.timeout(io.drawMs ?? DRAW_MS) : null;
+      const signal = [io.signal, limit].filter(Boolean);
+      const drawing = io.render(got?.url ?? url, { signal: signal.length ? AbortSignal.any(signal) : undefined });
+      const drawn = limit
+        ? await Promise.race([
+            drawing,
+            new Promise((_, no) => limit.addEventListener("abort", () => no(new Error("slow")), { once: true })),
+          ])
+        : await drawing;
       if (!got || pageText(drawn.html).length > pageText(got.html).length) got = { url: drawn.url, html: drawn.html };
     } catch (error) {
       if (io.signal?.aborted) throw error;
@@ -160,7 +172,8 @@ async function search(query, io = {}) {
   await Promise.all(
     results.slice(0, PAGES_READ).map(async (item) => {
       try {
-        const page = await fetchPage(item.url, io, PAGE_MS);
+        // Drawn as well: prices and tables are often filled in by scripts after the page loads.
+        const page = await fetchPage(item.url, io, PAGE_MS, true);
         item.text = relevant(pageText(page.html), `${q} ${io.question ?? ""}`, PAGE_CHARS);
       } catch {
         // An unreadable page still counts through its snippet.

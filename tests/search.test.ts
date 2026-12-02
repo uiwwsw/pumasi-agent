@@ -236,3 +236,20 @@ test("left-out lines are marked with …", () => {
   assert.ok(result.includes("넷째"));
   assert.ok(result.length <= 10);
 });
+
+test("search results are drawn too, and a slow drawing falls back to the fetched text", async () => {
+  const page = (body: string, url: string) => ({ ok: true, status: 200, url, headers: { get: () => "text/html" }, text: async () => body });
+  const fetchImpl = async (url: string) =>
+    url.includes("duckduckgo")
+      ? page(hit("https://shop.example.com/mini", "맥 미니", "가격") + hit("https://slow.example.com/x", "느린 곳", "x"), url)
+      : page(`<p>${"맥 미니 소개 ".repeat(80)}</p>`, url);
+  const stopped: string[] = [];
+  const render = (url: string, io: any) =>
+    url.includes("slow")
+      ? new Promise((_, no) => io.signal.addEventListener("abort", () => (stopped.push(url), no(new Error("stopped")))))
+      : Promise.resolve({ url, title: "", html: `<p>${"맥 미니 소개 ".repeat(80)}</p><p>가격 ₩1,499,000부터</p>` });
+  const found = await search("맥 미니 가격", { fetchImpl, render, drawMs: 50 });
+  assert.match(found.results[0].text, /₩1,499,000/);
+  assert.match(found.results[1].text, /^맥 미니 소개/);
+  assert.deepEqual(stopped, ["https://slow.example.com/x"]);
+});
