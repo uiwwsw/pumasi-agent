@@ -7,13 +7,16 @@
   "symbol": "✦",
   "color": "#c0cfa5",
   "summary": "Free AI models that keep going, and people who help",
-  "description": "A macOS, Windows and web app that connects free AI models from several providers, so when one hits its limit the next carries on. When an answer is not good enough, Pumasi mode posts a short request that other users can accept; their app solves it with their own free keys. Requests with personal details are refused, and answers are reviewed before you see them.",
+  "description": "A macOS, Windows and web app that connects free AI models from several providers, so when one hits its limit the next carries on. When an answer is not good enough, Pumasi mode posts a short request that other users can accept; their app solves it with their own free keys. Requests with personal details are refused, and answers are reviewed before you see them. It is a developer preview.",
   "features": [
     "Carries on with the next free model at a limit",
     "Pumasi mode: ask other users for help",
     "Personal details are kept out of public requests",
     "Answers from others are reviewed before shown",
-    "Code mode (beta): edits files after you approve",
+    "Focus depth: a second model checks calculations",
+    "A work log of finished steps on each answer",
+    "Code mode on desktop: edits files you approve",
+    "Optional GitHub sign-in on desktop",
     "English and Korean, on macOS, Windows and the web"
   ],
   "status": "development",
@@ -32,8 +35,8 @@
     }
   ],
   "evidence": {
-    "verifiedAt": "2026-11-30",
-    "note": "v0.2.7 published on GitHub Releases on 2026-11-30 (macOS builds signed and notarized, Windows EXE); the package link points at the latest release so it does not go stale. Web app checked live at pumasi-agent.vercel.app/app. Pumasi mode's request, refusal and review flow is covered by tests/pumasi.test.ts and scripts/help-e2e.mjs."
+    "verifiedAt": "2026-12-02",
+    "note": "v0.2.8 published on GitHub Releases on 2026-12-01 (macOS arm64 and x64 signed and notarized, Windows EXE unsigned); its manifest marks it a preview and the README badge says developer preview, so status stays development. Web app live at pumasi-agent.vercel.app and /app (HTTP 200); the live bundle contains Focus and the work log. Team was replaced by Focus. Keyless internet search and reading a page named in the question are on main but not confirmed in the 0.2.8 desktop build, so they are left out."
   },
   "visibility": "public"
 }
