@@ -38,7 +38,7 @@ const one = (arg) => {
 };
 const cleanArg = (kind, raw) => {
   // Closing marks, backticks and a stray closing tag ("src</name") are not part of the argument.
-  let arg = raw.trim().replace(/`+$/, "").trim().replace(/\s*>{1,3}$/, "").replace(/<\/[\w-]*>?$/, "").trim();
+  let arg = raw.trim().replace(/`+$/, "").trim().replace(/\s*>+$/, "").replace(/<\/[\w-]*>?$/, "").trim();
   // "<<<LIST path=src": the argument written with its name, as in a tool call.
   const name = kind === "RUN" ? "command|cmd" : kind === "SEARCH" ? "text|query" : "path|file";
   arg = arg.replace(new RegExp(`^(${name})\\s*=\\s*`, "i"), "");
@@ -47,6 +47,34 @@ const cleanArg = (kind, raw) => {
   if (kind === "LIST" && !arg) arg = ".";
   return arg;
 };
+
+// A command may run over several lines (node -e "...", a here-document). It is one command when
+// its first line leaves a quote or a here-document open, or ends with a backslash, and a later
+// line closes the action with ">>>".
+const MAX_COMMAND_LINES = 200;
+const leftOpen = (first) => {
+  const s = first.replace(/\\./g, "");
+  if (/\\$/.test(first.trimEnd()) || /<<-?\s*['"]?[A-Za-z_]\w*['"]?\s*$/.test(s)) return true;
+  let quote = "";
+  for (const c of s) {
+    if (quote) quote = c === quote ? "" : quote;
+    else if (c === '"' || c === "'") quote = c;
+  }
+  return !!quote;
+};
+/** The lines of a command that starts at lines[i] and goes on below, or null. */
+function longCommand(lines, i, first) {
+  if (/>{2,3}\s*`{0,3}\s*$/.test(first) || !leftOpen(first)) return null;
+  for (let j = i + 1; j < lines.length && j <= i + MAX_COMMAND_LINES; j++) {
+    if (ANY_OPEN.test(lines[j])) return null;
+    if (/>{3}\s*`{0,3}\s*$/.test(lines[j])) {
+      const body = [first.trimStart(), ...lines.slice(i + 1, j), lines[j].replace(/\s*>{3}\s*`{0,3}\s*$/, "")];
+      while (body.length && !body[body.length - 1].trim()) body.pop();
+      return { text: body.join("\n"), end: j };
+    }
+  }
+  return null;
+}
 
 /** The SEARCH/REPLACE pairs in an EDIT block's lines. */
 function editPairs(body) {
@@ -107,6 +135,12 @@ function parseActions(reply) {
     const line = lines[i];
     const one = ONE.exec(line);
     if (one) {
+      const long = one[1] === "RUN" ? longCommand(lines, i, one[2]) : null;
+      if (long) {
+        actions.push({ kind: "run", arg: long.text });
+        i = long.end;
+        continue;
+      }
       let arg = cleanArg(one[1], one[2]);
       // "<<<RUN" with the command on the next line.
       if ((!arg || (one[1] === "LIST" && !one[2].trim())) && usable(lines[i + 1])) {
@@ -173,10 +207,19 @@ function parseActions(reply) {
   };
 }
 
-/** A reply's actions with repeated looks (the same LIST, READ or SEARCH twice) done once. */
+/**
+ * A reply's actions with repeats done once: the same LIST, READ or SEARCH, and the same command
+ * again with no file change in between.
+ */
 function planActions(actions) {
   const seen = new Set();
+  let ran = new Set(); // commands since the last file change: running one again shows nothing new
   return actions.filter((a) => {
+    if (a.kind === "write" || a.kind === "edit") ran = new Set();
+    if (a.kind === "run") {
+      if (ran.has(a.arg)) return false;
+      ran.add(a.arg);
+    }
     if (!["list", "read", "search"].includes(a.kind)) return true;
     const key = `${a.kind} ${a.arg}`;
     if (seen.has(key)) return false;
@@ -214,18 +257,70 @@ function applyEdits(text, pairs) {
       want = want.map(unnumber);
       hits = find(want, (a, b) => strip(a) === strip(b));
     }
-    if (!hits.length)
+    // Only the indentation differs (a model copying from numbered lines often adds or drops
+    // spaces): the place is certain when it is the only one, and the new lines take the file's
+    // indentation.
+    let indented = false;
+    if (!hits.length) {
+      hits = find(want, (a, b) => a.trim() === b.trim());
+      indented = hits.length > 0;
+    }
+    if (!hits.length) {
+      // Show what the file really says where the first line is, so the next try can copy it.
+      const first = want.find((l) => l.trim());
+      const at = [];
+      lines.forEach((l, i) => l.trim() === first.trim() && at.push(i));
+      const near =
+        at.length === 1
+          ? ` The first line is at line ${at[0] + 1}, but what follows it differs. The file says there:\n${lines
+              .slice(at[0], at[0] + Math.min(want.length, 12))
+              .join("\n")}`
+          : "";
       return {
-        error: `the SEARCH lines${which} are not in the file. They must match it exactly, line for line. READ the file again and copy the lines from there.`,
+        error: `the SEARCH lines${which} are not in the file. They must match it line for line. READ the file again and copy the lines from there.${near}`,
       };
+    }
     if (hits.length > 1)
       return {
         error: `the SEARCH lines${which} are in the file ${hits.length} times. Add a line or two around them so they match one place only.`,
       };
-    const put = pair.replace === "" ? [] : pair.replace.split("\n");
+    let put = pair.replace === "" ? [] : pair.replace.split("\n");
+    if (indented && hits.length === 1) put = reindent(put, want, lines.slice(hits[0], hits[0] + want.length));
     lines = [...lines.slice(0, hits[0]), ...put, ...lines.slice(hits[0] + want.length)];
   }
   return { text: lines.join(eol) };
+}
+
+const indentOf = (l) => /^[ \t]*/.exec(l)[0];
+/**
+ * New lines written with the indentation of `want`, moved to the indentation the file has in
+ * `real` (the same lines as the file has them). A line that is also in `want` comes out as the
+ * file has it; a line that is new is shifted the way most of those lines were.
+ */
+function reindent(put, want, real) {
+  let from = 0;
+  const shifts = put.map((line) => {
+    if (!line.trim()) return null;
+    for (let k = from; k < want.length; k++)
+      if (want[k].trim() === line.trim()) {
+        from = k + 1;
+        return { to: indentOf(real[k]), by: indentOf(real[k]).length - indentOf(want[k]).length };
+      }
+    return null;
+  });
+  const counts = new Map();
+  for (const s of shifts) if (s) counts.set(s.by, (counts.get(s.by) ?? 0) + 1);
+  if (!counts.size) return put;
+  const by = [...counts].sort((a, b) => b[1] - a[1])[0][0];
+  const last = shifts.find((s) => s && s.by === by);
+  return put.map((line, i) => {
+    if (!line.trim()) return line;
+    if (shifts[i]) return shifts[i].to + line.trimStart();
+    const own = indentOf(line);
+    const unit = last.to[0] ?? own[0] ?? " ";
+    const size = Math.max(0, own.length + last.by);
+    return (last.by >= 0 ? own + unit.repeat(last.by) : own.slice(0, size)) + line.trimStart();
+  });
 }
 
 const numbered = (lines, first) => lines.map((l, i) => `${String(first + i).padStart(4)}  ${l}`).join("\n");
@@ -433,6 +528,7 @@ async function runAgent(p, io) {
       results.push(
         "Your reply was stopped early because it kept going after its actions. Only the actions below were carried out. Write your actions once, then stop and wait for the results.",
       );
+    let hung = ""; // a command in this reply that ran into the time limit
     for (const a of actions) {
       if (stopped()) break;
       const n = io.nextId ? io.nextId() : ++id;
@@ -527,12 +623,21 @@ async function runAgent(p, io) {
                   : `FILE ${path}: not saved. You have seen only part of this file (${s.lines.size} of ${s.total} lines), so replacing it would lose the rest. Change the lines you mean with <<<EDIT ${path}.`,
             );
           } else results.push(await save(n, "FILE", path, before, existed, a.text));
+        } else if (a.kind === "run" && hung) {
+          results.push(`RUN ${a.arg}: not run, because "${cut(hung, 80)}" did not finish.`);
         } else if (a.kind === "run") {
           emit({ type: "run", id: n, command: a.arg });
           if (await ask({ id: n, kind: "run" })) {
             const out = await exec(a.arg);
             emit({ type: "run-done", id: n, code: out.code, output: cut(out.output, 20000) });
-            results.push(`RUN ${a.arg}\nexit code ${out.code}\n${cut(out.output, 8000)}`);
+            if (out.code === null) hung = a.arg;
+            results.push(
+              `RUN ${a.arg}\nexit code ${out.code}\n${cut(out.output, 8000)}${
+                out.code === null
+                  ? "\nThe command did not finish and was stopped. If it normally ends by itself, something keeps it open (a server, a timer, a prompt waiting for input): fix that before running it again."
+                  : ""
+              }`,
+            );
           } else {
             emit({ type: "run-done", id: n, declined: true });
             results.push(`RUN ${a.arg}: the user declined to run this`);
@@ -541,7 +646,12 @@ async function runAgent(p, io) {
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         emit({ type: "tool-error", id: n, kind: a.kind, arg: a.arg, error: message });
-        results.push(`${a.kind === "write" ? "FILE" : a.kind.toUpperCase()} ${a.arg}: error: ${message}`);
+        const outside = /^(\/|~|[A-Za-z]:\\|\.\.\/)/.test(a.arg) && a.kind !== "run" && a.kind !== "search";
+        results.push(
+          `${a.kind === "write" ? "FILE" : a.kind.toUpperCase()} ${a.arg}: error: ${message}${
+            outside ? " Only files inside the project folder can be read or written; use a path relative to it." : ""
+          }`,
+        );
       }
     }
     // Older results only need to remind the model what happened; the newest ones go in full.
