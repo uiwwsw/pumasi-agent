@@ -25,6 +25,8 @@ electron/*
 !electron/worker-stats.cjs
 !electron/pumasi-core.cjs
 !electron/redact.cjs
+!electron/context.cjs
+!electron/language.cjs
 tests
 scripts/*
 !scripts/build-web.mjs
