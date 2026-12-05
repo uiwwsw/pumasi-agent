@@ -18,11 +18,15 @@ const MAX_REQUEST = 1500;
  * Either may return a promise (WebCrypto does).
  */
 function createClient({ server, identity, digest: sha256, fetchImpl = (...a) => fetch(...a), now = () => Date.now() }) {
+  let last = 0;
   return async function api(method, route, body) {
     const raw = body === undefined ? "" : JSON.stringify(body);
     const digest = await sha256(raw);
     // The time is read after hashing, right before signing: the relay refuses a stale one.
-    const ts = String(now());
+    // Ed25519 signs the same text the same way, and the relay refuses a signature it has seen,
+    // so two calls in one millisecond each get their own time: never the same as the last one.
+    last = Math.max(now(), last + 1);
+    const ts = String(last);
     const sig = await identity.sign(`${method}\n${route}\n${ts}\n${digest}`);
     let res;
     try {

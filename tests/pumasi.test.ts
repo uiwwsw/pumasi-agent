@@ -309,6 +309,34 @@ test("team mode takes helper results first and asks its own worker only for unan
   }
 });
 
+test("the same call twice in one millisecond is two calls, not a replay; a copied signature still is", async () => {
+  const r = await startRelay();
+  try {
+    const d = device(r.url);
+    const sent: any[] = [];
+    const frozen = Date.now();
+    const api = pumasi.createClient({
+      server: r.url,
+      identity: d.identity,
+      // The clock does not move: every call happens in the same millisecond.
+      now: () => frozen,
+      fetchImpl: (u: string, init: any) => (sent.push({ u, init }), fetch(u, init)),
+    });
+    await api("POST", "/v1/join", { invite: "hello" });
+    assert.equal((await api("GET", "/v1/me")).credits, 1000);
+    assert.equal((await api("GET", "/v1/me")).credits, 1000);
+    const [a, b] = sent.slice(-2).map((s) => s.init.headers["x-pumasi-sig"]);
+    assert.notEqual(a, b);
+    // Sending a request that was already sent, word for word, is still refused.
+    const { u, init } = sent[sent.length - 1];
+    const res = await fetch(u, init);
+    assert.equal(res.status, 401);
+    assert.equal((await res.json()).error, "replay");
+  } finally {
+    await r.close();
+  }
+});
+
 test("slots of a poster whose app stopped checking in are hidden, then dropped", async () => {
   let clock = 1_000_000;
   const relay = createRelay({ invites: ["hi"], now: () => clock });
