@@ -22,6 +22,7 @@
   ],
   "status": "development",
   "page": {
+    "problem": "무료 AI는 한도에 걸리면 답이 끊긴다",
     "label": "막힌 질문을 사용자끼리 나눠 맡는 무료 AI 앱",
     "steps": [
       {
