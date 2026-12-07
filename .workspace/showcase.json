@@ -6,7 +6,7 @@
   "category": "개발 도구",
   "symbol": "✦",
   "color": "#c0cfa5",
-  "summary": "막힌 질문을 올리면 다른 사용자의 AI가 대신 풀어 준다",
+  "summary": "막히면 서로 돕습니다. 평소에는 무료 AI를 이어 씁니다",
   "description": "막힌 질문을 사용자끼리 나눠 맡아 푸는 무료 AI 앱. macOS와 Windows 앱, 웹에서 쓰는 개발자 미리보기다.",
   "features": [
     "막힌 질문을 푸마시로 올려 남에게 맡기기",
@@ -17,7 +17,7 @@
   ],
   "status": "development",
   "page": {
-    "problem": "AI 답이 막히면 혼자서는 더 할 게 없다",
+    "problem": "AI에게 물어도 안 풀리는 문제가 있다",
     "notes": [
       "요청은 공개 글이고, 답은 내 기기에서만 열리게 암호화된다.",
       "macOS, Windows 앱과 웹에서 쓰는 개발자 미리보기다."
