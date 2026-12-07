@@ -22,7 +22,8 @@
       "요청은 공개 글이고, 답은 내 기기에서만 열리게 암호화된다.",
       "macOS, Windows 앱과 웹에서 쓰는 개발자 미리보기다."
     ],
-    "applicationCategory": "DeveloperApplication"
+    "applicationCategory": "DeveloperApplication",
+    "motion": "help"
   },
   "links": [
     {
