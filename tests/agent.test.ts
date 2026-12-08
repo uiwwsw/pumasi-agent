@@ -457,3 +457,114 @@ test("after a command that does not finish, the reply's other commands are not r
   assert.match(sent[1].text, /not run/);
   assert.match(sent[1].text, /did not finish/);
 });
+
+// Helper to create a fake workspace where all methods return Promises
+function createAsyncFakeWorkspace() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "async-agent-"));
+  fs.mkdirSync(path.join(root, "src"));
+  fs.writeFileSync(path.join(root, "src/a.js"), "let a = 1;\n");
+  const workspace = createWorkspace();
+  workspace.allow(root);
+
+  // Wrap all methods to return Promises
+  const asyncWorkspace: any = {};
+  for (const key of ["list", "read", "write", "remove", "search", "current", "allow"]) {
+    const original = workspace[key].bind(workspace);
+    asyncWorkspace[key] = async (...args: any[]) => original(...args);
+  }
+  asyncWorkspace.current = workspace.current.bind(workspace);
+  asyncWorkspace.allow = workspace.allow.bind(workspace);
+
+  return { root, workspace: asyncWorkspace };
+}
+
+test("a folder that answers later works the same", async () => {
+  const { root, workspace } = createAsyncFakeWorkspace();
+  const events: any[] = [];
+  const sent: any[] = [];
+
+  let n = 0;
+  const replies = [
+    "<<<READ src/a.js>>>",
+    "<<<FILE src/a.js\nlet a = 2;\n>>>FILE",
+    "끝.",
+  ];
+
+  const result = await runAgent(
+    { text: "a를 2로", history: [], model: "auto-free" },
+    {
+      workspace,
+      request: async (req: any) => {
+        sent.push(req);
+        return { text: replies[n++] ?? "끝.", inputTokens: 10, outputTokens: 3 };
+      },
+      exec: async (cmd: string) => {
+        return { code: 0, output: "ok" };
+      },
+      ask: async ({ id }: any) => {
+        const e = events.find((x) => x.id === id && x.type === "edit");
+        return e ? true : false;
+      },
+      emit: (e: any) => events.push(e),
+    },
+  );
+
+  // File was saved
+  const content = fs.readFileSync(path.join(root, "src/a.js"), "utf8");
+  assert.equal(content, "let a = 2;\n");
+  // Model saw the read result
+  assert.match(sent[1].text, /READ src\/a\.js\n\s+1  let a = 1;/);
+  assert.match(sent[2].text, /FILE src\/a\.js: saved/);
+});
+
+test("where commands cannot run, the model is told so and the user is not asked", async () => {
+  const { root, workspace } = project();
+  const events: any[] = [];
+  const sent: any[] = [];
+  let execCalled = false;
+  let askCalled = false;
+
+  const result = await runAgent(
+    { text: "테스트", history: [], model: "auto-free" },
+    {
+      workspace,
+      noRun: "Commands cannot be run here.",
+      request: async (req: any) => {
+        sent.push(req);
+        if (sent.length === 1) {
+          return { text: "<<<RUN npm test>>>", inputTokens: 10, outputTokens: 3 };
+        }
+        if (sent.length === 2) {
+          // Second request should contain the decline message
+          return { text: "끝.", inputTokens: 10, outputTokens: 3 };
+        }
+        return { text: "끝.", inputTokens: 10, outputTokens: 3 };
+      },
+      exec: async (cmd: string) => {
+        execCalled = true;
+        return { code: 0, output: "ok" };
+      },
+      ask: async ({ kind }: any) => {
+        if (kind === "run") {
+          askCalled = true;
+          return false;
+        }
+        return true;
+      },
+      emit: (e: any) => events.push(e),
+    },
+  );
+
+  // exec was never called
+  assert.equal(execCalled, false);
+  // ask was never called with kind 'run'
+  assert.equal(askCalled, false);
+  // events include run then run-done with declined: true
+  const runEvent = events.find((e) => e.type === "run");
+  assert.ok(runEvent, "run event should exist");
+  const runDoneEvent = events.find((e) => e.type === "run-done");
+  assert.ok(runDoneEvent, "run-done event should exist");
+  assert.equal(runDoneEvent.declined, true);
+  // Next request to model contains the decline message
+  assert.match(sent[1].text, /RUN npm test: Commands cannot be run here\./);
+});

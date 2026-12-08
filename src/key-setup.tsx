@@ -7,7 +7,7 @@ import { KeyAddForm, KeySources } from "./key-add";
 
 export function KeySetup({ onAdded }: { onAdded: (message: string) => void }) {
   const bridge = window.auroraAI?.secrets;
-  const web = !window.auroraAI?.code;
+  const web = !!window.auroraAI?.web;
   const [signingIn, setSigningIn] = useState(false);
   const [signInError, setSignInError] = useState("");
   const clean = (e: unknown) =>

@@ -390,17 +390,18 @@ const FORMAT_HELP =
  * @param {{text:string, history:{role:"user"|"assistant", text:string}[], model:string, autoOrder?:string[]}} p
  * @param {{request:Function, workspace:object, exec:(cmd:string)=>Promise<{code:number|null, output:string}>,
  *   ask:(e:object)=>Promise<boolean>, emit:(e:object)=>void, stopped?:()=>boolean, maxSteps?:number,
- *   nextId?:()=>number, quietMs?:number}} io
+ *   nextId?:()=>number, quietMs?:number, noRun?:string}} io
+ * noRun: what to tell the model instead of running a command, where there is nothing to run one.
  * request(payload, {onDelta, signal}): signal stops a reply that is being written.
  */
 async function runAgent(p, io) {
   const { request, workspace, exec, ask, emit } = io;
   const stopped = io.stopped ?? (() => false);
   const maxSteps = io.maxSteps ?? MAX_STEPS;
-  const folder = workspace.current();
+  // The folder may answer at once (the app) or later (a browser folder): both are awaited.
+  const folder = await workspace.current();
   if (!folder) throw new Error(tr("먼저 폴더를 열어 주세요."));
-  const top = workspace
-    .list("")
+  const top = (await workspace.list(""))
     .map((e) => (e.dir ? `${e.path}/` : e.path))
     .join("\n");
   const context = [
@@ -427,7 +428,7 @@ async function runAgent(p, io) {
   const save = async (n, word, path, before, existed, after) => {
     emit({ type: "edit", id: n, path, before, after, existed });
     if (await ask({ id: n, kind: "edit" })) {
-      workspace.write(path, after);
+      await workspace.write(path, after);
       // Remember what was there so the user can undo this one change later.
       io.saved?.({ id: n, path, before, after, existed });
       emit({ type: "edit-done", id: n, saved: true });
@@ -536,7 +537,7 @@ async function runAgent(p, io) {
       try {
         if (a.kind === "list") {
           const rel = a.arg === "." || a.arg === "./" ? "" : a.arg;
-          const entries = workspace.list(rel);
+          const entries = await workspace.list(rel);
           emit({ type: "tool", id: n, kind: "list", path: rel || ".", count: entries.length });
           results.push(
             `LIST ${a.arg}\n${entries.map((e) => (e.dir ? `${e.path}/` : e.path)).join("\n") || "(empty)"}`,
@@ -546,11 +547,11 @@ async function runAgent(p, io) {
           let target = { path: a.arg };
           let f;
           try {
-            f = workspace.read(a.arg);
+            f = await workspace.read(a.arg);
           } catch (error) {
             target = readTarget(a.arg);
             if (target.path === a.arg) throw error;
-            f = workspace.read(target.path);
+            f = await workspace.read(target.path);
           }
           const path = tidy(target.path);
           const all = f.text.split("\n");
@@ -580,7 +581,7 @@ async function runAgent(p, io) {
             }`,
           );
         } else if (a.kind === "search") {
-          const hits = workspace.search(a.arg);
+          const hits = await workspace.search(a.arg);
           emit({ type: "tool", id: n, kind: "search", query: a.arg, count: hits.length });
           results.push(
             `SEARCH ${a.arg}\n${hits.map((h) => `${h.path}:${h.line}: ${h.text}`).join("\n") || "(no matches)"}`,
@@ -598,7 +599,7 @@ async function runAgent(p, io) {
           let before = "";
           let existed = false;
           try {
-            before = workspace.read(path).text;
+            before = (await workspace.read(path)).text;
             existed = true;
           } catch {}
           if (a.kind === "edit") {
@@ -625,6 +626,11 @@ async function runAgent(p, io) {
           } else results.push(await save(n, "FILE", path, before, existed, a.text));
         } else if (a.kind === "run" && hung) {
           results.push(`RUN ${a.arg}: not run, because "${cut(hung, 80)}" did not finish.`);
+        } else if (a.kind === "run" && io.noRun) {
+          // Nowhere to run a command (the web version): say so, and do not ask the user about it.
+          emit({ type: "run", id: n, command: a.arg });
+          emit({ type: "run-done", id: n, declined: true });
+          results.push(`RUN ${a.arg}: ${io.noRun}`);
         } else if (a.kind === "run") {
           emit({ type: "run", id: n, command: a.arg });
           if (await ask({ id: n, kind: "run" })) {
