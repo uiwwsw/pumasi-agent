@@ -220,7 +220,9 @@ try {
       send({ stage: "plan", mode: "split", effort: "high", parts: ["문제 1", "문제 2"] });
       send({ stage: "part", id: "p1", title: "문제 1", state: "running", model: "gpt-6.1-sol", startedAt: Date.now() });
       send({ stage: "part", id: "p2", title: "문제 2", state: "running", model: "gpt-6.1-sol", startedAt: Date.now() });
-      send({ stage: "part", id: "p1", title: "문제 1", state: "done", model: "gpt-6.1-sol", text: "첫 문제의 답" });
+      // The question that gets stopped has nothing written yet; a stop after some text keeps that text.
+      if (p.text !== "멈출 질문")
+        send({ stage: "part", id: "p1", title: "문제 1", state: "done", model: "gpt-6.1-sol", text: "첫 문제의 답" });
       const action = await new Promise((r) => (finish = r));
       if (action === "stop") throw new Error("stopped");
       return {
@@ -245,7 +247,7 @@ try {
   await page.getByRole("button", { name: "지금까지로 마무리", exact: true }).click();
   await expect(page.locator(".message-meta").last()).toContainText("2개로 나눠 풂 · 1개 건너뜀");
   await expect(page.locator(".message")).toHaveCount(6);
-  // Stop ends the run, says so, and puts the question back.
+  // Stop before anything is written ends the run, says so, and puts the question back.
   await send("멈출 질문");
   await page.getByRole("button", { name: "중지", exact: true }).click();
   await expect(editor).toHaveValue("멈출 질문");
@@ -260,45 +262,43 @@ try {
       usage: { route: { in: 0, out: 0 }, work: { in: 1, out: 1 }, check: { in: 0, out: 0 } },
     }));
   });
-  // Saving, legacy sessions and search. The installed app saves on this device from the start.
+  // Saving, separate conversations and search. The installed app saves on this device from the start.
   await settings("대화 저장");
   await expect(page.locator("label", { hasText: "이 기기에 대화 저장" }).locator("input")).toBeChecked();
-  await page.getByLabel("대화 방식", { exact: true }).selectOption("legacy");
   await close();
-  await expect(page.getByRole("button", { name: "새 대화", exact: true })).toBeVisible();
-  await send("레거시 첫 번째 코드 작업");
+  await expect(page.locator(".chat-item")).toHaveCount(1);
+  await page.locator(".new-chat").click();
+  await expect(page.locator(".message")).toHaveCount(0);
+  await send("첫 번째 코드 작업");
   await expect(page.locator(".message")).toHaveCount(2);
-  await page.getByRole("button", { name: "새 대화", exact: true }).click();
-  await send("여행 요약 레거시 두 번째");
+  await page.locator(".new-chat").click();
+  await send("여행 요약 두 번째");
   await expect(page.locator(".message")).toHaveCount(2);
-  await expect(page.locator(".chat-item")).toHaveCount(2);
+  await expect(page.locator(".chat-item")).toHaveCount(3);
   // The search box sits above the list and filters it as you type; ⌘K jumps to it.
   await page.keyboard.press("ControlOrMeta+k");
   await expect(page.getByLabel("대화 검색", { exact: true })).toBeFocused();
   await page.keyboard.type("첫 번째");
   await expect(page.locator(".chat-item")).toHaveCount(1);
-  await page.locator(".chat-item").first().click();
-  await expect(page.getByLabel("대화 내용")).toContainText("레거시 첫 번째 코드 작업");
+  await page.locator(".chat-open").first().click();
+  await expect(page.getByLabel("대화 내용")).toContainText("첫 번째 코드 작업");
   await page.getByLabel("대화 검색", { exact: true }).fill("");
-  await expect(page.locator(".chat-item")).toHaveCount(2);
-  await page.screenshot({ path: "artifacts/aurora-legacy.png" });
-  await settings("대화 저장");
-  await page.getByLabel("대화 방식", { exact: true }).selectOption("auto");
-  await page.locator(".settings-nav").getByRole("button", { name: "화면", exact: true }).click();
+  await expect(page.locator(".chat-item")).toHaveCount(3);
+  await page.screenshot({ path: "artifacts/aurora-chats.png" });
+  // The first conversation is still whole when it is opened again.
+  await page.locator(".chat-open").last().click();
+  await expect(page.locator(".message")).toHaveCount(6);
+  await settings("화면");
   await page.getByLabel("화면 테마").selectOption("dark");
   await close();
   await expect(page.locator(".message")).toHaveCount(6);
   await page.screenshot({ path: "artifacts/aurora-dark.png" });
-  // Saved conversations survive a reload.
+  // Saved conversations survive a reload, which starts on a new conversation.
   await page.reload();
+  await expect(page.locator(".chat-item")).toHaveCount(3);
+  await expect(page.locator(".message")).toHaveCount(0);
+  await page.locator(".chat-open").last().click();
   await expect(page.locator(".message")).toHaveCount(6);
-  await settings("대화 저장");
-  await page.getByLabel("대화 방식", { exact: true }).selectOption("legacy");
-  await close();
-  await expect(page.locator(".chat-item")).toHaveCount(2);
-  await settings("대화 저장");
-  await page.getByLabel("대화 방식", { exact: true }).selectOption("auto");
-  await close();
   await page.setViewportSize({ width: 900, height: 700 });
   await page.screenshot({ path: "artifacts/aurora-compact.png" });
   expect(
@@ -341,7 +341,7 @@ try {
           "auto-default-and-advanced-model",
           "real-usage-only",
           "API-error-retains-draft-no-retry",
-          "legacy-session-search",
+          "conversation-search",
           "persistence/reload",
           "dark/compact",
           "sandbox",
@@ -359,8 +359,8 @@ try {
     await page.screenshot({ path: "artifacts/aurora-sidebar-closed.png" });
     await page.getByRole("button", { name: "사이드바 열기", exact: true }).click();
   }
-  // A long streamed answer keeps the conversation at the bottom; after the reader scrolls up it
-  // is left where they put it.
+  // A new question goes to the top of the view and its answer is written under it. A long answer
+  // does not move the reader; a button brings the end back.
   await app.evaluate(({ ipcMain }) => {
     ipcMain.removeHandler("aurora:ask");
     ipcMain.handle("aurora:ask", async (event, p) => {
@@ -386,27 +386,32 @@ try {
       const box = document.querySelector(".conversation");
       return box.scrollHeight - box.scrollTop - box.clientHeight;
     });
+  const questionTop = () =>
+    page.evaluate(() => {
+      const box = document.querySelector(".conversation");
+      const turn = document.querySelector(".last-turn");
+      return Math.abs(turn.getBoundingClientRect().top - box.getBoundingClientRect().top);
+    });
+  const toEnd = page.getByRole("button", { name: "맨 아래로", exact: true });
   await editor.fill("길게 답해 줘");
   await editor.press("Enter");
-  await expect(page.locator(".conversation")).toContainText("30번째 줄");
-  assert.ok((await gap()) < 4, `streaming answer left behind: ${await gap()}px from the bottom`);
-  await page.evaluate(() => (document.querySelector(".conversation").scrollTop = 0));
-  await expect(page.locator(".conversation")).toContainText("60번째 줄");
-  assert.ok((await gap()) > 200, "the reader scrolled up and was pulled back down");
-  await page.evaluate(() => {
-    const box = document.querySelector(".conversation");
-    box.scrollTop = box.scrollHeight;
-  });
+  await expect.poll(questionTop, { message: "the new question did not go to the top" }).toBeLessThan(40);
+  await expect(page.locator(".conversation")).toContainText("60번째 줄", { timeout: 15000 });
+  assert.ok((await questionTop()) < 40, `the long answer moved the reader: ${await questionTop()}px`);
+  assert.ok((await gap()) > 200, "the long answer pulled the reader to the bottom");
+  await expect(toEnd).toBeVisible();
+  await toEnd.click();
+  // The button goes away within 160px of the end; the answer may still grow a little after the jump.
+  await expect.poll(gap, { message: "the button did not bring the end back" }).toBeLessThan(160);
+  await expect(toEnd).toHaveCount(0);
   // The mock holds the finished answer back for 1.5 s; send again only after it has landed.
   await page.waitForTimeout(2500);
-  assert.ok((await gap()) < 4, "the conversation did not return to the bottom when scrolled there");
   await editor.fill("한 번 더");
   await editor.press("Enter");
   await expect(page.locator(".conversation")).toContainText("한 번 더");
-  await expect.poll(gap, { message: "a new message did not go to the bottom" }).toBeLessThan(4);
-  // What the model is thinking appears under a long conversation: it is scrolled into view too.
+  await expect.poll(questionTop, { message: "a new message did not go to the top" }).toBeLessThan(40);
+  // What the model is thinking appears right under the question, inside the view.
   await expect(page.locator(".ask-thought")).toBeInViewport();
-  await expect.poll(gap, { message: "the thinking line was left below the fold" }).toBeLessThan(4);
   // The work log: each step that happened is listed with its time while the answer is on its way,
   // and stays with the answer afterwards, folded into one line.
   await app.evaluate(({ ipcMain }) => {
@@ -457,7 +462,7 @@ try {
   await expect(kept.locator("li").nth(3)).toContainText("프로그램을 실행함");
   await page.screenshot({ path: "artifacts/aurora-worklog-kept.png" });
   console.log(
-    "Desktop checks passed: send without a dialog, Auto by default, real usage only, errors keep the draft, legacy sessions, storage, layout, staying at the bottom and the work log.",
+    "Desktop checks passed: send without a dialog, Auto by default, real usage only, errors keep the draft, separate conversations, storage, layout, the question at the top and the work log.",
   );
 } finally {
   await app?.close();
