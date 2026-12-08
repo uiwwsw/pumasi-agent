@@ -240,7 +240,7 @@ export function CodeWorkspace() {
             <FolderOpen size={14} />
             {folder ? folder.name : t("폴더 열기")}
           </button>
-          {folder && (
+          {folder && code.canRun !== false && (
             <button className="ghost-button code-changes-button" onClick={showChanges}>
               <GitCompare size={14} />
               {t("변경 사항")}
@@ -266,6 +266,11 @@ export function CodeWorkspace() {
                 <FolderOpen size={15} />
                 {t("폴더 열기")}
               </button>
+              {code.canRun === false && (
+                <p className="code-note">
+                  {t("웹에서는 고른 폴더의 파일을 읽고 고칩니다. 명령을 돌려 확인하는 일은 설치 앱에서 합니다.")}
+                </p>
+              )}
             </div>
           ) : !items.length ? (
             <div className="code-start">
@@ -384,7 +389,9 @@ export function CodeWorkspace() {
                           {i.state === "running"
                             ? t("실행 중…")
                             : i.state === "declined"
-                              ? t("거절했습니다")
+                              ? code.canRun === false
+                                ? t("웹에서는 명령을 실행하지 않습니다")
+                                : t("거절했습니다")
                               : t("종료 코드 {code}", { code: String(i.code ?? "—") })}
                         </span>
                       )}
@@ -473,9 +480,11 @@ export function CodeWorkspace() {
             >
               {t("파일")}
             </button>
-            <button role="tab" aria-selected={panelView === "changes"} onClick={showChanges}>
-              {t("변경 사항")}
-            </button>
+            {code.canRun !== false && (
+              <button role="tab" aria-selected={panelView === "changes"} onClick={showChanges}>
+                {t("변경 사항")}
+              </button>
+            )}
           </div>
           {panelView === "changes" ? (
             <div className="code-changes">

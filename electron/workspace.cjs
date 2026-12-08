@@ -3,25 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { tr } = require("./i18n.cjs");
 
-function isSecretName(basename) {
-  // .env files except .env.example
-  if (/^\.env(\..*)?$/.test(basename) && basename !== ".env.example") {
-    return true;
-  }
-  // Private key / certificate extensions
-  if (/\.(pem|key|p12|pfx|keystore|jks)$/.test(basename)) {
-    return true;
-  }
-  // SSH private keys - exact prefix match followed by end of string or non-alphanumeric
-  if (/^id_(rsa|ed25519)($|[^a-zA-Z0-9])/.test(basename)) {
-    return true;
-  }
-  // Known secret filenames
-  if (basename === "credentials.json" || basename === ".npmrc") {
-    return true;
-  }
-  return false;
-}
+const { isSecretName } = require("./secret-names.cjs");
 
 const SKIP = new Set([".git", "node_modules", ".DS_Store", "dist", "build", ".next", ".venv"]);
 

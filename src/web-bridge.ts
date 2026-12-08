@@ -10,7 +10,10 @@ import stats from "../electron/worker-stats.cjs";
 import pumasiCore from "../electron/pumasi-core.cjs";
 import redaction from "../electron/redact.cjs";
 import * as pumasiWeb from "./pumasi-web";
+import agent from "../electron/agent.cjs";
+import { canOpenFolder, createWebWorkspace, type DirHandle } from "./web-workspace";
 import type {
+  AgentEvent,
   AIBridge,
   AIRequest,
   AskProgress,
@@ -441,6 +444,136 @@ function webPumasi(parts: { runCode: typeof runCode; workerStats: unknown }): No
   };
 }
 
+// What the model is told when it asks to run a command here. A page has no shell.
+const NO_RUN =
+  "Commands cannot be run in the web version. Nothing was run. Check your change by reading the code instead, and do not ask to run anything again.";
+
+/**
+ * Code mode on the web: the same agent as the desktop app, working in a folder the user picked in
+ * the browser's folder dialog. Files are read and changed the same way, each change after the
+ * user's answer. Commands are not run: that needs the desktop app. Only browsers that can open a
+ * folder for writing get this (Chrome, Edge); elsewhere there is no code bridge.
+ */
+function webCode(): AIBridge["code"] {
+  if (!canOpenFolder()) return undefined;
+  const workspace = createWebWorkspace();
+  const listeners = new Set<(e: AgentEvent) => void>();
+  const pending = new Map<number, { kind: string; resolve: (allow: boolean) => void }>();
+  // Saved changes the user may undo: id -> {path, before, after, existed}. Cleared with the folder.
+  const savedEdits = new Map<number, { path: string; before: string; after: string; existed: boolean }>();
+  let busy = false;
+  let stop = false;
+  let saveAll = false;
+  let actionId = 0;
+  const scrub = (value: unknown, keys: Record<string, string>): unknown =>
+    typeof value === "string"
+      ? redaction.redact(value, keys, { patterns: false })
+      : Array.isArray(value)
+        ? value.map((v) => scrub(v, keys))
+        : value && typeof value === "object"
+          ? Object.fromEntries(Object.entries(value).map(([k, v]) => [k, scrub(v, keys)]))
+          : value;
+  const settle = () => {
+    for (const a of pending.values()) a.resolve(false);
+    pending.clear();
+  };
+  return {
+    canRun: false,
+    open: async () => {
+      if (busy) throw new Error(i18n.tr("작업이 끝난 뒤에 폴더를 바꿀 수 있습니다."));
+      let handle: DirHandle;
+      try {
+        handle = await (window as any).showDirectoryPicker({ mode: "readwrite" });
+      } catch (e: any) {
+        // Closing the dialog is not an error.
+        if (e?.name === "AbortError") return null;
+        throw tidy(e);
+      }
+      savedEdits.clear();
+      return workspace.allow(handle);
+    },
+    // A page keeps no folder between visits: a saved conversation opens again only while its folder is the open one.
+    reopen: async (root) => (workspace.current()?.root === root ? workspace.current() : null),
+    current: async () => workspace.current(),
+    list: (rel) => workspace.list(String(rel ?? "")),
+    read: (rel) => workspace.read(String(rel ?? "")),
+    run: async (payload) => {
+      if (busy) throw new Error(i18n.tr("이미 요청을 처리 중입니다."));
+      const text = String(payload?.text ?? "").slice(0, 20000);
+      if (!text.trim()) throw new Error(i18n.tr("요청 형식 또는 출력 한도가 올바르지 않습니다."));
+      const history = (Array.isArray(payload?.history) ? payload.history : [])
+        .filter((m) => m && ["user", "assistant"].includes(m.role) && typeof m.text === "string")
+        .map((m) => ({ role: m.role, text: m.text.slice(0, 20000) }));
+      const model = typeof payload?.model === "string" ? payload.model : "auto-free";
+      const autoOrder = Array.isArray(payload?.autoOrder) ? payload.autoOrder : null;
+      busy = true;
+      stop = false;
+      saveAll = false;
+      const keys = env();
+      try {
+        return await agent.runAgent(
+          { text, history, model, autoOrder },
+          {
+            workspace,
+            noRun: NO_RUN,
+            exec: async () => ({ code: 1, output: NO_RUN }),
+            stopped: () => stop,
+            nextId: () => ++actionId,
+            request: ({ autoOrder: order, ...req }: any, extra: any = {}) =>
+              providers.request(req, { env: keys, autoOrder: order, timeoutMs: 300000, allowPaid: true, onDelta: extra.onDelta, signal: extra.signal }),
+            saved: (e: { id: number; path: string; before: string; after: string; existed: boolean }) => savedEdits.set(e.id, e),
+            emit: (e: AgentEvent) => listeners.forEach((fn) => fn(scrub(e, keys) as AgentEvent)),
+            ask: ({ id, kind }: { id: number; kind: string }) =>
+              new Promise<boolean>((resolve) => {
+                if (stop) return resolve(false);
+                if (kind === "edit" && saveAll) return resolve(true);
+                pending.set(id, { kind, resolve });
+              }),
+          },
+        );
+      } catch (e) {
+        throw new Error(redaction.redact(tidy(e).message, keys));
+      } finally {
+        busy = false;
+        saveAll = false;
+        settle();
+      }
+    },
+    answer: async (id, allow, all) => {
+      const a = pending.get(id);
+      pending.delete(id);
+      // "Save all" covers file changes only.
+      if (allow === true && all === true && a?.kind === "edit") saveAll = true;
+      a?.resolve(allow === true);
+    },
+    // Undo one saved change, only if the file still holds exactly what was saved.
+    undo: async (id) => {
+      const e = savedEdits.get(id);
+      if (!e) throw new Error(i18n.tr("되돌릴 변경을 찾지 못했습니다."));
+      let now: string | null = null;
+      try {
+        now = (await workspace.read(e.path)).text;
+      } catch {}
+      if (now !== e.after) throw new Error(i18n.tr("저장한 뒤 파일이 바뀌어 되돌리지 않았습니다."));
+      if (e.existed) await workspace.write(e.path, e.before);
+      else await workspace.remove(e.path);
+      savedEdits.delete(id);
+      return true;
+    },
+    // git is a program on the computer; a page cannot ask it.
+    gitStatus: async () => null,
+    gitDiff: async () => "",
+    stop: async () => {
+      stop = true;
+      settle();
+    },
+    onEvent: (fn) => {
+      listeners.add(fn);
+      return () => listeners.delete(fn);
+    },
+  };
+}
+
 /** Install window.auroraAI for the browser. Does nothing inside the desktop app. */
 export function installWebBridge() {
   if (window.auroraAI) return;
@@ -452,6 +585,7 @@ export function installWebBridge() {
   // Finish a sign-in that just came back before anything reads the key state.
   const loginDone = finishOpenRouterLogin();
   const bridge: AIBridge = {
+    web: true,
     status: async () => {
       await loginDone;
       return providers.status(env(), fetch);
@@ -520,6 +654,7 @@ export function installWebBridge() {
       return () => teamListeners.delete(fn);
     },
     pumasi: webPumasi({ runCode, workerStats }),
+    code: webCode(),
     secrets: {
       list: async () => state(),
       set: async (name, value) => {

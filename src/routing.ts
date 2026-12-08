@@ -332,7 +332,11 @@ export type AskProgress =
   | { stage: "done" };
 export interface AIBridge {
   /** Code mode: files inside the one folder the user picked. */
+  /** The web version: there is no main process, and keys live in this browser. */
+  web?: boolean;
   code?: {
+    /** false where commands cannot be run and git cannot be asked (the web). */
+    canRun?: boolean;
     open(): Promise<CodeFolder | null>;
     /** Open a folder the user picked before, for a saved conversation. Null when it cannot be. */
     reopen(root: string): Promise<CodeFolder | null>;

@@ -64,7 +64,7 @@ export function Nudge({
   if (!desktop)
     return (
       <p className="nudge" role="note">
-        <span>{t("설치 앱은 창을 닫아도 다른 사용자를 도와 점수를 모으고, 폴더의 파일을 고치고 명령을 돌리는 코드 모드를 씁니다.")}</span>
+        <span>{t("설치 앱은 창을 닫아도 다른 사용자를 도와 점수를 모으고, 코드 모드에서 명령을 돌려 고친 것을 확인합니다.")}</span>
         <a href={DOWNLOAD} target="_blank" rel="noreferrer" onClick={close}>
           {t("앱 받기")}
         </a>

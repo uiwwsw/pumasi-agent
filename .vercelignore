@@ -27,6 +27,8 @@ electron/*
 !electron/redact.cjs
 !electron/context.cjs
 !electron/language.cjs
+!electron/agent.cjs
+!electron/secret-names.cjs
 tests
 scripts/*
 !scripts/build-web.mjs

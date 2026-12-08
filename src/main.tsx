@@ -98,6 +98,8 @@ import { chatTitle, groupByDay } from "./chat-list";
 const IS_DESKTOP = typeof window !== "undefined" && !!window.auroraAI;
 // In a browser there is no desktop main process: the web version provides the same bridge.
 installWebBridge();
+/** Code mode needs a folder: the installed app, or a browser that can open one. */
+const HAS_CODE = typeof window !== "undefined" && !!window.auroraAI?.code;
 // The user's own choice about saving, kept apart from the saved conversations: turning saving
 // off removes those, and the choice must outlive them.
 const SAVE_CHOICE = "aurora.save.choice";
@@ -450,8 +452,7 @@ function App() {
   // Chat: questions and answers. Code: work on files in one folder (beta).
   const [appMode, setAppMode] = useState<"chat" | "code">(() => {
     try {
-      // Code mode works on a folder on this computer, so only the installed app has it.
-      return IS_DESKTOP && localStorage.getItem("aurora.mode") === "code" ? "code" : "chat";
+      return HAS_CODE && localStorage.getItem("aurora.mode") === "code" ? "code" : "chat";
     } catch {
       return "chat";
     }
@@ -548,7 +549,7 @@ function App() {
   // Code conversations live outside the Code screen and follow the same saving choice as chats.
   useEffect(() => {
     const code = window.auroraAI?.code;
-    if (IS_DESKTOP && code) void codeStore.start(code, workspace.save);
+    if (code) void codeStore.start(code, workspace.save);
   }, []);
   useEffect(() => codeStore.setSave(workspace.save), [workspace.save]);
   useEffect(() => {
@@ -1383,7 +1384,7 @@ function App() {
               {appMode === "code" ? t("코드") : shareTitle}
             </strong>
           </div>
-          {IS_DESKTOP && (
+          {HAS_CODE && (
             <div className="mode-switch" role="tablist" aria-label={t("모드")}>
               {(["chat", "code"] as const).map((m) => (
                 <button
