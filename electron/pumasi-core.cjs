@@ -337,4 +337,133 @@ async function ask(text, { api, box, review: check, onProgress = () => {}, sleep
   throw new Error(tr("지금은 받아 줄 사람이 없습니다. 잠시 뒤 다시 요청해 보세요."));
 }
 
-module.exports = { DEFAULT_SERVER, MAX_REQUEST, createClient, relayMessage, privateReason, leakReason, prepare, screen, review, ask };
+// ---------- helping ----------
+
+// The free hosts whose keys a person may lend to answer other people's requests.
+const DONATABLE = {
+  nvidia: "NVIDIA_API_KEY",
+  groq: "GROQ_API_KEY",
+  openrouter: "OPENROUTER_API_KEY",
+  google: "GEMINI_API_KEY",
+};
+const HELP_MAX_OUTPUT = 4096;
+
+/** Only the free-host keys the helper chose to donate. Paid keys are never used for others. */
+function donatedEnv(env, donate) {
+  const out = {};
+  for (const [host, name] of Object.entries(DONATABLE)) if (donate?.[host] && env[name]) out[name] = env[name];
+  return out;
+}
+
+/**
+ * Take one open slot, wait for its sealed task, run it with the donated keys and send back the
+ * sealed result. onProgress gets states and token counts only, never text.
+ * `box` is {boxKeys(), seal(), open()} as in ask(); settings is {get(), addUsed(tokens)}.
+ */
+async function help(slotId, { api, box, env, settings, request, solve, onProgress = () => {}, sleep, now = () => Date.now(), preview, lend, device, screenRequest }) {
+  const s = settings.get();
+  // lend: the hosts to use for this one request, when the user accepted it by hand.
+  const donated = donatedEnv(env, lend ?? s.donate);
+  if (!Object.keys(donated).length) throw new Error(tr("기부할 무료 제공자 키를 먼저 켜세요."));
+  if (s.usedToday >= s.dailyCap) throw new Error(tr("오늘 기부 한도를 다 썼습니다."));
+  const keys = await box.boxKeys();
+  await api("POST", `/v1/slots/${slotId}/claim`, { helperKey: keys.publicRaw });
+  onProgress({ slotId, state: "claimed" });
+  let task;
+  const until = now() + 110_000;
+  while (now() < until) {
+    const r = await api("GET", `/v1/slots/${slotId}/task`);
+    if (r.state === "sent") {
+      task = r;
+      break;
+    }
+    if (r.state !== "claimed") throw new Error(tr("올린 사람이 작업을 거두었습니다."));
+    await sleep(1500);
+  }
+  if (!task) {
+    await api("POST", `/v1/slots/${slotId}/release`).catch(() => {});
+    throw new Error(tr("올린 사람의 앱이 응답하지 않습니다."));
+  }
+  onProgress({ slotId, state: "working" });
+  let text;
+  let tokens = 0;
+  try {
+    // A public request is solved as it was shown, so what a person accepted is what gets done.
+    const prompt = preview ?? (await box.open(task.sealed, keys, `${slotId}|task`));
+    const bad = privateReason(prompt);
+    if (bad) throw Object.assign(new Error(tr("요청에 {what}이(가) 있어 풀지 않았습니다.", { what: bad })), { blocked: true });
+    // The same look the asker's app gave it, with the helper's own model this time.
+    if (screenRequest)
+      try {
+        await screenRequest(prompt, { env: donated });
+      } catch (error) {
+        if (!error?.blocked) throw error;
+        throw Object.assign(new Error(tr("요청에 {what}이(가) 있어 풀지 않았습니다.", { what: error.why })), { blocked: true });
+      }
+    // With `solve`, the helper's whole app works on it (several models where that helps), still
+    // with the donated keys only. Without it, one model answers.
+    const done = solve
+      ? await solve(prompt.slice(0, 20000), { env: donated })
+      : await request(
+          { action: "work", model: "auto-free", text: prompt.slice(0, 20000), context: [], maxOutputTokens: HELP_MAX_OUTPUT },
+          { env: donated, timeoutMs: 180_000 },
+        );
+    tokens = (done.inputTokens ?? 0) + (done.outputTokens ?? 0);
+    text = String(done.text ?? "");
+    if (!text.trim()) throw new Error(tr("모델이 빈 답을 보냈습니다."));
+    // Nothing of the helper's leaves with the answer: not a key, not a contact, not this machine.
+    const leak = leakReason(text, { ...env, ...donated }, device);
+    if (leak) {
+      settings.addUsed(tokens);
+      throw Object.assign(new Error(tr("답에 {what}이(가) 있어 보내지 않았습니다.", { what: leak })), { blocked: true });
+    }
+  } catch (error) {
+    await api("POST", `/v1/slots/${slotId}/release`).catch(() => {});
+    throw Object.assign(new Error(redact(error?.message ?? String(error), env)), { blocked: error?.blocked === true });
+  }
+  const sealed = await box.seal(text, task.jobKey, `${slotId}|result`);
+  const r = await api("POST", `/v1/slots/${slotId}/result`, { sealed, tokens });
+  settings.addUsed(r.tokens);
+  onProgress({ slotId, state: "done", tokens: r.tokens });
+  // A public request was shown to the user who accepted it; they also see what their app sent.
+  // slot: which answer this was, so the helper can later see how the asker rated it.
+  return { tokens: r.tokens, slot: slotId, ...(preview ? { request: preview, text } : {}) };
+}
+
+/**
+ * One round of helping automatically: take the request that has waited longest, if this device
+ * is set to and still may. Asking the relay with ready=1 is also what tells askers a helper is
+ * there, so it is only done when this device would really take the work.
+ */
+async function autoOnce({ api, env, settings, busy = () => false, helpOne, skip = () => false }) {
+  const s = settings.get();
+  if (!s.auto || !s.joined) return { did: "off" };
+  // Helping is for people signed in with GitHub; the switch waits until they are.
+  if (!s.account) return { did: "sign in" };
+  if (busy()) return { did: "busy" };
+  if (!Object.keys(donatedEnv(env, s.donate)).length) return { did: "no keys" };
+  if (s.usedToday >= s.dailyCap) return { did: "cap" };
+  const { slots } = await api("GET", "/v1/open?ready=1");
+  // skip: requests this device already tried and could not send an answer for.
+  const next = slots.find((slot) => !skip(slot.slotId));
+  if (!next) return { did: "none" };
+  const r = await helpOne(next.slotId, next.preview);
+  return { did: "helped", tokens: r.tokens };
+}
+
+module.exports = {
+  DEFAULT_SERVER,
+  MAX_REQUEST,
+  DONATABLE,
+  createClient,
+  relayMessage,
+  privateReason,
+  leakReason,
+  prepare,
+  screen,
+  review,
+  ask,
+  donatedEnv,
+  help,
+  autoOnce,
+};

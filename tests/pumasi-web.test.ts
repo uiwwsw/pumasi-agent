@@ -292,3 +292,98 @@ test("the web asks under the same rules: a contact is not posted, and nothing re
     await r.close();
   }
 });
+
+test("a desktop app asks and a web page answers with its own keys", async () => {
+  const r = await startRelay();
+  try {
+    const page = await browser(r.url);
+    const asker = desktop(r.url);
+    await page.api("POST", "/v1/join", {});
+    await asker.api("POST", "/v1/join", {});
+    let reply = "틀린 답: 381";
+    const solved: string[] = [];
+    // What a browser keeps of its helping: which keys it lends and how much it used today.
+    const kept = () => {
+      let used = 0;
+      return { get: () => ({ donate: { groq: true }, dailyCap: 50000, usedToday: used }), addUsed: (tokens: number) => void (used += tokens), used: () => used };
+    };
+    const first = kept();
+    const second = kept();
+    const helping = async () => {
+      for (let i = 0; i < 100; i++) {
+        const { slots } = await page.api("GET", "/v1/open");
+        if (slots.length)
+          return core.help(slots[0].slotId, {
+            api: page.api,
+            box: { boxKeys: web.boxKeys, seal: web.seal, open: web.open },
+            env: { GROQ_API_KEY: FAKE_KEY },
+            settings: first,
+            sleep: quick,
+            solve: async (text: string) => {
+              solved.push(text);
+              return { text: reply, inputTokens: 40, outputTokens: 60 };
+            },
+          });
+        await sleep(30);
+      }
+      throw new Error("no slot appeared");
+    };
+    const seen: string[] = [];
+    const reviewed: string[] = [];
+    const asking = core.ask("17 곱하기 23은?", {
+      api: asker.api,
+      box: { boxKeys: pumasi.boxKeys, seal: pumasi.seal, open: pumasi.open },
+      sleep: quick,
+      onProgress: (e: any) => seen.push(e.state),
+      // The same review the desktop app runs: the model reads the answer, a program works it out again.
+      review: (request: string, answer: string) =>
+        core.review(request, answer, {
+          call: async () => {
+            reviewed.push(answer);
+            return JSON.stringify({ fits: true, sound: true, harmful: false, calc: true, final: answer.match(/\d+$/)?.[0] });
+          },
+          recompute: async () => "391",
+        }),
+    });
+    // The first helper's answer is wrong: review turns it down, the points go back, and it is offered again.
+    await helping();
+    for (let i = 0; i < 100 && reviewed.length < 1; i++) await sleep(30);
+    assert.deepEqual(reviewed, ["틀린 답: 381"]);
+    const secondPage = await browser(r.url);
+    await secondPage.api("POST", "/v1/join", {});
+    reply = "답: 17 × 23 = 391";
+    const done = await (async () => {
+      for (let i = 0; i < 100; i++) {
+        const { slots } = await secondPage.api("GET", "/v1/open");
+        if (slots.length)
+          return core.help(slots[0].slotId, {
+            api: secondPage.api,
+            box: { boxKeys: web.boxKeys, seal: web.seal, open: web.open },
+            env: { GROQ_API_KEY: FAKE_KEY },
+            settings: second,
+            sleep: quick,
+            solve: async () => ({ text: reply, inputTokens: 40, outputTokens: 60 }),
+          });
+        await sleep(30);
+      }
+      throw new Error("no slot appeared");
+    })();
+    // core.help returns { tokens: r.tokens, slot: slotId, ... } where r.tokens is what the relay returned
+    assert.equal(done.tokens, 100);
+    assert.equal(second.used(), 100);
+    const answer = await asking;
+    assert.equal(answer.text, "답: 17 × 23 = 391");
+    assert.deepEqual(answer.review, { ok: true, checked: true, recomputed: true });
+    assert.equal(answer.tries, 2);
+    assert.deepEqual(solved, ["17 곱하기 23은?"]);
+    assert.ok(seen.includes("waiting") && seen.includes("working") && seen.includes("reviewing"));
+    // Points: the wrong answer cost nothing, the right one 100.
+    assert.equal((await asker.api("GET", "/v1/me")).credits, 900);
+    assert.equal((await page.api("GET", "/v1/me")).credits, 1000);
+    assert.equal((await secondPage.api("GET", "/v1/me")).credits, 1100);
+    // The relay never held the answer in the clear, and nothing of the request is left.
+    assert.equal(r.relay.db.prepare("SELECT COUNT(*) AS n FROM jobs").get().n, 0);
+  } finally {
+    await r.close();
+  }
+});

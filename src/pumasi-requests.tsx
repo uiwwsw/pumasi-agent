@@ -48,8 +48,7 @@ export function PumasiRequests({
   /** How many requests are waiting, for the count in the sidebar. */
   onCount: (n: number) => void;
 }) {
-  // The web version only asks; it never shows other people's requests.
-  const bridge = window.auroraAI?.pumasi?.askOnly ? undefined : window.auroraAI?.pumasi;
+  const bridge = window.auroraAI?.pumasi;
   const [cards, setCards] = useState<Card[]>([]);
   const [now, setNow] = useState(Date.now());
   const seen = useRef(new Set<string>());
