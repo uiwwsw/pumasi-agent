@@ -353,8 +353,10 @@ export interface AIBridge {
     onEvent(fn: (e: AgentEvent) => void): () => void;
   };
   pumasi?: {
-    /** The web version: this app can post a request and take the answer, and nothing else. */
-    askOnly?: boolean;
+    /** The web version: keys and the device key live in this browser, and sign-in shows a link. */
+    web?: boolean;
+    /** false where the app cannot help by itself (the web: a tab is not kept running). */
+    canAuto?: boolean;
     /** The web version: whether this browser can ask at all, and why not when it cannot. */
     usable?(): Promise<{ ok: boolean; why?: string }>;
     state(): Promise<PumasiState>;

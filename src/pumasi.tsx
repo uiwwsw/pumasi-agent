@@ -55,9 +55,9 @@ export function GitHubSignIn({ reason, onDone }: { reason: string; onDone: () =>
       </p>
       {waiting && code && (
         <p className="small-copy">
-          {bridge.askOnly ? t("아래 링크에서 GitHub에 이 코드를 입력하세요.") : t("브라우저에 열린 GitHub 화면에 아래 코드를 입력하세요.")}
+          {bridge.web ? t("아래 링크에서 GitHub에 이 코드를 입력하세요.") : t("브라우저에 열린 GitHub 화면에 아래 코드를 입력하세요.")}
           <code className="pumasi-login-code">{code}</code>
-          {bridge.askOnly && uri && (
+          {bridge.web && uri && (
             <a href={uri} target="_blank" rel="noreferrer">
               {t("GitHub에서 코드 입력하기")}
             </a>
@@ -155,7 +155,7 @@ export function PumasiPanel({
   if (!bridge) {
     return (
       <p className="small-copy">
-        {t("다른 사람을 돕는 일은 데스크톱 앱에서만 할 수 있습니다.")}
+        {t("이 브라우저에서는 푸마시를 쓸 수 없습니다.")}
       </p>
     );
   }
@@ -309,14 +309,16 @@ export function PumasiPanel({
         <span>
           <strong>{t("자동으로 돕기")}</strong>
           <small>
-            {t("켜 두면 기다리는 요청을 알아서 풉니다. 창을 닫아도 앱을 끝내지 않으면 계속 돕습니다. 무료 키만 쓰고, 아래 하루 한도를 넘지 않습니다.")}
+            {bridge.canAuto === false
+              ? t("설치 앱에서 켤 수 있습니다. 앱은 창을 닫아도 계속 도와 점수를 모읍니다. 웹에서는 화면에 뜨는 요청을 수락해 돕습니다.")
+              : t("켜 두면 기다리는 요청을 알아서 풉니다. 창을 닫아도 앱을 끝내지 않으면 계속 돕습니다. 무료 키만 쓰고, 아래 하루 한도를 넘지 않습니다.")}
           </small>
         </span>
         <input
           type="checkbox"
           aria-label={t("자동으로 돕기")}
           checked={state?.auto === true}
-          disabled={!state || !state.me?.account}
+          disabled={!state || !state.me?.account || bridge.canAuto === false}
           onChange={(e) => void handleAuto(e.target.checked)}
         />
       </label>

@@ -445,5 +445,9 @@
   "질문 복사": "Copy question",
   "다시 답하기": "Answer again",
   "같은 질문으로 답을 다시 받습니다.": "Get a new answer to the same question.",
-  "코드 복사": "Copy code"
+  "코드 복사": "Copy code",
+  "이 브라우저에서는 푸마시를 쓸 수 없습니다.": "Pumasi cannot be used in this browser.",
+  "설치 앱은 창을 닫아도 다른 사용자를 도와 점수를 모으고, 폴더의 파일을 고치고 명령을 돌리는 코드 모드를 씁니다.": "The installed app keeps helping other users and earning points with its window closed, and has Code mode, which edits files in a folder and runs commands.",
+  "설치 앱에서 켤 수 있습니다. 앱은 창을 닫아도 계속 도와 점수를 모읍니다. 웹에서는 화면에 뜨는 요청을 수락해 돕습니다.": "Available in the installed app, which keeps helping and earning points with its window closed. On the web you help by accepting a request when it appears.",
+  "자동으로 돕기는 설치 앱에서 켤 수 있습니다. 웹에서는 뜨는 요청을 수락해 돕습니다.": "Helping automatically can be turned on in the installed app. On the web you help by accepting a request when it appears."
 }

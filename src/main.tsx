@@ -1134,7 +1134,7 @@ function App() {
     }
   }
   // Settings, one part at a time. Parts that cannot work here (the web) are left out.
-  const canHelp = !!window.auroraAI?.pumasi && !window.auroraAI.pumasi.askOnly;
+  const canHelp = !!window.auroraAI?.pumasi;
   const settingsTabs = SETTINGS_TABS.filter(
     (x) => (x.id !== "tools" || !!window.auroraAI?.canSearch) && (x.id !== "help" || canHelp),
   );
@@ -1759,7 +1759,7 @@ function App() {
                       <p className="small-copy">
                         {t("내 모델이 질문을 줄여 쓴 글입니다. 원래 질문, 첨부 파일, 앞선 대화는 나가지 않습니다. 고쳐 쓰면 올리기 전에 다시 확인합니다. 다른 사용자 화면에 30초 동안 뜨고, 받은 답은 검수한 뒤에 보여 드립니다.")}
                       </p>
-                      {window.auroraAI?.pumasi?.askOnly && (
+                      {window.auroraAI?.pumasi?.web && (
                         <p className="small-copy">
                           {t("웹에서는 이 브라우저에 만든 기기 열쇠로 요청합니다. 이 브라우저를 같이 쓰는 사람도 그 열쇠로 요청할 수 있고, 사이트 데이터를 지우면 열쇠와 거기 붙은 점수가 사라집니다.")}
                         </p>
@@ -1769,16 +1769,10 @@ function App() {
                   {points && !help?.blocked && !help?.needLogin && (
                     <p className="small-copy help-points">
                       {!points.joined
-                        ? window.auroraAI?.pumasi?.askOnly
-                          ? t("처음 요청하면 바로 가입됩니다. 가입할 때 받는 점수로 도움을 요청합니다. 웹에서는 점수를 더 모을 수 없습니다.")
-                          : t("처음 요청하면 바로 가입됩니다. 가입할 때 받는 점수로 도움을 요청하고, 다른 사람을 도우면 점수가 쌓입니다.")
+                        ? t("처음 요청하면 바로 가입됩니다. 가입할 때 받는 점수로 도움을 요청하고, 다른 사람을 도우면 점수가 쌓입니다.")
                         : (points.credits ?? 0) > 0
-                          ? window.auroraAI?.pumasi?.askOnly
-                              ? t("내 점수 {n}. 도움을 받으면 쓴 만큼 줄어듭니다. 웹에서는 점수를 더 모을 수 없습니다.", { n: (points.credits ?? 0).toLocaleString() })
-                              : t("내 점수 {n}. 도움을 받으면 쓴 만큼 줄고, 다른 사람을 도우면 그만큼 쌓입니다.", { n: (points.credits ?? 0).toLocaleString() })
-                          : window.auroraAI?.pumasi?.askOnly
-                            ? t("점수가 없습니다. 점수는 데스크톱 앱에서 다른 사람을 도우면 쌓이는데, 이 브라우저의 점수와는 따로입니다.")
-                            : t("점수가 없습니다. 다른 사람을 도우면 점수가 쌓이고, 그만큼 도움을 요청할 수 있습니다.")}
+                          ? t("내 점수 {n}. 도움을 받으면 쓴 만큼 줄고, 다른 사람을 도우면 그만큼 쌓입니다.", { n: (points.credits ?? 0).toLocaleString() })
+                          : t("점수가 없습니다. 다른 사람을 도우면 점수가 쌓이고, 그만큼 도움을 요청할 수 있습니다.")}
                     </p>
                   )}
                   {points?.joined && points.helpers !== undefined && !help?.blocked && !help?.needLogin && (
@@ -1819,24 +1813,11 @@ function App() {
                 </div>
               )
             ) : dialog === "pumasi" ? (
-              window.auroraAI?.pumasi && !window.auroraAI.pumasi.askOnly ? (
+              window.auroraAI?.pumasi ? (
                 <PumasiPanel part="home" history={pumasiHistory} onSettings={() => openSettings("help")} />
               ) : (
                 <div className="desktop-only">
-                  <p>
-                    {t(
-                      "다른 사람의 요청을 받아 푸는 일은 데스크톱 앱에서만 할 수 있습니다. 앱이 켜져 있는 동안 내 컴퓨터에서 돌아갑니다. 웹에서는 답 아래의 “푸마시 하기”로 도움을 요청할 수 있습니다.",
-                    )}
-                  </p>
-                  <a
-                    className="primary-button"
-                    href="https://yatko.app/uiwwsw/pumasi-agent"
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    <Download size={16} />
-                    {t("데스크톱 앱 받기")}
-                  </a>
+                  <p>{t("이 브라우저에서는 푸마시를 쓸 수 없습니다.")}</p>
                 </div>
               )
             ) : (

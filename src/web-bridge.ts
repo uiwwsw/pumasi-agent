@@ -112,11 +112,38 @@ async function finishOpenRouterLogin(): Promise<void> {
   }
 }
 
-// Pumasi on the web: asking only. The request is written, screened, sealed and signed in this
-// page, with the same rules as the desktop app (electron/pumasi-core.cjs), and goes straight to the
-// relay. Helping other people needs an app that stays open with keys kept by the OS, so it is not here.
+// Pumasi on the web. A request is written, screened, sealed and signed in this page, with the
+// same rules as the desktop app (electron/pumasi-core.cjs), and goes straight to the relay.
+// Helping works the same way for a request the user accepts by hand: this page solves it with
+// the free keys kept in this browser. Helping by itself is left to the desktop app, which keeps
+// running when its window is closed; a background tab is slowed down by the browser.
 const JOINED_STORE = "pumasi.web.joined.v1";
 const RELAY_STORE = "pumasi.web.relay.v1";
+const HELP_STORE = "pumasi.web.help.v1";
+type HelpSettings = { notify: boolean; donate: Record<string, boolean>; dailyCap: number; day: string; usedToday: number };
+const HELP_DEFAULTS: HelpSettings = { notify: true, donate: {}, dailyCap: 50000, day: "", usedToday: 0 };
+/** What this browser lends and how much, kept like the desktop app keeps it in its settings file. */
+const helpSettings = {
+  get(): HelpSettings {
+    let s = { ...HELP_DEFAULTS };
+    try {
+      const d = JSON.parse(localStorage.getItem(HELP_STORE) ?? "null");
+      if (d && typeof d === "object") s = { ...s, ...d, donate: { ...(d.donate ?? {}) } };
+    } catch {}
+    const today = new Date().toISOString().slice(0, 10);
+    if (s.day !== today) Object.assign(s, { day: today, usedToday: 0 });
+    return s;
+  },
+  set(s: HelpSettings) {
+    localStorage.setItem(HELP_STORE, JSON.stringify(s));
+    return s;
+  },
+  addUsed(tokens: number) {
+    const s = this.get();
+    s.usedToday += Math.max(0, Number(tokens) || 0);
+    return this.set(s);
+  },
+};
 const LOCAL_HOSTS = ["127.0.0.1", "localhost", "[::1]"];
 /** The relay to use. Only a page served from this machine (development, tests) may point elsewhere. */
 function relayUrl(): string {
@@ -136,9 +163,12 @@ function webPumasi(parts: { runCode: typeof runCode; workerStats: unknown }): No
   let asking: AbortController | null = null;
   let signingIn: AbortController | null = null;
   const codeListeners = new Set<(e: { userCode: string; uri: string }) => void>();
-  const notHere = async (): Promise<never> => {
-    throw new Error(i18n.tr("웹에서는 푸마시 요청만 할 수 있습니다. 다른 사용자를 돕는 일은 데스크톱 앱에서 합니다."));
-  };
+  const progressListeners = new Set<(e: { slotId: string; state: "claimed" | "working" | "done"; tokens?: number }) => void>();
+  // Public request texts as the relay listed them: an accepted request is solved from this copy.
+  const previews = new Map<string, string>();
+  let helping = false;
+  let watchRoute = "/v1/open?watch=1";
+  const hosts = Object.keys(pumasiCore.DONATABLE) as string[];
   const usable = async () => {
     if (!(await pumasiWeb.supported()))
       return { ok: false, why: i18n.tr("이 브라우저는 푸마시에 필요한 암호화(Ed25519, X25519)를 지원하지 않습니다. 브라우저를 최신 버전으로 올리거나 데스크톱 앱을 쓰세요.") };
@@ -173,10 +203,17 @@ function webPumasi(parts: { runCode: typeof runCode; workerStats: unknown }): No
       usedToday: 0,
       auto: false,
       notify: false,
-      autoJoin: false,
+      autoJoin: true,
       openAtLogin: null,
       keys: { nvidia: false, groq: false, openrouter: false, google: false },
     };
+    const mine = env();
+    const kept = helpSettings.get();
+    for (const host of hosts) (out.keys as Record<string, boolean>)[host] = !!mine[pumasiCore.DONATABLE[host]];
+    out.donate = Object.fromEntries(hosts.map((h) => [h, kept.donate[h] === true]));
+    out.dailyCap = kept.dailyCap;
+    out.usedToday = kept.usedToday;
+    out.notify = kept.notify;
     if (!out.joined) return out;
     try {
       out.me = await (await client())("GET", "/v1/me");
@@ -186,14 +223,108 @@ function webPumasi(parts: { runCode: typeof runCode; workerStats: unknown }): No
     return out;
   };
   return {
-    askOnly: true,
+    web: true,
+    canAuto: false,
     usable,
     state,
-    update: notHere,
-    join: notHere,
-    open: async () => [],
-    help: notHere,
-    onProgress: () => () => {},
+    update: async (patch) => {
+      if (patch?.auto === true) throw new Error(i18n.tr("자동으로 돕기는 설치 앱에서 켤 수 있습니다. 웹에서는 뜨는 요청을 수락해 돕습니다."));
+      const s = helpSettings.get();
+      if (typeof patch?.notify === "boolean") s.notify = patch.notify;
+      if (patch?.donate && typeof patch.donate === "object")
+        s.donate = Object.fromEntries(hosts.map((h) => [h, (patch.donate as Record<string, boolean>)[h] === true]));
+      if (patch?.dailyCap !== undefined) {
+        const cap = Math.floor(Number(patch.dailyCap));
+        if (!Number.isFinite(cap) || cap < 0 || cap > 10_000_000) throw new Error(i18n.tr("하루 한도가 올바르지 않습니다."));
+        s.dailyCap = cap;
+      }
+      helpSettings.set(s);
+      return state();
+    },
+    join: async (invite) => {
+      try {
+        await (await client())("POST", "/v1/join", { invite: String(invite ?? "").trim().slice(0, 200) });
+        localStorage.setItem(JOINED_STORE, relayUrl());
+        return state();
+      } catch (e) {
+        throw clean(e);
+      }
+    },
+    // watch: the list is shown to the user as cards, which the relay tells askers about.
+    open: async (watch) => {
+      const api = await client();
+      let listed;
+      try {
+        listed = await api("GET", watch === true ? watchRoute : "/v1/open");
+      } catch (e: any) {
+        if (watch !== true || e?.status !== 404 || watchRoute === "/v1/open") throw clean(e);
+        watchRoute = "/v1/open";
+        listed = await api("GET", "/v1/open");
+      }
+      // A public request that looks private is not shown to anyone here, whatever sent it.
+      const shown = (listed.slots as { slotId: string; preview?: unknown }[]).filter(
+        (slot) => typeof slot.preview !== "string" || !pumasiCore.privateReason(slot.preview),
+      );
+      for (const slot of shown) if (typeof slot.preview === "string") previews.set(slot.slotId, slot.preview);
+      return shown as never;
+    },
+    // The user accepted one request: this page solves it with the free keys in this browser.
+    help: async (slotId) => {
+      if (typeof slotId !== "string" || !/^[\w-]{1,64}$/.test(slotId)) throw new Error(i18n.tr("알 수 없는 작업입니다."));
+      if (helping) throw new Error(i18n.tr("한 번에 하나씩만 도울 수 있습니다."));
+      helping = true;
+      const mine = env();
+      try {
+        // Helping is for people who signed in with GitHub, so an asker knows who answered.
+        if (!(await state()).me?.account) throw new Error(i18n.tr("GitHub로 로그인해야 도울 수 있습니다."));
+        const kept = helpSettings.get();
+        const picked = Object.values(kept.donate).some(Boolean);
+        const preview = previews.get(slotId);
+        return await pumasiCore.help(slotId, {
+          api: await client(),
+          box: { boxKeys: pumasiWeb.boxKeys, seal: pumasiWeb.seal, open: pumasiWeb.open },
+          env: mine,
+          settings: helpSettings,
+          preview,
+          // Accepted by hand: every free key connected here may be used for this one request.
+          lend: picked ? undefined : Object.fromEntries(hosts.map((h) => [h, true])),
+          // A page knows nothing of the machine it runs on, so there is no such thing to leak.
+          device: {},
+          screenRequest: (text: string, { env: donated }: { env: Record<string, string> }) =>
+            pumasiCore.screen(text, {
+              call: async (prompt: string) =>
+                (
+                  await providers.request(
+                    { action: "work", model: "auto-free", text: prompt, context: [], maxOutputTokens: 2000 },
+                    { env: { ...donated, AURORA_OLLAMA: "0" }, allowPaid: false, timeoutMs: 60_000 },
+                  )
+                ).text as string,
+            }),
+          request: providers.request,
+          // The whole app answers, with the lent free keys and no paid fallback.
+          solve: async (text: string, { env: donated }: { env: Record<string, string> }) => {
+            const r = await smart.run(
+              { text, context: [], model: "auto-free" },
+              // The relay drops a task after ten minutes; stop a little before that.
+              { env: { ...donated, AURORA_OLLAMA: "0" }, stats: parts.workerStats, allowPaid: false, signal: AbortSignal.timeout(540_000), runCode: parts.runCode },
+            );
+            const u = r.usage;
+            return { text: r.text, inputTokens: u.route.in + u.work.in + u.check.in, outputTokens: u.route.out + u.work.out + u.check.out };
+          },
+          sleep,
+          onProgress: (e: { slotId: string; state: "claimed" | "working" | "done"; tokens?: number }) =>
+            progressListeners.forEach((fn) => fn({ slotId: e.slotId, state: e.state, tokens: e.tokens })),
+        });
+      } catch (e) {
+        throw clean(e);
+      } finally {
+        helping = false;
+      }
+    },
+    onProgress: (fn) => {
+      progressListeners.add(fn);
+      return () => progressListeners.delete(fn);
+    },
     // Signing in with GitHub through the relay: GitHub does not let a web page call its sign-in
     // endpoints. The page shows the code; the relay waits for GitHub and keeps the token to itself.
     login: async () => {
