@@ -33,6 +33,7 @@ import {
   Workspace,
   makePreview,
   readAttachment,
+  imagesOf,
   withFiles,
   ATTACH_TOTAL,
   type Attachment,
@@ -84,6 +85,7 @@ import {
   type AskRun,
 } from "./ask-progress";
 import { appName, getLang, setLang, t, type Lang } from "./i18n";
+import "katex/dist/katex.min.css";
 import "./style.css";
 import { installWebBridge } from "./web-bridge";
 import { Markdown } from "./markdown";
@@ -91,6 +93,7 @@ import { CrewRoster, ModelToken } from "./crew";
 import { ModePicker } from "./modes";
 import { PumasiRequests, PumasiMark } from "./pumasi-requests";
 import { Nudge } from "./nudge";
+import { isImage, readImage, IMAGES_PER_MESSAGE } from "./image-attach";
 import { runCode } from "./code-sandbox";
 import { CopyButton, ShareButton, conversationMarkdown } from "./message-actions";
 import { chatTitle, groupByDay } from "./chat-list";
@@ -556,7 +559,8 @@ function App() {
     try {
       localStorage.setItem(SAVE_CHOICE, workspace.save ? "on" : "off");
       if (workspace.save)
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(workspace));
+        // A picture as the model reads it is too big to keep; its small copy stays with the message.
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(workspace, (key, value) => (key === "image" ? undefined : value)));
       else {
         localStorage.removeItem(STORAGE_KEY);
         localStorage.removeItem(LEGACY_KEY);
@@ -671,8 +675,17 @@ function App() {
     };
   }, [dialog]);
   // Attached files travel with their message, so later questions still see them.
-  const contextOf = (list: Message[]) =>
-    list.map((m) => ({ role: m.role, text: m.files?.length ? withFiles(m) : m.text }));
+  const contextOf = (list: Message[], pictures = true) => {
+    // Pictures of the last two questions that had any go along again; older ones are not sent.
+    const withPictures = pictures
+      ? list.filter((m) => m.role === "user" && imagesOf(m).length).slice(-2)
+      : [];
+    return list.map((m) => ({
+      role: m.role,
+      text: m.files?.length ? withFiles(m) : m.text,
+      ...(withPictures.includes(m) ? { images: imagesOf(m) } : {}),
+    }));
+  };
   function newChat() {
     setChatId(null);
     setAnchored(null);
@@ -753,7 +766,7 @@ function App() {
     const added: Attachment[] = [];
     for (const file of Array.from(list)) {
       try {
-        added.push(await readAttachment(file));
+        added.push(isImage(file) ? await readImage(file as File) : await readAttachment(file));
       } catch (error) {
         setAIError(error instanceof Error ? error.message : String(error));
       }
@@ -761,6 +774,10 @@ function App() {
     setFiles((now) => {
       const next = [...now];
       for (const f of added) {
+        if (f.image && next.filter((x) => x.image).length >= IMAGES_PER_MESSAGE) {
+          setAIError(t("이미지는 한 질문에 {n}장까지 붙일 수 있습니다.", { n: IMAGES_PER_MESSAGE }));
+          continue;
+        }
         const total = next.reduce((n, x) => n + x.text.length, 0) + f.text.length;
         if (total > ATTACH_TOTAL) {
           setAIError(t("첨부는 한 질문에 모두 합쳐 18만 자까지입니다."));
@@ -811,7 +828,10 @@ function App() {
     };
     // What the model reads: the question with any attached files, after the conversation so far.
     const asked = withFiles(p);
+    const pictures = imagesOf(p);
     const before = contextOf(base);
+    // The team works from text: its many small calls do not carry pictures.
+    const beforeText = contextOf(base, false);
     let completion: Completion | null = null;
     let team: TeamResult | null = null;
     let how = "";
@@ -871,7 +891,7 @@ function App() {
           lead: routing.lead,
           worker: routing.worker,
           text: asked,
-          context: before,
+          context: beforeText,
           pumasi: routing.pumasi ? { copies: routing.pumasiCopies } : undefined,
           leadOrder: routing.lead === "auto-free" ? routing.leadOrder : undefined,
         });
@@ -962,6 +982,7 @@ function App() {
           const r = await window.auroraAI.ask({
             text: asked,
             context: before,
+            ...(pictures.length ? { images: pictures } : {}),
             model: p.modelId,
             autoOrder: routing.leadOrder.length ? routing.leadOrder : undefined,
             // The modes apply when the app picks the models, not to a model chosen by hand.
@@ -989,6 +1010,7 @@ function App() {
             model: p.modelId,
             text: asked,
             context: before,
+            ...(pictures.length ? { images: pictures } : {}),
             maxOutputTokens: 4096,
           });
       } catch (error) {
@@ -1591,8 +1613,8 @@ function App() {
             {files.length > 0 && (
               <div className="attach-chips">
                 {files.map((f, i) => (
-                  <span className="attach-chip" key={`${f.name}-${i}`}>
-                    <FileText size={12} />
+                  <span className={`attach-chip ${f.thumb ? "has-picture" : ""}`} key={`${f.name}-${i}`}>
+                    {f.thumb ? <img src={f.thumb} alt="" /> : <FileText size={12} />}
                     {f.name}
                     <button
                       type="button"
@@ -1609,8 +1631,8 @@ function App() {
               <button
                 type="button"
                 className="icon-button attach-button"
-                aria-label={t("파일 붙이기")}
-                title={t("텍스트 파일을 붙입니다. 코드, 문서, 로그, CSV 등")}
+                aria-label={t("파일이나 이미지 붙이기")}
+                title={t("이미지와 텍스트 파일을 붙입니다. 화면 캡처는 붙여 넣어도 됩니다.")}
                 onClick={() => fileInput.current?.click()}
               >
                 <Paperclip size={15} />
@@ -2043,12 +2065,16 @@ function MessageView({
   if (message.role === "user") {
     const files = message.files?.length ? (
       <div className="attach-chips in-message">
-        {message.files.map((f, i) => (
-          <span className="attach-chip" key={`${f.name}-${i}`}>
-            <FileText size={12} />
-            {f.name}
-          </span>
-        ))}
+        {message.files.map((f, i) =>
+          f.thumb ? (
+            <img className="attach-picture" key={`${f.name}-${i}`} src={f.image ?? f.thumb} alt={f.name} title={f.name} />
+          ) : (
+            <span className="attach-chip" key={`${f.name}-${i}`}>
+              <FileText size={12} />
+              {f.name}
+            </span>
+          ),
+        )}
       </div>
     ) : null;
     if (editing !== null && onEdit)

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { Markdown, markBreaks } from "../src/markdown";
+import { Markdown, markBreaks, markMath } from "../src/markdown";
 
 const html = (text: string) => renderToStaticMarkup(React.createElement(Markdown, { text }));
 
@@ -39,4 +39,26 @@ test("other HTML in an answer is shown as text and never run; images are not fet
   assert.doesNotMatch(out, /<script|<img/);
   assert.match(out, /<a href="https:\/\/x\.test\/b\.png" target="_blank" rel="noreferrer noopener">그림<\/a>/);
   assert.match(out, /<a href="https:\/\/x\.test" target="_blank"/);
+});
+
+test("markMath converts formulas correctly", () => {
+  // Inline $...$ that looks like a formula -> $$...$$
+  assert.match(markMath("넓이는 $w = 2r$이고"), /\$\$w = 2r\$\$/);
+  // \( ... \) -> $$...$$
+  assert.equal(markMath("\\( A = \\pi r^2 \\)"), "$$A = \\pi r^2$$");
+  // \[ ... \] -> \n$$\n...\n$$\n
+  const displayMath = markMath("\\[ E = mc^2 \\]");
+  assert.match(displayMath, /\n\$\$\nE = mc\^2\n\$\$\n/);
+  // $5 and $10 -> unchanged (not a formula)
+  assert.equal(markMath("$5와 $10 사이"), "$5와 $10 사이");
+  // Multiple $...$ for prices -> unchanged
+  assert.equal(markMath("비용은 $20 이고 할인은 $5 입니다"), "비용은 $20 이고 할인은 $5 입니다");
+  // In code span -> unchanged
+  assert.equal(markMath("`$a=b$` 코드"), "`$a=b$` 코드");
+  // In fenced code block -> unchanged
+  assert.equal(markMath("```\n$x = 1$\n```"), "```\n$x = 1$\n```");
+  // Already $$...$$ -> unchanged
+  assert.equal(markMath("$$E = mc^2$$"), "$$E = mc^2$$");
+  // Single $...$ with single variable -> $$...$$
+  assert.equal(markMath("값은 $x$ 입니다"), "값은 $$x$$ 입니다");
 });

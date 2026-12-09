@@ -61,6 +61,9 @@ What the app has today: another user's app answers one whole question. Not built
 - Token usage after each answer, as the provider reports it. Nothing is guessed before sending.
 - Failed, empty or cut-off answers are retried, then passed to another model
 - Separate conversations in a list you can search, rename and delete. Ask for an answer again, or edit a question and send it again. Long pasted text becomes an attached file. Saving stays on your device (on by default in the desktop app, off on the web)
+- Attach images: paste a screenshot or a photo and a model that reads images (Gemini, Nemotron VL and others) answers
+- Formulas are drawn as formulas, checklists as checklists
+- Code mode: for each folder you choose first whether to be asked before each change or to have changes saved without asking
 - English and Korean interface; signed and notarized for macOS, installer for Windows, automatic updates
 - Update channels: Stable, Beta and Alpha (Help → Update channel)
 - The version you are running is at the bottom of Settings

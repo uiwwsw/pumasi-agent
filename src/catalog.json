@@ -3,44 +3,51 @@
     "id": "gpt-6-luna",
     "name": "GPT-6 Luna",
     "provider": "openai",
-    "tier": "light"
+    "tier": "light",
+    "images": true
   },
   {
     "id": "gpt-6.1-sol",
     "name": "GPT-6.1 Sol",
     "provider": "openai",
-    "tier": "standard"
+    "tier": "standard",
+    "images": true
   },
   {
     "id": "gpt-6-astra",
     "name": "GPT-6 Astra",
     "provider": "openai",
-    "tier": "advanced"
+    "tier": "advanced",
+    "images": true
   },
   {
     "id": "claude-haiku-5-5",
     "name": "Claude Haiku 5.5",
     "provider": "anthropic",
-    "tier": "light"
+    "tier": "light",
+    "images": true
   },
   {
     "id": "claude-sonnet-5-5",
     "name": "Claude Sonnet 5.5",
     "provider": "anthropic",
-    "tier": "standard"
+    "tier": "standard",
+    "images": true
   },
   {
     "id": "claude-opus-5-5",
     "name": "Claude Opus 5.5",
     "provider": "anthropic",
-    "tier": "advanced"
+    "tier": "advanced",
+    "images": true
   },
   {
     "id": "gemini-flash-latest",
     "name": "Gemini Flash (무료 한도)",
     "provider": "gemini",
     "tier": "light",
-    "free": true
+    "free": true,
+    "images": true
   },
   {
     "id": "ollama-local",
@@ -65,7 +72,8 @@
     "hosts": {
       "nvidia": "nvidia/nemotron-3.5-super-vl-120b-a12b",
       "openrouter": "nvidia/nemotron-3.5-super-vl:free"
-    }
+    },
+    "images": true
   },
   {
     "id": "nvidia/nemotron-3-ultra-550b-a55b",
@@ -86,7 +94,8 @@
     "free": true,
     "hosts": {
       "google": "gemini-3.1-flash-lite"
-    }
+    },
+    "images": true
   },
   {
     "id": "nvidia/nemotron-3.5-lightning-30b-a3b",

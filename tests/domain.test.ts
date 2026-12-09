@@ -5,7 +5,15 @@ import {
   resetText,
   parseStoredChats,
   makePreview,
+  emptyWorkspace,
+  restoreWorkspace,
+  separate,
+  withFiles,
+  imagesOf,
+  readAttachment,
+  ATTACH_MAX,
 } from "../src/domain.ts";
+import type { Bundle, Workspace, Attachment } from "../src/domain.ts";
 test("missing and invalid usage remain unknown; real percentages are clamped", () => {
   assert.equal(remainingPercent(null), null);
   assert.equal(remainingPercent(NaN), null);
@@ -34,9 +42,6 @@ test("corrupt saved data is discarded instead of crashing the app", () => {
   const chat = { id: "1", title: "valid", messages: [], tier: "light" };
   assert.deepEqual(parseStoredChats(JSON.stringify([chat])), [chat]);
 });
-
-import { emptyWorkspace, restoreWorkspace, separate } from "../src/domain.ts";
-import type { Bundle, Workspace } from "../src/domain.ts";
 const bundle: Bundle = {
   id: "work",
   title: "코드 작업",
@@ -82,7 +87,6 @@ test("work kept as one stream becomes separate conversations; nothing is dropped
   assert.deepEqual(restoreWorkspace(JSON.stringify(restored), null), restored);
 });
 
-import { withFiles, readAttachment, ATTACH_MAX } from "../src/domain.ts";
 test("attached files go to the model after the question, by name", () => {
   assert.equal(withFiles({ text: "요약해 줘" }), "요약해 줘");
   assert.equal(
@@ -95,4 +99,29 @@ test("only text files under the limit can be attached", async () => {
   assert.deepEqual(await readAttachment(file("log.txt", "ok")), { name: "log.txt", text: "ok" });
   await assert.rejects(readAttachment(file("a.png", "PNG\u0000\u0001")), /텍스트 파일만/);
   await assert.rejects(readAttachment(file("big.txt", "x".repeat(ATTACH_MAX + 1))), /너무 큽니다/);
+});
+
+test("withFiles leaves picture attachment out of text and notes it if thumb exists without image", () => {
+  const picWithThumb: Attachment = { name: "a.png", text: "", image: "data:image/png;base64,AAAA", thumb: "data:image/png;base64,THUMB" };
+  const picThumbOnly: Attachment = { name: "b.png", text: "", thumb: "data:image/png;base64,THUMB" };
+  const txt: Attachment = { name: "c.txt", text: "파일 내용" };
+  const result = withFiles({ text: "질문", files: [picWithThumb, picThumbOnly, txt] });
+  // Picture with image+thumb: nothing added to text (no "A picture" note for it)
+  assert.ok(!result.includes('a.png'));
+  // Picture with thumb only (no image): note IS added
+  assert.ok(result.includes('A picture "b.png" was attached here'));
+  // Text file becomes <file> block
+  assert.ok(result.includes('<file name="c.txt">'));
+  assert.ok(result.includes('파일 내용'));
+  assert.ok(result.includes('</file>'));
+});
+
+test("imagesOf returns only image values that exist", () => {
+  const files: Attachment[] = [
+    { name: "a.png", text: "", image: "data:image/png;base64,AAAA", thumb: "data:image/png;base64,THUMB" },
+    { name: "b.png", text: "", thumb: "data:image/png;base64,THUMB" },
+    { name: "c.txt", text: "내용" },
+  ];
+  const imgs = imagesOf({ files });
+  assert.deepEqual(imgs, ["data:image/png;base64,AAAA"]);
 });

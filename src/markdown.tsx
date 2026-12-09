@@ -5,6 +5,8 @@ import React from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import rehypeHighlight from "rehype-highlight";
+import remarkMath from "remark-math";
+import rehypeKatex from "rehype-katex";
 import { CopyButton } from "./message-actions";
 import { t } from "./i18n";
 
@@ -23,6 +25,29 @@ export function markBreaks(text: string): string {
     .split(/(```[\s\S]*?(?:```|$)|`[^`\n]*`)/)
     .map((part, i) => (i % 2 ? part : part.replace(/<br\s*\/?>/gi, BR)))
     .join("");
+}
+
+const outsideCode = (text: string, fn: (part: string) => string) =>
+  text
+    .split(/(```[\s\S]*?(?:```|$)|`[^`\n]*`)/)
+    .map((part, i) => (i % 2 ? part : fn(part)))
+    .join("");
+// Something a formula has and a price does not: a command, a power, an index, an equals sign.
+const MATHY = /^[a-zA-Z]$|[\\^_=]|[a-zA-Z]\s*[+\-*/<>]\s*[a-zA-Z0-9]/;
+/**
+ * Formulas the way models write them, turned into the one form the renderer reads ($$…$$).
+ * \( … \) and \[ … \] always are formulas. A single-dollar pair is one only when what is between
+ * looks like a formula, so "$5 and $10" stays as written. Code is left alone.
+ */
+export function markMath(text: string): string {
+  return outsideCode(text, (part) =>
+    part
+      .replace(/\\\[([\s\S]+?)\\\]/g, (_, body: string) => `\n\n$$\n${body.trim()}\n$$\n\n`)
+      .replace(/\\\(([^\n]+?)\\\)/g, (_, body: string) => `$$${body.trim()}$$`)
+      .replace(/(^|[^$\\])\$([^\s$][^$\n]*?)\$(?![$\d])/g, (all: string, lead: string, body: string) =>
+        /\s$/.test(body) || !MATHY.test(body) ? all : `${lead}$$${body}$$`,
+      ),
+  );
 }
 
 function breaks() {
@@ -69,9 +94,11 @@ export function Markdown({ text }: { text: string }) {
     <div className="md">
       <ReactMarkdown
         // One "~" is a range in Korean ("2시간~3시간"), not the start of struck-out text.
-        remarkPlugins={[[remarkGfm, { singleTilde: false }]]}
+        // Formulas are marked with $$ by markMath; a lone $ is money and stays text.
+        remarkPlugins={[[remarkGfm, { singleTilde: false }], [remarkMath, { singleDollarTextMath: false }]]}
         // Code is coloured by the language its block names; an unnamed block is left plain.
-        rehypePlugins={[breaks, rehypeHighlight]}
+        // A formula that cannot be drawn is shown as it was written, not as an error.
+        rehypePlugins={[breaks, rehypeHighlight, [rehypeKatex, { throwOnError: false, errorColor: "currentColor" }]]}
         components={{
           pre: CodeBlock as never,
           a: ({ href, children }) => (
@@ -92,7 +119,7 @@ export function Markdown({ text }: { text: string }) {
           ),
         }}
       >
-        {markBreaks(text)}
+        {markMath(markBreaks(text))}
       </ReactMarkdown>
     </div>
   );

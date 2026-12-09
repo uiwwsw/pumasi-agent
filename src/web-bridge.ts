@@ -508,7 +508,7 @@ function webCode(): AIBridge["code"] {
       const autoOrder = Array.isArray(payload?.autoOrder) ? payload.autoOrder : null;
       busy = true;
       stop = false;
-      saveAll = false;
+      saveAll = payload?.saveAll === true;
       const keys = env();
       try {
         return await agent.runAgent(

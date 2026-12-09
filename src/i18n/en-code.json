@@ -60,5 +60,14 @@
   "명령을 실행하는 중": "Running the command",
   "{step}단계 · 답을 쓰는 중": "Step {step} · writing the reply",
   "{step}단계 · 다음 할 일을 정하는 중": "Step {step} · deciding what to do next",
-  "작업을 시작하는 중": "Starting"
+  "작업을 시작하는 중": "Starting",
+  "파일 변경을 묻지 않고 저장합니다. 눌러서 매번 묻기로 바꿉니다.": "File changes are saved without asking. Click to be asked each time.",
+  "파일을 고칠 때마다 저장할지 묻습니다. 눌러서 묻지 않고 저장으로 바꿉니다.": "You are asked before each file change is saved. Click to save without asking.",
+  "묻지 않고 저장": "Save without asking",
+  "고칠 때마다 묻기": "Ask before each change",
+  "{name}의 파일을 고칠 때 어떻게 할까요?": "How should changes to files in {name} be saved?",
+  "바꿀 내용을 먼저 보여 주고, 저장하라고 하면 저장합니다.": "Each change is shown first and saved when you say so.",
+  "알아서 고치고 저장합니다. 바꾼 내용은 대화에 남고 하나씩 되돌릴 수 있습니다.": "Changes are made and saved for you. Each stays in the conversation and can be undone one by one.",
+  "이 폴더에 대한 선택은 기억해 두고, 위에서 언제든 바꿀 수 있습니다.": "Your choice is remembered for this folder, and you can change it above at any time.",
+  "명령 실행은 어느 쪽이든 매번 묻습니다. 이 폴더에 대한 선택은 기억해 두고, 위에서 언제든 바꿀 수 있습니다.": "Running a command is asked about each time either way. Your choice is remembered for this folder, and you can change it above at any time."
 }

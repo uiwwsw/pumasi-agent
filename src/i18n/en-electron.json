@@ -171,5 +171,7 @@
   "로그인을 그만두었습니다.": "Sign-in stopped.",
   "시간 안에 코드가 입력되지 않았습니다. 다시 로그인해 보세요.": "The code was not entered in time. Sign in again.",
   "이미 로그인하는 중입니다.": "A sign-in is already in progress.",
-  "작업이 끝난 뒤에 폴더를 바꿀 수 있습니다.": "You can change folders after the current work finishes."
+  "작업이 끝난 뒤에 폴더를 바꿀 수 있습니다.": "You can change folders after the current work finishes.",
+  "{name}은(는) 이미지를 읽지 못합니다. 자동으로 두거나 이미지를 읽는 모델을 고르세요.": "{name} cannot read images. Leave the model on automatic or pick one that reads images.",
+  "이미지를 읽는 모델의 키가 없습니다. 설정 → API 키에서 Google AI Studio, OpenRouter, NVIDIA 키 가운데 하나를 넣으세요. 모두 무료입니다.": "No key for a model that reads images. Add a Google AI Studio, OpenRouter or NVIDIA key in Settings → API keys. All are free."
 }

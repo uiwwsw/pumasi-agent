@@ -346,7 +346,8 @@ else
       const autoOrder = Array.isArray(payload?.autoOrder) ? payload.autoOrder : null;
       agentBusy = true;
       agentStop = false;
-      saveAllEdits = false;
+      // The user chose beforehand to have file changes in this folder saved without asking.
+      saveAllEdits = payload?.saveAll === true;
       const env = secrets.env();
       try {
         return await guarded(env, () =>
@@ -860,6 +861,7 @@ else
             {
               text: String(payload?.text ?? ""),
               context: Array.isArray(payload?.context) ? payload.context : [],
+              images: Array.isArray(payload?.images) ? payload.images : undefined,
               model: typeof payload?.model === "string" ? payload.model : "auto-free",
               autoOrder: Array.isArray(payload?.autoOrder) ? payload.autoOrder : undefined,
               depth: ["light", "deep"].includes(payload?.depth) ? payload.depth : "auto",

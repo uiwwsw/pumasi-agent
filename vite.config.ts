@@ -19,6 +19,8 @@ export default defineConfig({
   },
   optimizeDeps: { include: [] },
   build: {
+    // Fonts stay files: the page's policy loads fonts from this site only, not from inline data.
+    assetsInlineLimit: (file) => (/\.(woff2?|ttf)$/.test(file) ? false : undefined),
     commonjsOptions: { include: [/node_modules/, /electron\//], transformMixedEsModules: true },
   },
 });
