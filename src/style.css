@@ -1015,6 +1015,9 @@ button:hover {
 }
 .md .md-table {
   overflow-x: auto;
+  /* As wide as the table, so its copy button sits at the table's own corner. */
+  width: fit-content;
+  max-width: 100%;
 }
 .md table {
   border-collapse: collapse;
