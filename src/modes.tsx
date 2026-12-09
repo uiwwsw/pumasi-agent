@@ -28,7 +28,7 @@ export const MODES: {
   {
     id: "deep",
     name: () => t("집중"),
-    about: () => t("모델 둘이 따로 풀어 답을 맞춰 보고, 다르면 다시 풉니다. 토큰과 시간을 3배쯤 씁니다."),
+    about: () => t("계산 문제를 모델 둘이 따로 풀어 답을 맞춰 보고, 다르면 다시 풉니다. 토큰과 시간을 3배쯤 씁니다."),
     Icon: Telescope,
   },
 ];
@@ -87,6 +87,9 @@ export function ModePicker({
     };
   }, [open]);
   const current = modeOf(depth);
+  // Focus needs a second model to compare with: one free model alone cannot do it.
+  const lone =
+    models.filter((m) => m.free === true && (m.provider === "compat" || m.provider === "gemini") && modelReady(m.id, status)).length === 1;
   return (
     <div className="mode-picker" ref={box}>
       <button
@@ -190,6 +193,9 @@ export function ModePicker({
                   {m.beta && <em className="beta-tag">Beta</em>}
                 </strong>
                 <small>{m.about()}</small>
+                {m.id === "deep" && lone && (
+                  <small className="mode-note">{t("지금은 쓸 수 있는 모델이 하나뿐이라 맞춰 보지 못합니다. 다른 무료 키를 하나 더 넣으세요.")}</small>
+                )}
               </span>
               {!single && m.id === depth && <Check size={15} />}
             </button>

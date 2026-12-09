@@ -331,7 +331,7 @@ export function PumasiPanel({
                 ? t("요청과 답에 이 이름이 보이고, 점수는 로그인한 모든 기기가 함께 씁니다. 대화와 API 키는 올라가지 않습니다.")
                 : signingIn && loginCode
                   ? t("브라우저에 열린 GitHub 화면에 아래 코드를 입력하세요.")
-                  : t("로그인하면 요청과 답에 GitHub 이름이 보이고, 여러 기기에서 같은 점수를 씁니다. 로그인하지 않아도 쓸 수 있습니다.")}
+                  : t("푸마시로 묻거나 도우려면 로그인해야 합니다. 요청과 답에 GitHub 이름이 보이고, 여러 기기에서 같은 점수를 씁니다.")}
             </small>
             {signingIn && loginCode && <code className="pumasi-login-code">{loginCode}</code>}
           </span>
