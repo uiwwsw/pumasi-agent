@@ -31,7 +31,15 @@ export type Message = {
 };
 /** at: seconds after the request was sent, for a step of the work log. */
 export type TrailStep = { label: string; model?: string | null; note?: string; at?: number };
-export type Attachment = { name: string; text: string };
+/**
+ * A file attached to a question. A picture has no text: `image` is what the model reads (kept
+ * only while the app is open, it is too big to save) and `thumb` is the small copy shown with
+ * the message and saved with it.
+ */
+export type Attachment = { name: string; text: string; image?: string; thumb?: string };
+const isPicture = (f: Attachment) => f.image !== undefined || f.thumb !== undefined;
+/** The pictures of a message that can still be sent. */
+export const imagesOf = (m: { files?: Attachment[] }) => (m.files ?? []).flatMap((f) => (f.image ? [f.image] : []));
 /**
  * Limits for one attached file and for all files on one question, in characters. One request
  * carries at most 200,000 characters (electron/context.cjs), so the files leave room for the
@@ -42,10 +50,14 @@ export const ATTACH_TOTAL = 180_000;
 /** What the model reads for a message: its text, then each attached file. */
 export function withFiles(m: { text: string; files?: Attachment[] }): string {
   if (!m.files?.length) return m.text;
-  const blocks = m.files.map(
-    (f) => `<file name="${f.name.replace(/"/g, "'")}">\n${f.text}\n</file>`,
-  );
-  return `${m.text}\n\n${blocks.join("\n\n")}`;
+  const blocks = m.files
+    .filter((f) => !isPicture(f))
+    .map((f) => `<file name="${f.name.replace(/"/g, "'")}">\n${f.text}\n</file>`);
+  // A picture from before the app was closed is gone: the model is told, so it does not guess.
+  const gone = m.files
+    .filter((f) => isPicture(f) && !f.image)
+    .map((f) => `[A picture "${f.name.replace(/"/g, "'")}" was attached here. It is no longer available; if you need it, ask the user to attach it again.]`);
+  return [m.text, ...gone, ...blocks].filter(Boolean).join("\n\n");
 }
 /**
  * Read one attached file as text. Refuses files that are too big or look binary (images, PDFs,

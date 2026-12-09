@@ -159,7 +159,10 @@ export type AIRequest = {
   action: "analyze" | "execute";
   model: string;
   text: string;
-  context: { role: "user" | "assistant"; text: string }[];
+  /** images: pictures attached to that message, as data URLs. */
+  context: { role: "user" | "assistant"; text: string; images?: string[] }[];
+  /** Pictures attached to this question. Only models that read pictures answer it. */
+  images?: string[];
   maxOutputTokens: number;
 };
 export type TeamProgress =
@@ -348,6 +351,8 @@ export interface AIBridge {
       history: { role: "user" | "assistant"; text: string }[];
       model?: string;
       autoOrder?: string[];
+      /** Save every file change of this request without asking. Commands are still asked about. */
+      saveAll?: boolean;
     }): Promise<{ usage: { in: number; out: number }; steps: number }>;
     answer(id: number, allow: boolean, all?: boolean): Promise<void>;
     undo(id: number): Promise<boolean>;
@@ -420,6 +425,7 @@ export interface AIBridge {
   ask?(payload: {
     text: string;
     context: AIRequest["context"];
+    images?: string[];
     model: string;
     autoOrder?: string[];
     depth?: Depth;

@@ -227,8 +227,16 @@ async function run(p, io = {}) {
     usage[who].in += r?.inputTokens ?? 0;
     usage[who].out += r?.outputTokens ?? 0;
   };
+  // Pictures attached to the question or earlier in the conversation. They go with the calls
+  // that write the answer, to models that read pictures; the short calls around it (routing,
+  // checking) read text only.
+  const pictured = (p.images?.length ?? 0) > 0 || (Array.isArray(p.context) && p.context.some((m) => m?.images?.length));
+  const withPictures = (payload) =>
+    payload.action === "execute"
+      ? { ...payload, images: p.images }
+      : { ...payload, context: payload.context.map(({ images, ...m }) => m) };
   const request = (payload, extra = {}) =>
-    providers.request(payload, {
+    providers.request(pictured ? withPictures(payload) : payload, {
       env,
       fetchImpl: io.fetchImpl,
       signal: io.signal,
@@ -256,6 +264,8 @@ async function run(p, io = {}) {
   const byHeadings = depth === "light" ? null : splitByHeadings(p.text);
   // Light never splits, routes or computes: one short answer from one model.
   if (depth === "light") plan = { mode: "direct", effort: "low", routedBy: "mode" };
+  // A question about a picture is one piece of work: its parts would not see the picture.
+  else if (pictured) plan = { mode: "direct", effort: "mid", routedBy: "rules" };
   else if (byHeadings) plan = { mode: "split", effort: "high", ...byHeadings, routedBy: "rules" };
   else if (p.text.length < DIRECT_BELOW_CHARS && !p.text.trim().includes("\n"))
     plan = { mode: "direct", effort: "mid", routedBy: "rules" };
@@ -269,12 +279,10 @@ async function run(p, io = {}) {
     onProgress({ stage: "plan", mode: plan.mode, effort: plan.effort, parts: plan.parts?.map((x) => x.title) });
   announce();
 
-  const chain = team.workerChain(
-    p.model,
-    env,
-    (await providers.status(env, io.fetchImpl ?? fetch)).ollama,
-    stats,
-  );
+  const chain = team
+    .workerChain(p.model, env, (await providers.status(env, io.fetchImpl ?? fetch)).ollama, stats)
+    // With a picture, only models that read pictures take over from the chosen one.
+    .filter((id) => !pictured || id === p.model || providers.seesImages(id));
   /** One piece of work with retries and the next model on failure. Returns the reply or throws. */
   // quiet: a second opinion works out of sight; only the first answer's progress is shown.
   const solve = async (id, title, prompt, { ctx = [], onDelta, models = chain, signal, quiet = false } = {}) => {

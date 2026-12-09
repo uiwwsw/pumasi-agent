@@ -615,3 +615,300 @@ test("team mode reports each stage's usage under its own kind and model", async 
   );
   assert.ok(seen.every((u) => !("text" in u)));
 });
+
+// --- Image handling tests ---
+
+test("Gemini request with images sends content array; without images sends plain string", async () => {
+  const payload = {
+    action: "execute",
+    model: "gemini-flash-latest",
+    text: "테스트 질문",
+    context: [],
+    maxOutputTokens: 4096,
+    images: ["data:image/png;base64,AAAA"],
+  };
+  let seenBody: any;
+  await request(payload, {
+    env: { GEMINI_API_KEY: "k" },
+    fetchImpl: async (_url: string, opts: any) => {
+      seenBody = JSON.parse(opts.body);
+      return json({
+        choices: [{ message: { content: "ok" } }],
+        usage: { prompt_tokens: 1, completion_tokens: 1 },
+      });
+    },
+  });
+  const lastMsg = seenBody.messages[seenBody.messages.length - 1];
+  assert.ok(Array.isArray(lastMsg.content));
+  assert.equal(lastMsg.content[0].type, "text");
+  assert.equal(lastMsg.content[0].text, "테스트 질문");
+  assert.equal(lastMsg.content[1].type, "image_url");
+  assert.equal(lastMsg.content[1].image_url.url, "data:image/png;base64,AAAA");
+
+  // Without images
+  const payloadNoImg = { ...payload, images: undefined };
+  seenBody = null;
+  await request(payloadNoImg, {
+    env: { GEMINI_API_KEY: "k" },
+    fetchImpl: async (_url: string, opts: any) => {
+      seenBody = JSON.parse(opts.body);
+      return json({
+        choices: [{ message: { content: "ok" } }],
+        usage: { prompt_tokens: 1, completion_tokens: 1 },
+      });
+    },
+  });
+  const lastMsg2 = seenBody.messages[seenBody.messages.length - 1];
+  assert.equal(typeof lastMsg2.content, "string");
+  assert.equal(lastMsg2.content, "테스트 질문");
+});
+
+test("Anthropic request with images sends content array with image then text", async () => {
+  const payload = {
+    action: "execute",
+    model: "claude-sonnet-5-5",
+    text: "테스트 질문",
+    context: [],
+    maxOutputTokens: 4096,
+    images: ["data:image/png;base64,AAAA"],
+  };
+  let seenBody: any;
+  await request(payload, {
+    env: { ANTHROPIC_API_KEY: "k" },
+    fetchImpl: async (_url: string, opts: any) => {
+      seenBody = JSON.parse(opts.body);
+      return json({
+        content: [{ type: "text", text: "ok" }],
+        usage: { input_tokens: 1, output_tokens: 1 },
+        stop_reason: "end_turn",
+      });
+    },
+  });
+  const lastMsg = seenBody.messages[seenBody.messages.length - 1];
+  assert.ok(Array.isArray(lastMsg.content));
+  assert.equal(lastMsg.content.length, 2);
+  assert.equal(lastMsg.content[0].type, "image");
+  assert.equal(lastMsg.content[0].source.type, "base64");
+  assert.equal(lastMsg.content[0].source.media_type, "image/png");
+  assert.equal(lastMsg.content[0].source.data, "AAAA");
+  assert.equal(lastMsg.content[1].type, "text");
+  assert.equal(lastMsg.content[1].text, "테스트 질문");
+});
+
+test("OpenAI request with images sends body.input last item content array with input_text and input_image", async () => {
+  const payload = {
+    action: "execute",
+    model: "gpt-6.1-sol",
+    text: "테스트 질문",
+    context: [],
+    maxOutputTokens: 4096,
+    images: ["data:image/png;base64,AAAA"],
+  };
+  let seenBody: any;
+  await request(payload, {
+    env: { OPENAI_API_KEY: "k" },
+    fetchImpl: async (_url: string, opts: any) => {
+      seenBody = JSON.parse(opts.body);
+      return json({
+        output: [{ content: [{ type: "output_text", text: "ok" }] }],
+        usage: { input_tokens: 1, output_tokens: 1 },
+        status: "completed",
+      });
+    },
+  });
+  const lastInput = seenBody.input[seenBody.input.length - 1];
+  assert.ok(Array.isArray(lastInput.content));
+  assert.equal(lastInput.content.length, 2);
+  assert.equal(lastInput.content[0].type, "input_text");
+  assert.equal(lastInput.content[0].text, "테스트 질문");
+  assert.equal(lastInput.content[1].type, "input_image");
+  assert.equal(lastInput.content[1].image_url, "data:image/png;base64,AAAA");
+});
+
+test("Context message with images becomes array; assistant context stays string", async () => {
+  const payload = {
+    action: "execute",
+    model: "gemini-flash-latest",
+    text: "질문",
+    context: [
+      { role: "user", text: "컨텍스트", images: ["data:image/png;base64,CCCC"] },
+      { role: "assistant", text: "이전 답변" },
+    ],
+    maxOutputTokens: 4096,
+    images: ["data:image/png;base64,AAAA"],
+  };
+  let seenBody: any;
+  await request(payload, {
+    env: { GEMINI_API_KEY: "k" },
+    fetchImpl: async (_url: string, opts: any) => {
+      seenBody = JSON.parse(opts.body);
+      return json({
+        choices: [{ message: { content: "ok" } }],
+        usage: { prompt_tokens: 1, completion_tokens: 1 },
+      });
+    },
+  });
+  // First context message (user with images)
+  const ctxUser = seenBody.messages[1];
+  assert.ok(Array.isArray(ctxUser.content));
+  assert.equal(ctxUser.content[0].type, "text");
+  assert.equal(ctxUser.content[0].text, "컨텍스트");
+  assert.equal(ctxUser.content[1].type, "image_url");
+  assert.equal(ctxUser.content[1].image_url.url, "data:image/png;base64,CCCC");
+
+  // Second context message (assistant without images)
+  const ctxAssistant = seenBody.messages[2];
+  assert.equal(typeof ctxAssistant.content, "string");
+  assert.equal(ctxAssistant.content, "이전 답변");
+
+  // Current question with images
+  const current = seenBody.messages[3];
+  assert.ok(Array.isArray(current.content));
+  assert.equal(current.content[0].type, "text");
+  assert.equal(current.content[0].text, "질문");
+  assert.equal(current.content[1].type, "image_url");
+  assert.equal(current.content[1].image_url.url, "data:image/png;base64,AAAA");
+});
+
+test("auto-free with images and only GROQ key rejects with missing image-reading model key", async () => {
+  let calls = 0;
+  await assert.rejects(
+    request(
+      {
+        action: "execute",
+        model: "auto-free",
+        text: "질문",
+        context: [],
+        maxOutputTokens: 4096,
+        images: ["data:image/png;base64,AAAA"],
+      },
+      {
+        env: { GROQ_API_KEY: "k" },
+        fetchImpl: () => {
+          calls++;
+        },
+      }
+    ),
+    /이미지를 읽는 모델의 키가 없습니다/,
+  );
+  assert.equal(calls, 0);
+});
+
+test("auto-free with images and GEMINI+GROQ calls only models that see images", async () => {
+  const calledModels: string[] = [];
+  // Make the first image-capable model fail so the second one is tried
+  let callCount = 0;
+  await request(
+    {
+      action: "execute",
+      model: "auto-free",
+      text: "질문",
+      context: [],
+      maxOutputTokens: 4096,
+      images: ["data:image/png;base64,AAAA"],
+    },
+    {
+      env: { GEMINI_API_KEY: "k", GROQ_API_KEY: "k" },
+      fetchImpl: async (url: string, opts: any) => {
+        const body = JSON.parse(opts.body);
+        calledModels.push(body.model);
+        callCount++;
+        // Fail the first call so the next model is tried
+        if (callCount === 1) {
+          const error = new Error("rate limited");
+          (error as any).status = 429;
+          (error as any).transient = true;
+          throw error;
+        }
+        return json({
+          choices: [{ message: { content: "ok" } }],
+          usage: { prompt_tokens: 1, completion_tokens: 1 },
+        });
+      },
+    }
+  );
+  // Should only call models that have images: true
+  // With GEMINI_API_KEY, both google/gemini-3.1-flash-lite (compat via Google, wire name: gemini-3.1-flash-lite) and
+  // gemini-flash-latest (native Gemini) are available and see images.
+  // openai/gpt-oss-120b (compat via Groq) does NOT see images, so should not be called.
+  const { seesImages } = require("../electron/providers.cjs");
+  const catalog = require("../src/catalog.json");
+  // Map wire names back to catalog IDs for seesImages check
+  const wireToCatalogId: Record<string, string> = {};
+  for (const m of catalog) {
+    if (m.hosts) {
+      for (const [, wire] of Object.entries(m.hosts) as [string, string][]) {
+        wireToCatalogId[wire] = m.id;
+      }
+    }
+    // Native models use their ID directly
+    wireToCatalogId[m.id] = m.id;
+  }
+  const catalogIds = calledModels.map((m: string) => wireToCatalogId[m] || m);
+  const seesImagesModels = catalogIds.filter((m) => seesImages(m));
+  assert.equal(seesImagesModels.length, calledModels.length, "all called models should see images");
+  assert.ok(!catalogIds.includes("openai/gpt-oss-120b"));
+  // Both image-capable models should have been tried (first failed, second succeeded)
+  assert.ok(catalogIds.includes("google/gemini-3.1-flash-lite"));
+  assert.ok(catalogIds.includes("gemini-flash-latest"));
+});
+
+test("openai/gpt-oss-120b with images rejects and never calls fetch", async () => {
+  let calls = 0;
+  await assert.rejects(
+    request(
+      {
+        action: "execute",
+        model: "openai/gpt-oss-120b",
+        text: "질문",
+        context: [],
+        maxOutputTokens: 4096,
+        images: ["data:image/png;base64,AAAA"],
+      },
+      {
+        env: { GROQ_API_KEY: "k" },
+        fetchImpl: () => {
+          calls++;
+        },
+      }
+    ),
+    /이미지를 읽지 못합니다/,
+  );
+  assert.equal(calls, 0);
+});
+
+test("validate rejects invalid image URLs and too many images", () => {
+  const base = {
+    action: "execute",
+    model: "gemini-flash-latest",
+    text: "테스트",
+    context: [],
+    maxOutputTokens: 4096,
+  };
+  // Not a data URL
+  assert.throws(() => validate({ ...base, images: ["http://x/a.png"] }), /요청 형식/);
+  // Wrong media type
+  assert.throws(() => validate({ ...base, images: ["data:text/html;base64,AAAA"] }), /요청 형식/);
+  // More than 8 images total (context + current)
+  const manyImages = Array.from({ length: 9 }, (_, i) => `data:image/png;base64,${i}`);
+  assert.throws(() => validate({ ...base, images: manyImages }), /요청 형식/);
+  // 8 images in context + 1 in current = 9 > 8
+  const contextWithImages = Array.from({ length: 8 }, (_, i) => ({
+    role: "user" as const,
+    text: `ctx${i}`,
+    images: [`data:image/png;base64,${i}`],
+  }));
+  assert.throws(
+    () => validate({ ...base, context: contextWithImages, images: ["data:image/png;base64,9"] }),
+    /요청 형식/,
+  );
+});
+
+test("seesImages returns true for vision models and false for non-vision models", () => {
+  const { seesImages } = require("../electron/providers.cjs");
+  assert.equal(seesImages("gemini-flash-latest"), true);
+  assert.equal(seesImages("google/gemini-3.1-flash-lite"), true);
+  assert.equal(seesImages("nvidia/nemotron-3.5-super-vl-120b-a12b"), true);
+  assert.equal(seesImages("openai/gpt-oss-120b"), false);
+  assert.equal(seesImages("auto-free"), false);
+});

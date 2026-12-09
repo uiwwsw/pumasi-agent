@@ -4198,3 +4198,88 @@ button.pumasi-person:hover {
 .hljs-strong {
   font-weight: 650;
 }
+
+/* A picture attached to a question: a small one in the chip while writing, a larger one in the message. */
+.attach-chip.has-picture {
+  padding-left: 3px;
+}
+.attach-chip img {
+  width: 22px;
+  height: 22px;
+  border-radius: 4px;
+  object-fit: cover;
+}
+.attach-picture {
+  display: block;
+  max-width: min(240px, 100%);
+  max-height: 200px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  object-fit: contain;
+  background: var(--panel);
+}
+
+/* Code mode: how file changes are saved, asked once per folder. */
+.edit-mode-choice {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  width: min(560px, 100%);
+  margin-top: 6px;
+}
+.edit-mode-choice button {
+  display: grid;
+  gap: 6px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+.edit-mode-choice button:hover,
+.edit-mode-choice button:focus-visible {
+  border-color: var(--accent);
+}
+.edit-mode-choice strong {
+  font-size: 14px;
+}
+.edit-mode-choice span {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+@media (max-width: 560px) {
+  .edit-mode-choice {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Answers: a checklist has its boxes instead of bullets, and a list inside a list sits close to its item. */
+.md ul.contains-task-list {
+  padding-left: 4px;
+  list-style: none;
+}
+.md li.task-list-item input {
+  margin: 0 8px 0 0;
+  vertical-align: -1px;
+  accent-color: var(--accent);
+}
+.md li > ul,
+.md li > ol {
+  margin: 4px 0 0;
+}
+.md li > p:last-child {
+  margin-bottom: 0;
+}
+/* Formulas: the same size as the text around them; a wide one scrolls by itself. */
+.md .katex {
+  font-size: 1.05em;
+}
+.md .katex-display {
+  margin: 0 0 12px;
+  padding: 2px 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+}

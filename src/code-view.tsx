@@ -4,6 +4,7 @@ import { Markdown } from "./markdown";
 import React, { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   ArrowUp,
+  CheckCheck,
   ChevronDown,
   ChevronRight,
   FileText,
@@ -12,6 +13,7 @@ import {
   GitCompare,
   PanelRight,
   Search,
+  ShieldQuestion,
   Square,
   SquareTerminal,
   Users,
@@ -97,7 +99,7 @@ function counts(before: string, after: string) {
 
 export function CodeWorkspace() {
   const code = typeof window === "undefined" ? undefined : window.auroraAI?.code;
-  const { folder, chats, activeId, busyId, step, startedAt, draftReply, notice } = useSyncExternalStore(
+  const { folder, chats, activeId, busyId, step, startedAt, draftReply, notice, editMode } = useSyncExternalStore(
     codeStore.subscribe,
     codeStore.get,
   );
@@ -240,6 +242,20 @@ export function CodeWorkspace() {
             <FolderOpen size={14} />
             {folder ? folder.name : t("폴더 열기")}
           </button>
+          {folder && editMode && (
+            <button
+              className="ghost-button edit-mode-button"
+              title={
+                editMode === "all"
+                  ? t("파일 변경을 묻지 않고 저장합니다. 눌러서 매번 묻기로 바꿉니다.")
+                  : t("파일을 고칠 때마다 저장할지 묻습니다. 눌러서 묻지 않고 저장으로 바꿉니다.")
+              }
+              onClick={() => codeStore.setEditMode(editMode === "all" ? "ask" : "all")}
+            >
+              {editMode === "all" ? <CheckCheck size={14} /> : <ShieldQuestion size={14} />}
+              {editMode === "all" ? t("묻지 않고 저장") : t("고칠 때마다 묻기")}
+            </button>
+          )}
           {folder && code.canRun !== false && (
             <button className="ghost-button code-changes-button" onClick={showChanges}>
               <GitCompare size={14} />
@@ -274,7 +290,28 @@ export function CodeWorkspace() {
             </div>
           ) : !items.length ? (
             <div className="code-start">
-              <h2>{t("{name}에서 무엇을 할까요?", { name: folder.name })}</h2>
+              {editMode ? (
+                <h2>{t("{name}에서 무엇을 할까요?", { name: folder.name })}</h2>
+              ) : (
+                <>
+                  <h2>{t("{name}의 파일을 고칠 때 어떻게 할까요?", { name: folder.name })}</h2>
+                  <div className="edit-mode-choice">
+                    <button onClick={() => codeStore.setEditMode("ask")}>
+                      <strong>{t("고칠 때마다 묻기")}</strong>
+                      <span>{t("바꿀 내용을 먼저 보여 주고, 저장하라고 하면 저장합니다.")}</span>
+                    </button>
+                    <button onClick={() => codeStore.setEditMode("all")}>
+                      <strong>{t("묻지 않고 저장")}</strong>
+                      <span>{t("알아서 고치고 저장합니다. 바꾼 내용은 대화에 남고 하나씩 되돌릴 수 있습니다.")}</span>
+                    </button>
+                  </div>
+                  <p className="code-note">
+                    {code.canRun === false
+                      ? t("이 폴더에 대한 선택은 기억해 두고, 위에서 언제든 바꿀 수 있습니다.")
+                      : t("명령 실행은 어느 쪽이든 매번 묻습니다. 이 폴더에 대한 선택은 기억해 두고, 위에서 언제든 바꿀 수 있습니다.")}
+                  </p>
+                </>
+              )}
               {busy && <p className="code-note">{t("다른 대화에서 작업 중입니다. 끝나면 여기서 요청할 수 있습니다.")}</p>}
             </div>
           ) : (
@@ -419,7 +456,7 @@ export function CodeWorkspace() {
             </div>
           )}
         </div>
-        {folder && (
+        {folder && (editMode || items.length > 0) && (
           <div className="code-composer">
             <div className="composer">
               <textarea

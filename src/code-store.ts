@@ -55,7 +55,13 @@ export type CodeState = {
   startedAt: number;
   draftReply: string;
   notice: string;
+  /**
+   * How file changes are saved in the open folder: asked each time, or saved at once ("all").
+   * Null until the user has chosen for this folder. Commands are asked about either way.
+   */
+  editMode: EditMode | null;
 };
+export type EditMode = "ask" | "all";
 
 const fmt = (n: number) => n.toLocaleString();
 
@@ -175,10 +181,26 @@ export function fromStorage(raw: string | null): CodeChat[] {
 
 const CHATS_KEY = "aurora.code.chats";
 const ACTIVE_KEY = "aurora.code.active";
+const EDIT_MODE_KEY = "aurora.code.edit-mode";
+/** The user's choice for each folder they opened, by folder. */
+function editModes(): Record<string, EditMode> {
+  try {
+    const d = JSON.parse(localStorage.getItem(EDIT_MODE_KEY) ?? "{}");
+    return d && typeof d === "object" ? d : {};
+  } catch {
+    return {};
+  }
+}
+const editModeOf = (root: string): EditMode | null => {
+  const m = editModes()[root];
+  return m === "ask" || m === "all" ? m : null;
+};
+/** The folder to show, with the choice made for it earlier. */
+const opened = (folder: CodeFolder) => ({ folder, editMode: editModeOf(folder.root) });
 const plain = (error: unknown) =>
   String((error as Error)?.message ?? error).replace(/^Error invoking remote method '[^']+': (Error: )?/, "");
 
-let state: CodeState = { folder: null, chats: [], activeId: null, busyId: null, step: 0, startedAt: 0, draftReply: "", notice: "" };
+let state: CodeState = { folder: null, chats: [], activeId: null, busyId: null, step: 0, startedAt: 0, draftReply: "", notice: "", editMode: null };
 const listeners = new Set<() => void>();
 let code: NonNullable<AIBridge["code"]> | null = null;
 let saving = false;
@@ -254,11 +276,11 @@ export const codeStore = {
     set({ chats });
     const folder = await api.current();
     const lastChat = chats.find((c) => c.id === last);
-    if (folder) set({ folder, activeId: lastChat?.root === folder.root ? lastChat.id : null });
+    if (folder) set({ ...opened(folder), activeId: lastChat?.root === folder.root ? lastChat.id : null });
     else if (lastChat) {
       // The app was closed and opened again: go back to where the user was, if the folder is still there.
       const again = await api.reopen(lastChat.root).catch(() => null);
-      if (again) set({ folder: again, activeId: lastChat.id });
+      if (again) set({ ...opened(again), activeId: lastChat.id });
     }
   },
   /** The user's choice about keeping conversations on this device covers these too. */
@@ -271,10 +293,19 @@ export const codeStore = {
     if (!code) return;
     try {
       const f = await code.open();
-      if (f) set({ folder: f, activeId: latestIn(f.root), notice: "" });
+      if (f) set({ ...opened(f), activeId: latestIn(f.root), notice: "" });
     } catch (error) {
       set({ notice: plain(error) });
     }
+  },
+  /** Choose how file changes are saved in the open folder. Kept for that folder. */
+  setEditMode(mode: EditMode) {
+    const root = state.folder?.root;
+    if (!root) return;
+    try {
+      localStorage.setItem(EDIT_MODE_KEY, JSON.stringify({ ...editModes(), [root]: mode }));
+    } catch {}
+    set({ editMode: mode });
   },
   newChat() {
     set({ activeId: null, notice: "" });
@@ -286,7 +317,7 @@ export const codeStore = {
       try {
         const f = await code.reopen(chat.root);
         if (!f) return set({ notice: t("이 대화의 폴더를 찾지 못했습니다. 폴더 열기로 다시 골라 주세요.") });
-        set({ folder: f });
+        set(opened(f));
       } catch (error) {
         return set({ notice: plain(error) });
       }
@@ -323,7 +354,7 @@ export const codeStore = {
     set({ activeId: id, busyId: id, step: 0, startedAt: Date.now(), draftReply: "", notice: "" });
     updateChat(id, (c) => ({ ...c, items: [...c.items, { kind: "user", text }], at: Date.now() }));
     try {
-      await code.run({ text, history });
+      await code.run({ text, history, saveAll: state.editMode === "all" });
     } catch (error) {
       updateChat(id, (c) => ({ ...c, items: [...c.items, { kind: "error", text: plain(error) }] }));
     } finally {

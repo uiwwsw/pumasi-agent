@@ -451,5 +451,10 @@
   "자동으로 돕기는 설치 앱에서 켤 수 있습니다. 웹에서는 뜨는 요청을 수락해 돕습니다.": "Helping automatically can be turned on in the installed app. On the web you help by accepting a request when it appears.",
   "설치 앱은 창을 닫아도 다른 사용자를 도와 점수를 모으고, 코드 모드에서 명령을 돌려 고친 것을 확인합니다.": "The installed app keeps helping other users and earning points with its window closed, and in Code mode it runs commands to check what it changed.",
   "웹에서는 고른 폴더의 파일을 읽고 고칩니다. 명령을 돌려 확인하는 일은 설치 앱에서 합니다.": "On the web, Code mode reads and edits files in the folder you pick. Running commands to check the result needs the installed app.",
-  "웹에서는 명령을 실행하지 않습니다": "Commands are not run on the web"
+  "웹에서는 명령을 실행하지 않습니다": "Commands are not run on the web",
+  "{name}: 이미지를 열지 못했습니다.": "{name}: could not open the image.",
+  "이미지": "Image",
+  "이미지는 한 질문에 {n}장까지 붙일 수 있습니다.": "You can attach up to {n} images to one question.",
+  "파일이나 이미지 붙이기": "Attach a file or image",
+  "이미지와 텍스트 파일을 붙입니다. 화면 캡처는 붙여 넣어도 됩니다.": "Attach images and text files. You can also paste a screenshot."
 }
