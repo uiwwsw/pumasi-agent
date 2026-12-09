@@ -526,3 +526,23 @@ test("controls: skipping a running part stops only that request; finish keeps wh
   setTimeout(() => c2.stop(), 10);
   await assert.rejects(stopped, (e: any) => e.stopped === true);
 });
+
+test("standing preferences reach the model that writes the answer, not the one that looks at the request", async () => {
+  const systems: { kind: string; system: string }[] = [];
+  const fetchImpl = async (_url: string, init: any) => {
+    const body = JSON.parse(init.body);
+    const system = String(body.messages?.[0]?.content ?? "");
+    const kind = system.includes("You decide how a request should be worked on") ? "triage" : "answer";
+    systems.push({ kind, system });
+    return reply(kind === "triage" ? JSON.stringify({ mode: "direct", effort: "mid" }) : "네, 알겠습니다.");
+  };
+  const text = [long("회의록을 정리해 주세요."), "", long("참석자는 세 명입니다.")].join("\n");
+  await run(
+    { text, context: [], model: "auto-free", instructions: "존댓말로 짧게" },
+    { env, fetchImpl, stats: createStatsStore(), sleep: async () => {} },
+  );
+  const answers = systems.filter((s) => s.kind === "answer");
+  assert.ok(answers.length >= 1);
+  assert.ok(answers.every((s) => s.system.includes("<preferences>\n존댓말로 짧게\n</preferences>")));
+  assert.ok(systems.filter((s) => s.kind === "triage").every((s) => !s.system.includes("존댓말")));
+});

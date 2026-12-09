@@ -27,6 +27,8 @@ export type RoutingSettings = {
   depth: Depth;
   /** Let a model ask the app to look something up on the internet (desktop app only). */
   webSearch: boolean;
+  /** The user's standing preferences, sent with every question of their own. Empty = none. */
+  instructions: string;
   live: boolean;
   team: boolean;
   lead: string;
@@ -50,9 +52,12 @@ export function leadRanking(order: string[]) {
     .map((id) => leadCandidates.find((m) => m.id === id))
     .filter((m): m is (typeof models)[number] => !!m);
 }
+/** The longest standing preferences the settings box takes. */
+export const INSTRUCTIONS_MAX = 1500;
 const teamDefaults = {
   depth: "auto" as Depth,
   webSearch: true,
+  instructions: "",
   team: false,
   pumasi: false,
   pumasiCopies: 2,
@@ -89,6 +94,7 @@ export function readRouting(raw: string | null): RoutingSettings {
         ...d,
         depth: d.depth === "light" || d.depth === "deep" ? d.depth : "auto",
         webSearch: d.webSearch !== false,
+        instructions: typeof d.instructions === "string" ? d.instructions.slice(0, INSTRUCTIONS_MAX) : "",
         // The old team mode (a lead that plans, reviews and merges) measured worse and is gone.
         team: false,
         pumasi: d.pumasi === true,
@@ -433,6 +439,8 @@ export interface AIBridge {
     depth?: Depth;
     /** false = never search the internet for this request. */
     search?: boolean;
+    /** The user's standing preferences for answers. */
+    instructions?: string;
   }): Promise<AskResult>;
   /** Whether this app can search the internet (the desktop app can; a web page cannot). */
   canSearch?: boolean;

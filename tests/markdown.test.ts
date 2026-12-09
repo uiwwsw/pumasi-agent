@@ -2,7 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { Markdown, markBreaks, markMath } from "../src/markdown";
+import { Markdown, markBreaks, markMath, tableText } from "../src/markdown";
+import { canPreview, previewDoc, PREVIEW_CSP } from "../src/preview";
+import type { Node } from "../src/markdown";
 
 const html = (text: string) => renderToStaticMarkup(React.createElement(Markdown, { text }));
 
@@ -13,7 +15,7 @@ test("an answer's Markdown is drawn: headings, bold, lists, tables and code", ()
   assert.match(out, /<li>하나<\/li>/);
   assert.match(out, /<table>[\s\S]*<td>1<\/td>/);
   // A code block names its language, can be copied, and is coloured.
-  assert.match(out, /<div class="md-code"><div class="md-code-head"><span>js<\/span><button[^>]*aria-label="코드 복사"/);
+  assert.match(out, /<div class="md-code"><div class="md-code-head"><span>js<\/span><span class="md-code-actions"><button[^>]*aria-label="코드 복사"/);
   assert.match(out, /<pre><code class="hljs language-js"><span class="hljs-keyword">const<\/span> x = <span class="hljs-number">1<\/span>;/);
   // A block with no language or an unknown one is shown as written.
   assert.match(html("```\nplain <b>\n```"), /<span>코드<\/span>[\s\S]*<pre><code>plain &lt;b&gt;/);
@@ -61,4 +63,103 @@ test("markMath converts formulas correctly", () => {
   assert.equal(markMath("$$E = mc^2$$"), "$$E = mc^2$$");
   // Single $...$ with single variable -> $$...$$
   assert.equal(markMath("값은 $x$ 입니다"), "값은 $$x$$ 입니다");
+});
+
+test("canPreview detects previewable HTML and SVG blocks", () => {
+  // HTML language
+  assert.ok(canPreview("html", "<p>a</p>"));
+  // SVG language
+  assert.ok(canPreview("svg", "<svg></svg>"));
+  // XML with SVG content
+  assert.ok(canPreview("xml", "<?xml version='1.0'?>\n<svg></svg>"));
+  // No language, starts with <svg
+  assert.ok(canPreview(undefined, "<svg viewBox='0 0 1 1'></svg>"));
+  // No language, starts with <!doctype html
+  assert.ok(canPreview(undefined, "<!doctype html>\n<html></html>"));
+  // No language, starts with <html
+  assert.ok(canPreview(undefined, "<html><body>hi</body></html>"));
+
+  // JavaScript with SVG-like content should not preview
+  assert.ok(!canPreview("js", "<svg>"));
+  // XML but not SVG
+  assert.ok(!canPreview("xml", "<note/>"));
+  // HTML language but empty/whitespace code
+  assert.ok(!canPreview("html", "  "));
+  // Empty code
+  assert.ok(!canPreview("html", ""));
+});
+
+test("previewDoc generates correct iframe srcdoc", () => {
+  // HTML fragment: starts with doctype, CSP meta before fragment
+  const frag = previewDoc("html", "<p>hello</p>");
+  assert.match(frag, /^<!doctype html>/i);
+  assert.match(frag, new RegExp(`<meta http-equiv="Content-Security-Policy" content="${PREVIEW_CSP.replace(/"/g, '&quot;')}">`));
+  assert.ok(frag.indexOf("<p>hello</p>") > frag.indexOf("Content-Security-Policy"));
+
+  // Full HTML document with <head>: CSP meta right after <head>
+  const withHead = previewDoc("html", "<html><head><title>T</title></head><body>hi</body></html>");
+  const headIdx = withHead.indexOf("<head");
+  const cspIdx = withHead.indexOf("Content-Security-Policy");
+  const titleIdx = withHead.indexOf("<title>");
+  assert.ok(headIdx >= 0);
+  assert.ok(cspIdx > headIdx);
+  assert.ok(cspIdx < titleIdx || titleIdx < 0);
+
+  // SVG: xml declaration stripped, svg inside body
+  const svgDoc = previewDoc("svg", "<?xml version='1.0'?>\n<svg viewBox='0 0 10 10'></svg>");
+  assert.ok(!/<\?xml/.test(svgDoc));
+  assert.match(svgDoc, /<body>[\s\S]*<svg viewBox='0 0 10 10'><\/svg>[\s\S]*<\/body>/);
+  assert.ok(svgDoc.includes(PREVIEW_CSP));
+
+  // Every result contains PREVIEW_CSP
+  assert.ok(frag.includes(PREVIEW_CSP));
+  assert.ok(withHead.includes(PREVIEW_CSP));
+  assert.ok(svgDoc.includes(PREVIEW_CSP));
+});
+
+test("tableText extracts tab-separated text from a hast table node", () => {
+  const tableNode: Node = {
+    type: "element",
+    tagName: "table",
+    children: [
+      {
+        type: "element",
+        tagName: "thead",
+        children: [
+          {
+            type: "element",
+            tagName: "tr",
+            children: [
+              { type: "element", tagName: "th", children: [{ type: "text", value: "이름" }] },
+              { type: "element", tagName: "th", children: [{ type: "text", value: "값" }] },
+            ],
+          },
+        ],
+      },
+      {
+        type: "element",
+        tagName: "tbody",
+        children: [
+          {
+            type: "element",
+            tagName: "tr",
+            children: [
+              {
+                type: "element",
+                tagName: "td",
+                children: [
+                  { type: "text", value: "a" },
+                  { type: "element", tagName: "br", properties: {}, children: [] },
+                  { type: "text", value: "b" },
+                ],
+              },
+              { type: "element", tagName: "td", children: [{ type: "text", value: "1" }] },
+            ],
+          },
+        ],
+      },
+    ],
+  };
+  const result = tableText(tableNode);
+  assert.equal(result, "이름\t값\na b\t1");
 });

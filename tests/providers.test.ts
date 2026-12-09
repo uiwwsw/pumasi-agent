@@ -912,3 +912,28 @@ test("seesImages returns true for vision models and false for non-vision models"
   assert.equal(seesImages("openai/gpt-oss-120b"), false);
   assert.equal(seesImages("auto-free"), false);
 });
+
+test("the user's standing preferences go to the model with an answer, and with nothing else", async () => {
+  const systems: string[] = [];
+  const io = {
+    env: { OPENAI_API_KEY: "unit-test-key" },
+    fetchImpl: async (_url: string, init: any) => {
+      systems.push(String(JSON.parse(init.body).instructions));
+      return json({ output: [{ content: [{ type: "output_text", text: "답" }] }] });
+    },
+  };
+  await request({ ...payload, instructions: "  존댓말로 짧게  " }, io);
+  assert.match(systems[0], /<preferences>\n존댓말로 짧게\n<\/preferences>$/);
+  assert.ok(systems[0].startsWith("You are the assistant in Pumasi Agent"));
+  // No preferences set, or only spaces: the system text is what it always was.
+  await request(payload, io);
+  await request({ ...payload, instructions: "   " }, io);
+  assert.ok(!systems[1].includes("preferences"));
+  assert.equal(systems[2], systems[1]);
+  // A call that is not the answer itself never carries them.
+  await request({ ...payload, action: "work", instructions: "존댓말로 짧게" }, io);
+  assert.ok(!systems[3].includes("존댓말"));
+  // Too long, or not text: refused.
+  assert.throws(() => validate({ ...payload, instructions: "가".repeat(2001) }), /형식/);
+  assert.throws(() => validate({ ...payload, instructions: 3 }), /형식/);
+});

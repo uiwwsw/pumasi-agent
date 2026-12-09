@@ -3229,6 +3229,28 @@ html[data-theme="dark"] .pumasi-request.failed .pumasi-request-note {
   }
 }
 
+/* A block of HTML or SVG can be looked at instead of read: drawn in a frame that runs no script. */
+.md-code-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.md .md-preview {
+  display: block;
+  width: 100%;
+  height: 360px;
+  border: 0;
+  background: #fff;
+  resize: vertical;
+}
+/* A table's copy button sits above its right corner. */
+.md-table-head {
+  display: flex;
+  justify-content: flex-end;
+  height: 26px;
+  margin-bottom: 2px;
+}
+
 /* Model list inside the depth menu */
 .mode-menu-back {
   align-items: center !important;
@@ -4287,4 +4309,83 @@ button.pumasi-person:hover {
   padding: 2px 0;
   overflow-x: auto;
   overflow-y: hidden;
+}
+
+/* Earlier versions of a turn: two arrows and where you are. */
+.version-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.version-switch > span {
+  min-width: 26px;
+  text-align: center;
+}
+
+/* A temporary conversation is marked where its name is. */
+.temp-chip {
+  margin-left: 4px;
+  padding: 0 6px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 4px;
+  font-size: 11px;
+  font-style: normal;
+  line-height: 17px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.welcome p.welcome-temp {
+  margin-top: 10px;
+  font-size: 13.5px;
+  color: var(--muted);
+}
+
+/* A file still being read, and speech going into the message box. */
+.attach-chip.is-reading {
+  border-style: dashed;
+  color: var(--muted);
+}
+.dictate-button.pressed {
+  color: #ad5146;
+}
+
+/* Settings: the user's own standing preferences, and the rows that end in a plain button. */
+.setting-row.instructions-row {
+  display: block;
+}
+.setting-row.instructions-row textarea {
+  display: block;
+  width: 100%;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--text);
+  font: inherit;
+  font-size: 13.5px;
+  line-height: 1.6;
+  resize: vertical;
+}
+.setting-row.instructions-row textarea:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.setting-row > button {
+  flex-shrink: 0;
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--card);
+  font-size: 13px;
+}
+.setting-row > button.danger:not(:disabled) {
+  color: #ad5146;
+}
+.setting-row > button:disabled {
+  opacity: 0.5;
 }
