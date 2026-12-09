@@ -60,8 +60,15 @@ What the app has today: another user's app answers one whole question. Not built
 - OpenAI, Anthropic, Gemini, Ollama and any OpenAI-compatible server
 - Token usage after each answer, as the provider reports it. Nothing is guessed before sending.
 - Failed, empty or cut-off answers are retried, then passed to another model
-- Separate conversations in a list you can search, rename and delete. Ask for an answer again, or edit a question and send it again. Long pasted text becomes an attached file. Saving stays on your device (on by default in the desktop app, off on the web)
+- Separate conversations in a list you can search, rename, pin to the top and delete. Long pasted text becomes an attached file. Saving stays on your device (on by default in the desktop app, off on the web)
+- Ask for an answer again, or edit a question and send it again: the earlier answer and conversation are kept, and arrows (1/2) move between them. An answer cut at the output limit can be continued
+- Custom instructions: write once what the models should know about you and how you want answers, and every answer takes it into account
+- Temporary conversations: not saved and not kept in the list
+- Download a conversation as Markdown or all of them as JSON; delete all
 - Attach images: paste a screenshot or a photo and a model that reads images (Gemini, Nemotron VL and others) answers
+- Attach documents: the text of PDF, Word (.docx), PowerPoint (.pptx) and Excel (.xlsx) files is taken out on your device and sent with the question. Text in scanned documents is not read
+- Answers read aloud; on the web, dictation through the browser's speech recognition
+- HTML and SVG code in an answer can be shown drawn (scripts are not run); tables copy in a form a spreadsheet takes
 - Formulas are drawn as formulas, checklists as checklists
 - Code mode: for each folder you choose first whether to be asked before each change or to have changes saved without asking
 - English and Korean interface; signed and notarized for macOS, installer for Windows, automatic updates

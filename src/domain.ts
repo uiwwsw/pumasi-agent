@@ -28,6 +28,15 @@ export type Message = {
   sources?: { title: string; url: string }[];
   /** The asker's rating of an answer received through Pumasi. */
   rating?: 1 | -1;
+  /** The output limit cut this answer short: the user can ask for the rest. */
+  cut?: boolean;
+  /**
+   * Other versions of this question's turn, kept when it is asked again or reworded: each is a
+   * question and everything that followed it. Only a question carries them. `pos` is where the
+   * turn shown now sits among all of them, oldest first (see versions.ts).
+   */
+  others?: Message[][];
+  pos?: number;
 };
 /** at: seconds after the request was sent, for a step of the work log. */
 export type TrailStep = { label: string; model?: string | null; note?: string; at?: number };
@@ -88,6 +97,10 @@ export type Chat = {
   pumasi?: boolean;
   /** When it was last used, for the order of the list. Conversations from before this have none. */
   at?: number;
+  /** Kept at the top of the list. */
+  pinned?: boolean;
+  /** A temporary conversation: never saved, not listed, gone once the user leaves it. */
+  temp?: boolean;
 };
 export type Bundle = Chat & {
   status: "active" | "grouped" | "archived" | "trashed";

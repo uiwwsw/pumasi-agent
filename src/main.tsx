@@ -24,6 +24,12 @@ import {
   Download,
   ThumbsUp,
   ThumbsDown,
+  Pin,
+  PinOff,
+  FileDown,
+  ChevronLeft,
+  MessageCircleDashed,
+  CornerDownRight,
 } from "lucide-react";
 import {
   Chat,
@@ -47,6 +53,7 @@ import {
   leadRanking,
   readRouting,
   ROUTING_KEY,
+  INSTRUCTIONS_MAX,
   type RoutingSettings,
   modelReady,
   type ProviderStatus,
@@ -96,7 +103,10 @@ import { Nudge } from "./nudge";
 import { isImage, readImage, IMAGES_PER_MESSAGE } from "./image-attach";
 import { runCode } from "./code-sandbox";
 import { CopyButton, ShareButton, conversationMarkdown } from "./message-actions";
-import { chatTitle, groupByDay } from "./chat-list";
+import { chatTitle, groupByDay, chatsFile, fileName } from "./chat-list";
+import { versionsAt, withNewVersion, switchVersion, sameQuestion } from "./versions";
+import { isDocument, readDocument } from "./doc-attach";
+import { ReadAloudButton, DictateButton } from "./speech";
 /** The installed app. Read before the web bridge fills in for the missing main process. */
 const IS_DESKTOP = typeof window !== "undefined" && !!window.auroraAI;
 // In a browser there is no desktop main process: the web version provides the same bridge.
@@ -123,6 +133,7 @@ function readSaved(): Workspace {
 const plainError = (error: unknown) =>
   String((error as Error)?.message ?? error).replace(/^Error invoking remote method '[^']+': (Error: )?/, "");
 const dayNames = {
+  pinned: () => t("고정"),
   today: () => t("오늘"),
   yesterday: () => t("어제"),
   week: () => t("지난 7일"),
@@ -130,6 +141,18 @@ const dayNames = {
 };
 // A pasted text longer than this goes in as an attached file, so the message box stays readable.
 const PASTE_AS_FILE = 4000;
+type Theme = "light" | "dark" | "system";
+/** Hand a text to the user as a file: the browser's download, or the app's save dialog. */
+function saveFile(name: string, text: string, type: string) {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
 const MOD_KEY = typeof navigator !== "undefined" && /Mac/.test(navigator.userAgent) ? "⌘" : "Ctrl+";
 type Pending = {
   text: string;
@@ -223,6 +246,9 @@ function App() {
   const [workspace, setWorkspace] = useState(readSaved);
   // The conversation that is open. None: a new one, which starts with the first question.
   const [chatId, setChatId] = useState<string | null>(null);
+  // The same, readable when an answer lands after the user has moved on.
+  const chatIdRef = useRef(chatId);
+  chatIdRef.current = chatId;
   const [draft, setDraft] = useState("");
   const [routing, setRouting] = useState<RoutingSettings>(() => {
     let saved: RoutingSettings;
@@ -290,6 +316,10 @@ function App() {
   const [undo, setUndo] = useState<{ label: string; run: () => void } | null>(null);
   // Files waiting to go with the next question.
   const [files, setFiles] = useState<Attachment[]>([]);
+  // Files still being read (a PDF takes a moment): nothing is sent until they are in.
+  const [reading, setReading] = useState(0);
+  // The conversation about to start is temporary: not saved, not listed, gone when the user leaves it.
+  const [tempNext, setTempNext] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   // The answer so far while it streams in. The ref is read when the user stops it midway.
   const [streamed, setStreamed] = useState("");
@@ -470,15 +500,24 @@ function App() {
   const [search, setSearch] = useState("");
   const searchBox = useRef<HTMLInputElement>(null);
   // The theme is remembered on this device; with nothing saved it follows the system.
-  const [theme, setTheme] = useState(() => {
+  const [theme, setTheme] = useState<Theme>(() => {
     try {
       const saved = localStorage.getItem("aurora.theme");
-      if (saved === "light" || saved === "dark") return saved;
+      if (saved === "light" || saved === "dark" || saved === "system") return saved;
     } catch {
       // Storage is blocked: fall through to the system setting.
     }
-    return window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+    return "system";
   });
+  const [systemDark, setSystemDark] = useState(() => !!window.matchMedia?.("(prefers-color-scheme: dark)").matches);
+  useEffect(() => {
+    const media = window.matchMedia?.("(prefers-color-scheme: dark)");
+    if (!media) return;
+    const changed = () => setSystemDark(media.matches);
+    media.addEventListener("change", changed);
+    return () => media.removeEventListener("change", changed);
+  }, []);
+  const shownTheme = theme === "system" ? (systemDark ? "dark" : "light") : theme;
   const [storageError, setStorageError] = useState(false);
   const [notice, setNoticeRaw] = useState("");
   // A new notice replaces the old one, and with it the chance to take the old action back.
@@ -534,13 +573,13 @@ function App() {
   const messages = asking ? asking.base : (chat?.messages ?? []);
   const shareTitle = chat?.title || (asking ? chatTitle(asking.text) : "") || t("새 대화");
   useEffect(() => {
-    document.documentElement.dataset.theme = theme;
+    document.documentElement.dataset.theme = shownTheme;
     try {
       localStorage.setItem("aurora.theme", theme);
     } catch {
       // Not saved: the theme still applies to this window.
     }
-  }, [theme]);
+  }, [theme, shownTheme]);
   // A dialog takes the keyboard focus when it opens and gives it back when it closes.
   const modal = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -560,7 +599,16 @@ function App() {
       localStorage.setItem(SAVE_CHOICE, workspace.save ? "on" : "off");
       if (workspace.save)
         // A picture as the model reads it is too big to keep; its small copy stays with the message.
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(workspace, (key, value) => (key === "image" ? undefined : value)));
+        // A temporary conversation is never written.
+        localStorage.setItem(
+          STORAGE_KEY,
+          JSON.stringify(
+            workspace.legacyChats.some((c) => c.temp)
+              ? { ...workspace, legacyChats: workspace.legacyChats.filter((c) => !c.temp) }
+              : workspace,
+            (key, value) => (key === "image" ? undefined : value),
+          ),
+        );
       else {
         localStorage.removeItem(STORAGE_KEY);
         localStorage.removeItem(LEGACY_KEY);
@@ -655,7 +703,7 @@ function App() {
       if (e.key !== "Tab" || !modal) return;
       const controls = [
         ...modal.querySelectorAll<HTMLElement>(
-          "button:not(:disabled),input,select",
+          "button:not(:disabled),input,select,textarea",
         ),
       ];
       const first = controls[0],
@@ -686,7 +734,16 @@ function App() {
       ...(withPictures.includes(m) ? { images: imagesOf(m) } : {}),
     }));
   };
+  /** A temporary conversation is gone once the user leaves it. */
+  const dropTemp = (keep: string | null = null) =>
+    setWorkspace((w) =>
+      w.legacyChats.some((c) => c.temp && c.id !== keep)
+        ? { ...w, legacyChats: w.legacyChats.filter((c) => !c.temp || c.id === keep) }
+        : w,
+    );
   function newChat() {
+    dropTemp();
+    setTempNext(false);
     setChatId(null);
     setAnchored(null);
     setEditing(null);
@@ -697,6 +754,8 @@ function App() {
     requestAnimationFrame(() => input.current?.focus());
   }
   function openChat(id: string) {
+    dropTemp(id);
+    setTempNext(false);
     setChatId(id);
     setAnchored(null);
     setEditing(null);
@@ -712,6 +771,58 @@ function App() {
         legacyChats: w.legacyChats.map((c) => (c.id === id ? { ...c, title: next } : c)),
       }));
     setRenaming(null);
+  }
+  function togglePin(id: string) {
+    setMenuFor(null);
+    setWorkspace((w) => ({
+      ...w,
+      legacyChats: w.legacyChats.map((c) => {
+        if (c.id !== id) return c;
+        const { pinned, ...rest } = c;
+        return pinned ? rest : { ...rest, pinned: true };
+      }),
+    }));
+  }
+  function downloadChat(c: Chat) {
+    setMenuFor(null);
+    saveFile(`${fileName(c.title)}.md`, conversationMarkdown(c.title, c.messages), "text/markdown;charset=utf-8");
+  }
+  /** Every conversation in one file, as plain data another program can read. */
+  function downloadAll() {
+    const list = workspace.legacyChats.filter((c) => !c.temp);
+    saveFile(`pumasi-agent-${new Date().toISOString().slice(0, 10)}.json`, chatsFile(list, new Date()), "application/json");
+  }
+  /** Like deleting one: at once, with a way back on the notice line. */
+  function deleteAll() {
+    const gone = workspace.legacyChats;
+    if (!gone.length || busyRef.current) return;
+    setWorkspace((w) => ({ ...w, legacyChats: [] }));
+    setDialog(null);
+    newChat();
+    setNoticeRaw(t("대화 {n}개를 모두 지웠습니다.", { n: gone.length }));
+    setUndo({
+      label: t("되돌리기"),
+      run: () => {
+        setWorkspace((w) => ({ ...w, legacyChats: [...gone, ...w.legacyChats.filter((c) => !gone.some((g) => g.id === c.id))] }));
+        setNotice("");
+      },
+    });
+  }
+  /** Show another version of the turn that starts at question q: an earlier answer, or an earlier wording. */
+  function pickVersion(q: number, to: number) {
+    if (busyRef.current || !chatId) return;
+    setEditing(null);
+    setWorkspace((w) => ({
+      ...w,
+      legacyChats: w.legacyChats.map((c) => (c.id === chatId ? { ...c, messages: switchVersion(c.messages, q, to) } : c)),
+    }));
+  }
+  /** The last answer stopped at the output limit: ask for the rest. */
+  function continueAnswer() {
+    if (busyRef.current) return;
+    setAIError("");
+    const model = modelById(routing.executor);
+    void proceed({ text: t("끊긴 곳부터 이어서 써 주세요."), modelId: model.id, selected: model.tier });
   }
   /** Deleting takes effect at once; the notice line offers to take it back. */
   function deleteChat(id: string) {
@@ -764,12 +875,23 @@ function App() {
     if (!list) return;
     setAIError("");
     const added: Attachment[] = [];
-    for (const file of Array.from(list)) {
-      try {
-        added.push(isImage(file) ? await readImage(file as File) : await readAttachment(file));
-      } catch (error) {
-        setAIError(error instanceof Error ? error.message : String(error));
+    setReading((n) => n + 1);
+    try {
+      for (const file of Array.from(list)) {
+        try {
+          added.push(
+            isImage(file)
+              ? await readImage(file as File)
+              : isDocument(file)
+                ? await readDocument(file)
+                : await readAttachment(file),
+          );
+        } catch (error) {
+          setAIError(error instanceof Error ? error.message : String(error));
+        }
       }
+    } finally {
+      setReading((n) => n - 1);
     }
     setFiles((now) => {
       const next = [...now];
@@ -791,7 +913,7 @@ function App() {
   // Enter sends. No confirmation step: the model comes from settings (Auto by default).
   function review() {
     const text = draft.trim();
-    if (!text || busyRef.current) return;
+    if (!text || busyRef.current || reading > 0) return;
     setAIError("");
     const model = modelById(routing.executor);
     void proceed({
@@ -805,6 +927,8 @@ function App() {
     if (busyRef.current) return;
     // A new conversation gets its id now, so the question is shown in it while it is answered.
     const target = chatId ?? crypto.randomUUID();
+    // A conversation that starts now may be a temporary one.
+    const temp = !chatId && tempNext;
     const base = again?.base ?? chat?.messages ?? [];
     setChatId(target);
     setAnchored(target);
@@ -988,6 +1112,7 @@ function App() {
             // The modes apply when the app picks the models, not to a model chosen by hand.
             depth: p.modelId === "auto-free" ? routing.depth : undefined,
             search: routing.webSearch !== false,
+            ...(routing.instructions.trim() ? { instructions: routing.instructions.trim() } : {}),
           });
           // How it was produced, how long it took and what it cost.
           const spent = r.usage.route.out + r.usage.work.out + r.usage.check.out + r.usage.route.in + r.usage.work.in + r.usage.check.in;
@@ -1070,25 +1195,36 @@ function App() {
         ...(how ? { how } : {}),
         ...(trail ? { trail } : {}),
         ...(sources.length ? { sources } : {}),
+        ...(!team && completion?.incomplete ? { cut: true } : {}),
       },
     ];
     const at = Date.now();
+    // The user left a temporary conversation before its first answer came: there is nothing to keep.
+    const left = temp && chatIdRef.current !== target;
     setWorkspace((w) => {
       const found = w.legacyChats.some((c) => c.id === target);
+      if (!found && left) return w;
       return {
         ...w,
         legacyChats: found
           ? w.legacyChats.map((c) =>
               c.id === target
-                ? { ...c, messages: [...(again ? again.base : c.messages), ...next], tier: p.selected, at }
+                ? {
+                    ...c,
+                    // Asked again or reworded: what was there stays as an earlier version of the turn.
+                    messages: again ? withNewVersion(c.messages, again.base.length, next) : [...c.messages, ...next],
+                    tier: p.selected,
+                    at,
+                  }
                 : c,
             )
           : [
               ...w.legacyChats,
-              { id: target, title: chatTitle(p.text) || t("새 대화"), messages: next, tier: p.selected, at },
+              { id: target, title: chatTitle(p.text) || t("새 대화"), messages: next, tier: p.selected, at, ...(temp ? { temp: true } : {}) },
             ],
       };
     });
+    if (temp) setTempNext(false);
     setSending(null);
     input.current?.focus();
   }
@@ -1183,8 +1319,9 @@ function App() {
   const groups = groupByDay(
     workspace.legacyChats.filter(
       (c) =>
-        !query ||
-        `${c.title} ${c.messages.map((m) => m.text).join(" ")}`.toLowerCase().includes(query),
+        !c.temp &&
+        (!query ||
+          `${c.title} ${c.messages.map((m) => m.text).join(" ")}`.toLowerCase().includes(query)),
     ),
     Date.now(),
   );
@@ -1193,8 +1330,13 @@ function App() {
   const turnAt = asking ? messages.length : messages.findLastIndex((m) => m.role === "user");
   const earlier = turnAt < 0 ? messages : messages.slice(0, turnAt);
   const latest = turnAt < 0 ? [] : messages.slice(turnAt);
-  const lastAnswer = messages.findLastIndex((m) => m.role === "assistant");
-  const view = (m: Message, i: number) => (
+  const view = (m: Message, i: number) => {
+    // Earlier versions of a turn belong to its question. Asked again with the same words, the
+    // arrows sit under the answer; reworded, under the question.
+    const q = m.role === "user" ? i : messages[i - 1]?.role === "user" ? i - 1 : -1;
+    const kept = q >= 0 && !asking ? versionsAt(messages, q) : null;
+    const here = kept && (m.role === "user") !== sameQuestion(messages, q);
+    return (
     <MessageView
       key={m.id}
       message={m}
@@ -1202,12 +1344,15 @@ function App() {
       onHelp={helpFor(messages, i)}
       onRate={rateAnswer}
       onProfile={setProfileOf}
-      onAgain={!asking && i === lastAnswer && i === messages.length - 1 && !m.pumasi && !m.from && m.live ? () => askAgain(i) : undefined}
+      versions={kept && here ? { ...kept, onSwitch: (to) => pickVersion(q, to) } : undefined}
+      onContinue={!asking && m.cut && i === messages.length - 1 ? continueAnswer : undefined}
+      onAgain={!asking && m.role === "assistant" && messages[i - 1]?.role === "user" && !m.pumasi && !m.from && m.live ? () => askAgain(i) : undefined}
       editing={editing?.id === m.id ? editing.text : null}
       onEdit={asking ? undefined : (text) => setEditing(text === null ? null : { id: m.id, text })}
       onSendEdit={(text) => sendEdited(i, text)}
     />
-  );
+    );
+  };
   return (
     <div
       className={`app ${sidebar ? "" : "sidebar-closed"} ${usageOpen ? "" : "usage-closed"} ${MAC_WINDOW ? "mac-window" : ""}`}
@@ -1309,6 +1454,10 @@ function App() {
                             </button>
                             {menuFor === c.id && (
                               <div className="chat-menu" role="menu">
+                                <button type="button" role="menuitem" onClick={() => togglePin(c.id)}>
+                                  {c.pinned ? <PinOff size={14} /> : <Pin size={14} />}
+                                  {c.pinned ? t("고정 풀기") : t("위에 고정")}
+                                </button>
                                 <button
                                   type="button"
                                   role="menuitem"
@@ -1319,6 +1468,10 @@ function App() {
                                 >
                                   <Pencil size={14} />
                                   {t("이름 바꾸기")}
+                                </button>
+                                <button type="button" role="menuitem" onClick={() => downloadChat(c)}>
+                                  <FileDown size={14} />
+                                  {t("파일로 받기")}
                                 </button>
                                 <button
                                   type="button"
@@ -1405,6 +1558,7 @@ function App() {
             <strong>
               {appMode === "code" ? t("코드") : shareTitle}
             </strong>
+            {appMode === "chat" && (chat?.temp || (!chat && tempNext)) && <em className="temp-chip">{t("임시")}</em>}
           </div>
           {HAS_CODE && (
             <div className="mode-switch" role="tablist" aria-label={t("모드")}>
@@ -1422,6 +1576,18 @@ function App() {
             </div>
           )}
           <div className="top-actions">
+            {appMode === "chat" && !chat && !asking && !needsKey && (
+              // Only a conversation that has not started can be made temporary.
+              <button
+                className={`icon-button${tempNext ? " pressed" : ""}`}
+                aria-label={t("임시 대화")}
+                aria-pressed={tempNext}
+                title={t("임시 대화: 저장하지 않고 목록에도 남기지 않습니다.")}
+                onClick={() => setTempNext((v) => !v)}
+              >
+                <MessageCircleDashed size={17} />
+              </button>
+            )}
             {appMode === "chat" && messages.length > 0 && (
               // The whole conversation as text: the system share sheet where there is one,
               // otherwise the clipboard.
@@ -1473,6 +1639,11 @@ function App() {
           {!messages.length && !asking && !aiError ? (
             <section className="welcome">
               <h1>{t("무엇을 도와드릴까요?")}</h1>
+              {tempNext && (
+                <p className="welcome-temp">
+                  {t("임시 대화입니다. 저장하지 않고 목록에도 남지 않습니다. 다른 대화로 옮기거나 창을 닫으면 사라집니다.")}
+                </p>
+              )}
                   <div className="welcome-pumasi">
                     <p>
                       <PumasiMark size={16} />
@@ -1610,7 +1781,7 @@ function App() {
                 }
               }}
             />
-            {files.length > 0 && (
+            {(files.length > 0 || reading > 0) && (
               <div className="attach-chips">
                 {files.map((f, i) => (
                   <span className={`attach-chip ${f.thumb ? "has-picture" : ""}`} key={`${f.name}-${i}`}>
@@ -1625,6 +1796,11 @@ function App() {
                     </button>
                   </span>
                 ))}
+                {reading > 0 && (
+                  <span className="attach-chip is-reading" role="status">
+                    {t("파일을 읽는 중")}
+                  </span>
+                )}
               </div>
             )}
             <div className="composer-toolbar">
@@ -1632,7 +1808,7 @@ function App() {
                 type="button"
                 className="icon-button attach-button"
                 aria-label={t("파일이나 이미지 붙이기")}
-                title={t("이미지와 텍스트 파일을 붙입니다. 화면 캡처는 붙여 넣어도 됩니다.")}
+                title={t("이미지, PDF, Word·PowerPoint·Excel 문서, 텍스트 파일을 붙입니다. 화면 캡처는 붙여 넣어도 됩니다.")}
                 onClick={() => fileInput.current?.click()}
               >
                 <Paperclip size={15} />
@@ -1647,6 +1823,14 @@ function App() {
                   e.target.value = "";
                 }}
               />
+              {!IS_DESKTOP && (
+                // Speech is turned into text by the browser itself; the installed app has no such service.
+                <DictateButton
+                  disabled={busy}
+                  onText={(said) => setDraft((d) => (d.trim() ? `${d.replace(/\s+$/, "")} ${said}` : said))}
+                  onError={setNotice}
+                />
+              )}
               <ModePicker
                 depth={routing.depth}
                 executor={routing.executor}
@@ -1671,7 +1855,7 @@ function App() {
                 <button
                   className="send-button"
                   aria-label={t("보내기")}
-                  disabled={!draft.trim() || busy}
+                  disabled={!draft.trim() || busy || reading > 0}
                   onClick={review}
                 >
                   <ArrowUp size={19} />
@@ -1875,6 +2059,22 @@ function App() {
                       <p className="small-copy">
                         {t("그대로 두면 알아서 고릅니다. 무료 모델이 먼저 답하고, 무료 한도가 모두 막히면 넣어 둔 유료 키를 씁니다. 한 번에 한 모델만 쓰려면 입력창 아래 메뉴의 “모델 고르기”에서 고릅니다.")}
                       </p>
+                      <label className="setting-row instructions-row">
+                        <span>
+                          <strong>{t("맞춤 지침")}</strong>
+                          <small>
+                            {t("나에 대해 알아 둘 것과 원하는 답의 방식을 적어 두면 모든 답에 반영합니다. 이 기기에만 저장하고 내 질문과 함께 모델에 보내므로, 길수록 토큰을 더 씁니다. 푸마시로 올리는 요청과 코드 모드에는 붙지 않습니다.")}
+                          </small>
+                        </span>
+                        <textarea
+                          aria-label={t("맞춤 지침")}
+                          rows={5}
+                          maxLength={INSTRUCTIONS_MAX}
+                          placeholder={t("예: 존댓말로 짧게 답해 주세요. 저는 프런트엔드 개발자이고 예시 코드는 TypeScript로 보고 싶습니다.")}
+                          value={routing.instructions}
+                          onChange={(e) => setRouting((r) => ({ ...r, instructions: e.target.value }))}
+                        />
+                      </label>
                   {routing.lead === "auto-free" && (
                     <div className="setting-row lead-order">
                       <span>
@@ -1975,8 +2175,9 @@ function App() {
                   <select
                     aria-label={t("화면 테마")}
                     value={theme}
-                    onChange={(e) => setTheme(e.target.value)}
+                    onChange={(e) => setTheme(e.target.value as Theme)}
                   >
+                    <option value="system">{t("시스템 설정 따르기")}</option>
                     <option value="light">{t("라이트")}</option>
                     <option value="dark">{t("다크")}</option>
                   </select>
@@ -2000,6 +2201,24 @@ function App() {
                     }
                   />
                 </label>
+                <div className="setting-row">
+                  <span>
+                    <strong>{t("모든 대화 내려받기")}</strong>
+                    <small>{t("지금 있는 대화를 파일 하나(JSON)로 받습니다. 붙인 이미지는 들어가지 않습니다.")}</small>
+                  </span>
+                  <button type="button" disabled={!workspace.legacyChats.some((c) => !c.temp)} onClick={downloadAll}>
+                    {t("내려받기")}
+                  </button>
+                </div>
+                <div className="setting-row">
+                  <span>
+                    <strong>{t("모든 대화 지우기")}</strong>
+                    <small>{t("목록의 대화를 모두 지웁니다. 지운 직후에는 알림 줄에서 되돌릴 수 있습니다.")}</small>
+                  </span>
+                  <button type="button" className="danger" disabled={!workspace.legacyChats.length || busy} onClick={deleteAll}>
+                    {t("모두 지우기")}
+                  </button>
+                </div>
                     </>
                   )}
                 </div>
@@ -2044,6 +2263,8 @@ function MessageView({
   editing = null,
   onEdit,
   onSendEdit,
+  versions,
+  onContinue,
 }: {
   message: Chat["messages"][number];
   /** A question is being answered: nothing new can be sent yet. */
@@ -2061,7 +2282,38 @@ function MessageView({
   /** Start editing (with the text), change it, or stop (null). */
   onEdit?: (text: string | null) => void;
   onSendEdit?: (text: string) => void;
+  /** Earlier versions of this turn exist: which one is shown, and how to show another. */
+  versions?: { count: number; pos: number; onSwitch: (to: number) => void };
+  /** The answer was cut at the output limit: ask for the rest. */
+  onContinue?: () => void;
 }) {
+  const switcher = versions ? (
+    <span className="version-switch" role="group" aria-label={t("이 차례의 다른 버전")}>
+      <button
+        type="button"
+        className="msg-action"
+        aria-label={t("이전 버전")}
+        title={t("이전 버전")}
+        disabled={busy || versions.pos === 0}
+        onClick={() => versions.onSwitch(versions.pos - 1)}
+      >
+        <ChevronLeft size={14} />
+      </button>
+      <span>
+        {versions.pos + 1}/{versions.count}
+      </span>
+      <button
+        type="button"
+        className="msg-action"
+        aria-label={t("다음 버전")}
+        title={t("다음 버전")}
+        disabled={busy || versions.pos === versions.count - 1}
+        onClick={() => versions.onSwitch(versions.pos + 1)}
+      >
+        <ChevronRight size={14} />
+      </button>
+    </span>
+  ) : null;
   if (message.role === "user") {
     const files = message.files?.length ? (
       <div className="attach-chips in-message">
@@ -2100,7 +2352,7 @@ function MessageView({
             }}
           />
           {files}
-          <p className="edit-note">{t("보내면 이 질문 뒤의 대화는 새 답으로 바뀝니다.")}</p>
+          <p className="edit-note">{t("보내면 새 답을 받습니다. 지금 대화는 지워지지 않고, 질문 아래 화살표로 다시 볼 수 있습니다.")}</p>
           <div className="edit-actions">
             <button type="button" onClick={() => onEdit(null)}>
               {t("취소")}
@@ -2134,6 +2386,7 @@ function MessageView({
                 <Pencil size={14} />
               </button>
             )}
+            {switcher}
           </div>
         )}
       </article>
@@ -2212,6 +2465,7 @@ function MessageView({
       </div>
       <div className="message-actions">
         <CopyButton text={message.text} label={t("답 복사")} />
+        <ReadAloudButton text={message.text} />
         {onAgain && (
           <button
             type="button"
@@ -2222,6 +2476,19 @@ function MessageView({
             onClick={onAgain}
           >
             <RotateCcw size={14} />
+          </button>
+        )}
+        {switcher}
+        {onContinue && (
+          <button
+            type="button"
+            className="msg-action with-label"
+            title={t("출력 한도에서 끊긴 답의 나머지를 받습니다.")}
+            disabled={busy}
+            onClick={onContinue}
+          >
+            <CornerDownRight size={14} />
+            {t("이어서 쓰기")}
           </button>
         )}
         {onHelp && (

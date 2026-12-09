@@ -205,7 +205,7 @@ async function pool(items, limit, fn) {
 }
 
 /**
- * @param {{text:string, context:any[], model:string, autoOrder?:string[], depth?:"light"|"auto"|"deep"}} p
+ * @param {{text:string, context:any[], model:string, autoOrder?:string[], depth?:"light"|"auto"|"deep", instructions?:string}} p
  *   depth is how much to spend: "light" = one fast model answers at once, the fewest tokens;
  *   "auto" (the default) = decided from the question; "deep" = Team (beta): the most room to think
  *   everywhere, and a computed answer is worked out again by a different model and compared.
@@ -236,8 +236,12 @@ async function run(p, io = {}) {
     payload.action === "execute"
       ? { ...payload, images: p.images }
       : { ...payload, context: payload.context.map(({ images, ...m }) => m) };
+  // The user's standing preferences go with the calls that write the answer, and no others.
+  const preferences = String(p.instructions ?? "").trim().slice(0, providers.INSTRUCTIONS_CHARS);
+  const withPreferences = (payload) =>
+    preferences && payload.action === "execute" ? { ...payload, instructions: preferences } : payload;
   const request = (payload, extra = {}) =>
-    providers.request(pictured ? withPictures(payload) : payload, {
+    providers.request(withPreferences(pictured ? withPictures(payload) : payload), {
       env,
       fetchImpl: io.fetchImpl,
       signal: io.signal,
