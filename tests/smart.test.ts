@@ -335,10 +335,14 @@ test("team: a computed answer is worked out again by a different model and the t
   const d = await run({ text, context: [], model: "auto-free" }, { ...once.w.io, runCode: once.runCode });
   assert.equal(once.w.calls.filter((c) => c.kind === "answer").length, 1);
   assert.equal(d.agreed, undefined);
+  assert.equal(d.alone, undefined);
   // An answer that was not computed is not asked twice.
   const plain = world((kind) => (kind === "triage" ? JSON.stringify({ mode: "direct", effort: "mid" }) : "설명입니다."));
   await run({ text, context: [], model: "auto-free", depth: "deep" }, { ...plain.io, runCode: once.runCode });
   assert.equal(plain.calls.filter((c) => c.kind === "answer").length, 1);
+  // Plain non-computed deep case: alone is undefined.
+  const plainDeep = await run({ text, context: [], model: "auto-free", depth: "deep" }, { ...plain.io, runCode: once.runCode });
+  assert.equal(plainDeep.alone, undefined);
 });
 
 test("what shows while an answer is written never includes the lines meant for the app", () => {
@@ -366,6 +370,65 @@ test("what shows while an answer is written never includes the lines meant for t
   push("");
   assert.equal(shown.at(-1), "");
   assert.equal(shownOnly(undefined), undefined);
+});
+
+test("a question with a picture is one piece of work answered by a model that reads pictures", async () => {
+  const catalog = require("../src/catalog.json");
+  const calls: { model: string; content: any }[] = [];
+  const fetchImpl = async (_url: string, init: any) => {
+    const body = JSON.parse(init.body);
+    calls.push({ model: body.model, content: body.messages.at(-1).content });
+    return reply("고양이입니다.");
+  };
+  const r = await run(
+    { text: "이 사진에 뭐가 있나요?", context: [], model: "auto-free", images: ["data:image/png;base64,AAAA"] },
+    { env, fetchImpl, stats: createStatsStore(), sleep: async () => {} },
+  );
+  assert.equal(r.mode, "direct");
+  assert.equal(calls.length, 1);
+  const content = calls[0].content;
+  assert.ok(Array.isArray(content));
+  const imageItem = content.find((item: any) => item.type === "image_url");
+  assert.ok(imageItem, "last message should contain an image_url item");
+  assert.equal(imageItem.image_url.url, "data:image/png;base64,AAAA");
+  const calledModel = calls[0].model;
+  const modelEntry = catalog.find((m: any) => m.id === calledModel);
+  const hostMatch = modelEntry
+    ? modelEntry.images === true
+    : catalog.some((m: any) => m.images === true && Object.values(m.hosts ?? {}).includes(calledModel));
+  assert.ok(modelEntry?.images === true || hostMatch, `model ${calledModel} should have images: true in catalog`);
+});
+
+test("focus says so when no other model gave a result to compare with", async () => {
+  const text = [
+    "다음 계산 문제를 풀어 주세요. ",
+    "",
+    "17 곱하기 23은 얼마인가요? ",
+  ].join("\n");
+  const LEAD = "nvidia/nemotron-3.5-super-vl-120b-a12b";
+  const w = world((kind, user, model) => {
+    if (kind === "triage") return JSON.stringify({ mode: "direct", effort: "mid" });
+    if (kind === "answer") {
+      // Lead model (first) returns a program; other models return plain text (not a program)
+      if (model === LEAD) return "```js\n// RUN\nconsole.log('391')\n```";
+      return "설명입니다.";
+    }
+    return "설명입니다.";
+  });
+  const events: any[] = [];
+  const r = await run(
+    { text, context: [], model: "auto-free", depth: "deep" },
+    {
+      ...w.io,
+      onProgress: (e: any) => events.push(e),
+      runCode: async () => ({ ok: true, out: "391" }),
+    },
+  );
+  assert.equal(r.computed, true);
+  assert.equal(r.alone, true);
+  assert.equal(r.agreed, undefined);
+  const comparingEvent = events.find((e) => e.stage === "part" && e.state === "comparing");
+  assert.ok(comparingEvent, "should have a comparing event");
 });
 
 test("a korean question answered in another language is asked once more, in korean", async () => {

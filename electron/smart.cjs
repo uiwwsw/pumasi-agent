@@ -11,6 +11,7 @@
 // answer in 48 tries at 1.4 times the tokens, so there is no checking step; letting a program do
 // the computing took the nine well-posed problems from 6 right to 9 at about half the tokens.
 const providers = require("./providers.cjs");
+const catalog = require("../src/catalog.json");
 const { createStatsStore } = require("./worker-stats.cjs");
 const { tr } = require("./i18n.cjs");
 const team = require("./team.cjs");
@@ -392,7 +393,8 @@ async function run(p, io = {}) {
     if (depth !== "deep") return answer(id, title, prompt, opts);
     const second = { ctx: opts.ctx, signal: opts.signal, quiet: true };
     // The model the first answer will most likely come from: the chosen one, or the first candidate.
-    const candidates = providers.autoCandidates(env, order);
+    // With a picture, only a model that reads pictures can give the second opinion.
+    const candidates = providers.autoCandidates(env, order, { images: pictured });
     const lead = chain[0] === "auto-free" ? candidates[0] : chain[0];
     const others = candidates.filter((m) => m !== lead);
     const ask = (model, text = prompt) =>
@@ -425,13 +427,16 @@ async function run(p, io = {}) {
     }
     // Only a different model's own program counts as a second opinion.
     const counts = (v) => v?.computed && v.model !== first.model;
+    // The first result is in and the second is still being worked out: say what the wait is for.
+    if (others[0] && !io.skipped?.(id)) onProgress({ stage: "part", id, title, state: "comparing", model: first.model });
     let other = await startBeside();
     let used = 1;
     if (!counts(other) && others[1] && !io.skipped?.(id)) {
       other = await ask(others[1]);
       used = 2;
     }
-    if (!counts(other)) return first;
+    // No other model could be asked, or none came back with a program of its own.
+    if (!counts(other)) return { ...first, alone: true };
     let votes = [first, other];
     if (sameResult(first.output, other.output)) return { ...first, agreed: 2, of: 2 };
 
@@ -456,7 +461,7 @@ async function run(p, io = {}) {
     }
     const shown = votes
       .slice(1)
-      .map((v) => `- ${v.model}: ${v.output.replace(/\s+/g, " ").slice(0, 300)}`)
+      .map((v) => `- ${catalog.find((m) => m.id === v.model)?.name ?? v.model}: ${v.output.replace(/\s+/g, " ").slice(0, 300)}`)
       .join("\n");
     return {
       ...votes[0],
@@ -683,6 +688,7 @@ async function run(p, io = {}) {
         ...(results[i].agreed ? { agreed: results[i].agreed } : {}),
         ...(results[i].reconciled ? { reconciled: true } : {}),
         ...(results[i].disputed ? { disputed: true } : {}),
+        ...(results[i].alone ? { alone: true } : {}),
         ...(results[i].searched ? { searched: results[i].searched } : {}),
         ...(results[i].opened ? { opened: results[i].opened } : {}),
       })),
@@ -705,6 +711,7 @@ async function run(p, io = {}) {
     ...(answered.agreed ? { agreed: answered.agreed } : {}),
     ...(answered.reconciled ? { reconciled: true } : {}),
     ...(answered.disputed ? { disputed: true } : {}),
+    ...(answered.alone ? { alone: true } : {}),
     ...(answered.searched ? { searched: answered.searched } : {}),
     ...(answered.opened ? { opened: answered.opened } : {}),
     check: null,

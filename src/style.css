@@ -2961,6 +2961,11 @@ html[data-theme="dark"] .code-error {
   line-height: 1.45;
   color: var(--muted);
 }
+.mode-menu small.mode-note {
+  display: block;
+  margin-top: 3px;
+  color: var(--text);
+}
 .mode-menu-models {
   margin-top: 4px;
   border-top: 1px solid var(--line) !important;

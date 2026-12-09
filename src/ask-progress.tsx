@@ -80,6 +80,8 @@ function logStep(e: AskProgress, log: LogStep[]): Omit<LogStep, "at"> | null {
               ? t("인터넷에서 찾음")
               : e.state === "reading"
                 ? t("페이지를 읽음")
+              : e.state === "comparing"
+                ? t("다른 모델이 따로 푼 답과 맞춰 봄")
               : e.state === "reconciling"
                 ? t("두 모델의 답이 달라 서로의 풀이를 보고 다시 풂")
                 : "";
@@ -159,6 +161,7 @@ function partLine(p: AskPart, now: number) {
   if (p.state === "computing") return t("프로그램을 실행하는 중");
   if (p.state === "searching") return t("인터넷에서 찾는 중");
   if (p.state === "reading") return t("페이지를 읽는 중");
+  if (p.state === "comparing") return t("다른 모델이 따로 푼 답을 기다리는 중");
   if (p.state === "reconciling") return t("답이 달라 서로의 풀이를 보고 다시 푸는 중");
   return t("{model} · {time}", { model: name(p.model), time: clock(now - (p.startedAt ?? now)) });
 }
@@ -196,6 +199,10 @@ export function AskProgressView({
         ? t("{why} 다시 묻는 중", { why: why(a.reason) })
         : a?.state === "computing"
           ? t("{model}이(가) 쓴 프로그램을 실행하는 중", { model: name(a.model) })
+          : a?.state === "comparing"
+          ? t("다른 모델이 따로 푼 답을 기다리는 중")
+          : a?.state === "reconciling"
+          ? t("답이 달라 서로의 풀이를 보고 다시 푸는 중")
           : a?.state === "searching"
           ? t("인터넷에서 찾는 중: {query}", { query: a.query ?? "" })
           : a?.state === "reading"
@@ -308,11 +315,13 @@ export function howLine(r: AskResult): string {
     const computed = r.parts?.filter((p) => p.computed).length ?? 0;
     const agreed = r.parts?.filter((p) => p.agreed).length ?? 0;
     const disputed = r.parts?.filter((p) => p.disputed).length ?? 0;
+    const alone = r.parts?.filter((p) => p.alone).length ?? 0;
     return [
       r.depth === "deep" ? t("집중") : modeName(),
       t("{n}개로 나눠 풂", { n }),
       agreed ? t("{n}개는 두 모델의 답이 같음", { n: agreed }) : "",
       disputed ? t("{n}개는 확인되지 않음", { n: disputed }) : "",
+      alone ? t("{n}개는 맞춰 볼 다른 모델의 답이 없었음", { n: alone }) : "",
       computed ? t("{n}개는 프로그램으로 계산", { n: computed }) : "",
       skipped ? t("{n}개 건너뜀", { n: skipped }) : "",
       failed ? t("{n}개 실패", { n: failed }) : "",
@@ -339,6 +348,9 @@ export function howLine(r: AskResult): string {
     r.opened ? t("페이지 읽음") : "",
     r.reconciled ? t("답이 달라 다시 풀었고 같아짐") : r.agreed ? t("모델 {n}개의 답이 같음", { n: r.agreed }) : "",
     r.disputed ? t("모델마다 답이 달라 확인되지 않음") : "",
+    r.alone ? t("맞춰 볼 다른 모델의 답이 없었음") : "",
+    // Focus compares computed answers only: say so when it had nothing to compare.
+    r.depth === "deep" && !r.computed ? t("계산 문제가 아니어서 맞춰 보지 않음") : "",
   ]
     .filter(Boolean)
     .join(" · ");
@@ -368,6 +380,8 @@ export function trailOf(r: AskResult): TrailStep[] | undefined {
             ? t("답이 잘림")
             : p.disputed
               ? t("모델마다 답이 달라 확인되지 않음")
+              : p.alone
+                ? t("맞춰 볼 다른 모델의 답이 없었음")
               : p.agreed
                 ? t("모델 {n}개의 답이 같음", { n: p.agreed })
                 : p.computed
