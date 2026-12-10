@@ -40,8 +40,8 @@
     }
   ],
   "evidence": {
-    "verifiedAt": "2026-12-05",
-    "note": "Web app at /app/ returns 200. Its 2026-12-05 bundle contains 푸마시 하기, GitHub sign-in, like and dislike on answers, focus mode, separate conversations (새 대화, 대화 검색), 다시 답하기 and 질문 고치기. Latest GitHub release is still v0.2.8 (macOS and Windows); 0.2.9 is merged but not published, so page reading and internet search in the desktop app stay out. Code mode is desktop-only and present in v0.2.8. README says developer preview, so status stays development."
+    "verifiedAt": "2026-12-10",
+    "note": "Web app /app/ returns 200; its 2026-12-10 bundle contains 푸마시 하기, 코드 모드 (now also on the web, #142), 맞춤 지침, image attach and 새 대화. The web version can now take and answer requests (#141), which the existing 'answer others with my free model' line covers. Latest GitHub release is v0.2.9 (2026-12-08). README still says developer preview, so status stays development."
   },
   "visibility": "public"
 }
