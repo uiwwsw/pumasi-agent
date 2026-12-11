@@ -60,8 +60,15 @@ try {
   const talk = page.locator(".code-items");
   const side = page.locator(".code-chat-list");
 
+  // A folder opened for the first time asks once how file changes are saved.
+  const askBeforeSaving = async (name) => {
+    await expect(page.getByRole("heading", { name: `${name}의 파일을 고칠 때 어떻게 할까요?` })).toBeVisible();
+    await page.getByRole("button", { name: /고칠 때마다 묻기/ }).click();
+  };
+
   await tab("코드");
   await page.getByRole("button", { name: "폴더 열기" }).first().click();
+  await askBeforeSaving("shop");
   await expect(page.getByRole("heading", { name: "shop에서 무엇을 할까요?" })).toBeVisible();
 
   // A request: the model reads (with a sloppy action line, as free models write them), then changes a file.
@@ -104,6 +111,7 @@ try {
 
   // Another folder gets its own list; picking an old conversation opens its folder again.
   await page.locator(".folder-chip").click();
+  await askBeforeSaving("blog");
   await expect(page.getByRole("heading", { name: "blog에서 무엇을 할까요?" })).toBeVisible();
   await script(["글이 하나 있습니다."]);
   await send("무슨 글이 있어?");
