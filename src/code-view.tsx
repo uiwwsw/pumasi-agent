@@ -105,6 +105,16 @@ export function CodeWorkspace() {
   );
   const chat = chats.find((c) => c.id === activeId && c.root === folder?.root) ?? null;
   const items = chat?.items ?? [];
+  const totals = React.useMemo(() => {
+    const sum = { added: 0, removed: 0 };
+    for (const item of items) {
+      if (item.kind !== "edit" || item.trimmed || (item.state !== "ask" && item.state !== "saved")) continue;
+      const delta = counts(item.before, item.after);
+      sum.added += delta.added;
+      sum.removed += delta.removed;
+    }
+    return sum;
+  }, [chat?.items]);
   // A request runs in one conversation; the others can be read meanwhile.
   const busy = !!busyId;
   const busyHere = busy && busyId === chat?.id;
@@ -458,6 +468,9 @@ export function CodeWorkspace() {
         </div>
         {folder && (editMode || items.length > 0) && (
           <div className="code-composer">
+            {totals.added + totals.removed > 0 && (
+              <small className="code-note">{t("이 대화의 저장·검토 중인 변경 누계 · +{added} −{removed}", totals)}</small>
+            )}
             <div className="composer">
               <textarea
                 aria-label={t("요청")}

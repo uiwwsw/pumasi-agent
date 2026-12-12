@@ -122,7 +122,7 @@ const page = await context.newPage();
 page.on("pageerror", (e) => errors.push(`web: ${e.message}`));
 const relayCalls = [];
 page.on("request", (r) => r.url().startsWith(relayUrl) && relayCalls.push(`${r.method()} ${new URL(r.url()).pathname}`));
-await page.goto(`${siteUrl}/app/`);
+
 
 const webState = () => page.evaluate(() => window.auroraAI.pumasi.state());
 const helperState = () => helper.evaluate(() => window.auroraAI.pumasi.state());
@@ -146,12 +146,10 @@ try {
   }
   const before = (await helperState()).me;
 
-  // The web version asks and does nothing else: it has not joined, takes no requests, lends no key.
-  assert.equal(await page.evaluate(() => window.auroraAI.pumasi.askOnly), true);
+  await page.goto(`${siteUrl}/app/`);
+  assert.equal(await page.evaluate(() => window.auroraAI.pumasi.canAuto), false);
   assert.deepEqual(await page.evaluate(() => window.auroraAI.pumasi.usable()), { ok: true });
-  assert.equal((await webState()).joined, false);
-  await expect(page.evaluate(() => window.auroraAI.pumasi.help("x"))).rejects.toThrow(/데스크톱 앱/);
-  await expect(page.evaluate(() => window.auroraAI.pumasi.update({ auto: true }))).rejects.toThrow(/데스크톱 앱/);
+  await expect(page.evaluate(() => window.auroraAI.pumasi.update({ auto: true }))).rejects.toThrow(/설치 앱/);
 
   // An answer from the asker's own model first.
   const editor = page.getByRole("textbox", { name: "메시지", exact: true });
@@ -185,7 +183,8 @@ try {
   // The request the asker's model wrote. The page says where the device key lives and what that means.
   await openRequest();
   await expect(page.locator(".help-confirm")).toContainText("이 브라우저에 만든 기기 열쇠");
-  await expect(page.locator(".help-points")).toContainText("웹에서는 점수를 더 모을 수 없습니다.");
+  await expect(page.locator(".help-points")).toContainText("다른 사람을 도우면 그만큼 쌓입니다.");
+  await expect(page.getByRole("checkbox", { name: /45초 안에/ })).not.toBeChecked();
   // A phone number typed into it is refused before anything is sent.
   await page.getByLabel("공개할 요청").fill("17 × 23을 계산해서 010-1234-5678 로 알려 주세요.");
   await post();
@@ -193,8 +192,9 @@ try {
   assert.equal(jobsOnRelay(), 0);
   assert.ok(!relayCalls.includes("POST /v1/jobs"));
 
-  // The request goes out from the browser and shows on the desktop app as a card.
-  await openRequest();
+  // Retry from the same conversation after a refused post.
+  await page.getByRole("button", { name: "같은 질문으로 다시 요청" }).click();
+  await expect(page.getByLabel("공개할 요청")).toHaveValue("17 × 23을 계산해 주세요.");
   await post();
   await expect(page.locator(".help-waiting")).toContainText("수락할 사람을 기다리는 중입니다.");
   await expect(card).toBeVisible({ timeout: 15000 });
@@ -248,13 +248,13 @@ try {
   assert.equal((await webState()).me.credits, 20000 - 100);
   assert.equal(relay.db.prepare("SELECT COUNT(*) AS n FROM users WHERE id NOT LIKE 'gh:%'").get().n, 2);
 
-  // The web version shows nothing for helping: no request cards, no helper settings.
+  // Manual help is available in the browser.
   await expect(page.locator(".pumasi-request")).toHaveCount(0);
   await page.locator(".account:not(.pumasi-status)").click();
-  await expect(page.locator(".settings-nav").getByRole("button", { name: "돕기", exact: true })).toHaveCount(0);
+  await expect(page.locator(".settings-nav").getByRole("button", { name: "돕기", exact: true })).toBeVisible();
 
   assert.deepEqual(errors, []);
-  console.log("Pumasi mode on the web passed: a browser asked, a desktop app answered, one relay. A sensitive question and a request with a phone number were not posted; the answer was opened, reviewed and recomputed in the browser; the device key stays unreadable in IndexedDB and survives a reload; no helper screens on the web.");
+  console.log("Pumasi mode on the web passed: a browser asked, a desktop app answered, one relay. A sensitive question and a request with a phone number were not posted; the answer was opened, reviewed and recomputed in the browser; the device key stays unreadable in IndexedDB and survives a reload; manual help is available on the web.");
 } finally {
   await browser.close().catch(() => {});
   await app.close().catch(() => {});

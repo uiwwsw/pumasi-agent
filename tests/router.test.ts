@@ -165,3 +165,18 @@ test("automatic choice explains what to do when no free key is set", async () =>
     /설정 → API 키/,
   );
 });
+
+test("only a fully resting model reports a retry time, even after concurrent failures", () => {
+  let now = 1000;
+  const r = createRouter({ now: () => now });
+  const env = { NVIDIA_API_KEY: "a", OPENROUTER_API_KEY: "b" };
+  const [a, b] = r.routes(SUPER, env);
+  r.fail(a, { status: 429, retryAfter: 60 });
+  r.fail(a, { status: 429, retryAfter: 1 });
+  assert.equal(r.retryAt(SUPER, env), undefined);
+  r.fail(b, { status: 429, retryAfter: 30 });
+  assert.equal(r.retryAt(SUPER, env), 31000);
+  now = 31000;
+  assert.equal(r.retryAt(SUPER, env), undefined);
+  assert.equal(r.routes(SUPER, env)[0].host, b.host);
+});

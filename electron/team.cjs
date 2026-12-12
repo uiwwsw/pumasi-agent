@@ -125,7 +125,17 @@ function validPlan(plan) {
         "총괄 모델의 작업 분할 형식이 잘못되었습니다. 계획 토큰은 이미 청구됐을 수 있고, 작업은 시작하지 않았습니다.",
       ),
     );
-  return plan;
+  // Remove duplicates: exact duplicate title+instructions pairs, keeping the first
+  const seen = new Set();
+  const deduped = [];
+  for (const t of plan.tasks) {
+    const key = JSON.stringify([t.title, t.instructions]);
+    if (!seen.has(key)) {
+      seen.add(key);
+      deduped.push(t);
+    }
+  }
+  return { ...plan, tasks: deduped };
 }
 
 /** Cap each task's output so the lead always sees every task, and say what was cut. */

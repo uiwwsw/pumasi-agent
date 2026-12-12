@@ -365,8 +365,9 @@ function App() {
     writing?: boolean;
     /** Signed in, and chose to post this one without their name. */
     anonymous?: boolean;
+    fallback?: boolean;
     waiting: boolean;
-    stage?: "waiting" | "working" | "reviewing";
+    stage?: "waiting" | "working" | "reviewing" | "local";
     tries?: number;
     /** When the request was posted. */
     since?: number;
@@ -407,6 +408,12 @@ function App() {
   };
   // The sidebar's Pumasi row and the side panel show the points: read them at start, and again
   // whenever a window closes, a request finishes or the side panel opens.
+  const [retryHelp, setRetryHelp] = useState<{ target: string | null; question: string } | null>(null);
+  const cancelledHelp = useRef(false);
+  const [helpStats, setHelpStats] = useState({ attempts: 0, accepted: 0, answers: 0, waitMs: 0 });
+  useEffect(() => {
+    if (dialog === "settings" && settingsTab === "keys") void refreshStatus();
+  }, [dialog, settingsTab]);
   const helpWaiting = !!help?.waiting;
   useEffect(() => {
     const bridge = window.auroraAI?.pumasi;
@@ -1250,16 +1257,26 @@ function App() {
     const target = chatId;
     setDialog(null);
     setHelp({ ...help, waiting: true, stage: "waiting", tries: 0, since: Date.now() });
+    cancelledHelp.current = false;
+    setRetryHelp(null);
+    setHelpStats((s) => ({ ...s, attempts: s.attempts + 1 }));
     const askedAt = Date.now();
+    let accepted = false;
     // What happened between posting and the answer, kept with the answer like any work log.
     const steps: TrailStep[] = [{ label: t("요청을 공개로 올림"), at: 0 }];
     let stage = "waiting";
     const off = bridge.onAskProgress((e) => {
+      if (!accepted && (e.state === "working" || e.state === "reviewing")) {
+        accepted = true;
+        const elapsed = Date.now() - askedAt;
+        setHelpStats((s) => ({ ...s, accepted: s.accepted + 1, waitMs: s.waitMs + elapsed }));
+      }
       if (e.state !== stage) {
         stage = e.state;
         steps.push({
           at: Math.floor((Date.now() - askedAt) / 1000),
           label:
+            e.state === "local" ? t("내 무료 모델이 답하는 중입니다.") :
             e.state === "working"
               ? t("다른 사용자의 앱이 수락해 풀기 시작함")
               : e.state === "reviewing"
@@ -1270,7 +1287,16 @@ function App() {
       setHelp((h) => (h?.waiting ? { ...h, stage: e.state, tries: e.tries } : h));
     });
     try {
-      const r = await bridge.ask(request, { anonymous: help.anonymous === true });
+      const r = await bridge.ask(request, { anonymous: help.anonymous === true, fallback: help.fallback === true });
+      if (cancelledHelp.current) return;
+      if (r.local) {
+        appendAnswer({
+          id: crypto.randomUUID(), role: "assistant", text: r.text, live: true,
+          how: [t("수락한 사람이 없어 내 무료 모델이 답했습니다."), clock(Date.now() - askedAt)].join(" · "),
+        }, target);
+        return;
+      }
+      setHelpStats((s) => ({ ...s, answers: s.answers + 1 }));
       setPumasiUsed(true);
       appendAnswer({
         id: crypto.randomUUID(),
@@ -1287,6 +1313,7 @@ function App() {
       }, target);
     } catch (error) {
       setNotice(plainError(error));
+      if (!cancelledHelp.current) setRetryHelp({ target, question: help.question });
     } finally {
       off();
       setHelp(null);
@@ -1720,11 +1747,17 @@ function App() {
               onNotice={setNotice}
             />
           )}
+          {retryHelp && retryHelp.target === chatId && appMode === "chat" && !help?.waiting && (
+            <div className="help-waiting">
+              <button type="button" onClick={() => openHelp(retryHelp.question)}>{t("같은 질문으로 다시 요청")}</button>
+              <button type="button" onClick={() => setRetryHelp(null)}>{t("닫기")}</button>
+            </div>
+          )}
           {help?.waiting && (
             <p className="help-waiting" role="status">
               <Users size={14} />
               <span>
-                {help.stage === "reviewing"
+                {help.stage === "local" ? t("내 무료 모델이 답하는 중입니다.") : help.stage === "reviewing"
                   ? t("받은 답을 검수하는 중입니다.")
                   : help.stage === "working"
                     ? t("수락한 사용자의 앱이 푸는 중입니다.")
@@ -1732,7 +1765,7 @@ function App() {
                       ? t("받은 답이 검수에서 떨어져 다른 사람을 기다리는 중입니다.")
                       : t("수락할 사람을 기다리는 중입니다.")}
               </span>
-              <button type="button" onClick={() => void window.auroraAI?.pumasi?.askCancel()}>
+              <button type="button" onClick={() => { cancelledHelp.current = true; void window.auroraAI?.pumasi?.askCancel(); }}>
                 {t("요청 거두기")}
               </button>
             </p>
@@ -1972,6 +2005,21 @@ function App() {
                         </p>
                       )}
                     </>
+                  )}
+                  {help && !help.blocked && !help.needLogin && !help.writing && (
+                    <label className="small-copy">
+                      <input type="checkbox" checked={!!help.fallback}
+                        onChange={(e) => setHelp({ ...help, fallback: e.target.checked })} />
+                      {t("45초 안에 수락한 사람이 없으면 공개한 요청만 내 무료 모델로 보내기")}
+                    </label>
+                  )}
+                  {helpStats.attempts > 0 && (
+                    <p className="small-copy">
+                      {t("이 창에서 요청 {n}회 · 수락 {a}회 · 받은 답 {r}개", {
+                        n: helpStats.attempts, a: helpStats.accepted, r: helpStats.answers,
+                      })}
+                      {helpStats.accepted > 0 && t(" · 수락까지 평균 {s}초", { s: Math.round(helpStats.waitMs / helpStats.accepted / 1000) })}
+                    </p>
                   )}
                   {points && !help?.blocked && !help?.needLogin && (
                     <p className="small-copy help-points">

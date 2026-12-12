@@ -126,6 +126,11 @@ export function SecretSettings({
         </p>
       )}
       <h4>{t("연결된 키")}</h4>
+      {Object.entries(status.retryAt ?? {}).map(([model, at]) => at > Date.now() && (
+        <p key={model} className="small-copy">
+          {t("{model} · 재시도 예상 시각 {time}", { model, time: new Date(at).toLocaleTimeString() })}
+        </p>
+      ))}
       {state ? (
         <>
           {(() => {

@@ -155,7 +155,8 @@ test("an answer is reviewed before it is shown: off-topic, empty, harmful, priva
   assert.match(wrong.why, /391.*381/);
   // Could not work it out here: nothing to compare, so the model's look is what it has.
   assert.deepEqual(await pumasi.review("17×23?", "391", { ...judge(calc), recompute: async () => null }), { ok: true, checked: true, recomputed: false });
-  // No model to ask: shown, and marked as not reviewed. The rules above still apply.
+  // The asking loop retries an unavailable or incomplete review.
+  assert.equal((await pumasi.review("수도는?", "서울입니다.", judge({}))).checked, false);
   const down = { call: async () => { throw new Error("no model"); } };
   assert.deepEqual(await pumasi.review("수도는?", "서울입니다.", down), { ok: true, checked: false, recomputed: false });
   assert.equal((await pumasi.review("수도는?", "연락 010-1234-5678", down)).ok, false);
@@ -918,4 +919,38 @@ test("GitHub device flow: shows the code, waits, and returns the token once the 
     pumasi.githubToken({ fetchImpl: async (url: string) => ({ json: async () => (url.endsWith("/device/code") ? { device_code: "d", user_code: "U" } : { error: "authorization_pending" }) }), onCode: () => stop.abort(), sleep: async () => {}, signal: stop.signal }),
     (e: any) => e.stopped === true,
   );
+});
+
+function scriptedAsk(state: string, extra = {}) {
+  let time = 1;
+  return pumasi.ask("  public question  ", {
+    box: { boxKeys: async () => ({ publicRaw: "test" }), open: async () => "391" },
+    api: async (method: string, path: string) => {
+      if (method === "POST" && path === "/v1/jobs") return { jobId: "job" };
+      if (path === "/v1/jobs/job") return { slots: [{ state, slotId: "s" }] };
+      return {};
+    },
+    now: () => time, sleep: async (ms: number) => { time += ms; },
+    acceptMs: 100, workMs: 100, tries: 1, ...extra,
+  });
+}
+
+test("retry review of the same answer once and withhold an unchecked answer", async () => {
+  for (const available of [true, false]) {
+    let calls = 0;
+    const result = scriptedAsk("done", { review: async () => ({ ok: true, checked: ++calls === 2 && available }) });
+    if (available) assert.equal((await result).text, "391");
+    else await assert.rejects(result, /검수하지 못함/);
+    assert.equal(calls, 2);
+  }
+});
+
+test("only an unanswered offer can use the optional fallback", async () => {
+  const fallback = async (q: string) => { assert.equal(q, "public question"); return "local answer"; };
+  await assert.rejects(scriptedAsk("open"), { code: "NO_ACCEPTANCE" });
+  await assert.rejects(scriptedAsk("sent", { fallback }), { code: "WORK_TIMEOUT" });
+  await assert.rejects(scriptedAsk("open", { fallback, signal: AbortSignal.abort() }), /거두었습니다/);
+  const result = await scriptedAsk("open", { fallback });
+  assert.equal(result.local, true);
+  assert.equal(result.text, "local answer");
 });

@@ -55,6 +55,7 @@ try {
   expect(Object.values(status.models).every((v) => v === false)).toBe(true);
   expect(Object.values(status.hosts).every((v) => v === false)).toBe(true);
   // A pasted value that is no provider's key shape is refused before anything is saved or sent.
+  await page.getByText("또는 다른 회사 키 붙여 넣기", { exact: true }).click();
   const keyBox = page.getByLabel("API 키", { exact: true });
   await keyBox.fill("not-a-key");
   await page.getByRole("button", { name: "등록", exact: true }).click();

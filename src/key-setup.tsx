@@ -33,6 +33,17 @@ export function KeySetup({ onAdded }: { onAdded: (message: string) => void }) {
       setSigningIn(false);
     }
   };
+  const manual = (
+    <>
+      <KeyAddForm
+        autoFocus={!bridge?.openRouterLogin}
+        submitLabel={t("등록")}
+        unusable={web ? ["NVIDIA_API_KEY"] : []}
+        onSaved={(_, message) => onAdded(message)}
+      />
+      <KeySources web={web} />
+    </>
+  );
   return (
     <section className="key-setup" aria-labelledby="key-setup-title">
       <KeyRound size={22} className="key-setup-icon" />
@@ -61,17 +72,14 @@ export function KeySetup({ onAdded }: { onAdded: (message: string) => void }) {
           <small>
             {t("로그인하고 허락하면 키가 자동으로 들어옵니다. 무료 Nemotron Super를 바로 씁니다.")}
           </small>
-          <div className="key-or">
-            <span>{t("또는 다른 회사 키 붙여 넣기")}</span>
-          </div>
         </div>
       )}
-      <KeyAddForm
-        submitLabel={t("등록")}
-        unusable={web ? ["NVIDIA_API_KEY"] : []}
-        onSaved={(_, message) => onAdded(message)}
-      />
-      <KeySources web={web} />
+      {bridge?.openRouterLogin ? (
+        <details open={signInError ? true : undefined}>
+          <summary>{t("또는 다른 회사 키 붙여 넣기")}</summary>
+          {manual}
+        </details>
+      ) : manual}
       <p className="key-where">
         {web
           ? t("키는 이 브라우저에만 저장되고, 질문할 때 브라우저에서 그 회사로 바로 갑니다.")

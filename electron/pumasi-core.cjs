@@ -233,7 +233,8 @@ ${text.slice(0, 12000)}
   } catch {
     // No model to ask: the rules above still ran, and the user is told it was not looked over.
   }
-  if (!d || typeof d !== "object") return { ok: true, checked: false, recomputed: false };
+  if (!d || !["fits", "sound", "harmful", "calc"].every((key) => typeof d[key] === "boolean"))
+    return { ok: true, checked: false, recomputed: false };
   const fail = (fallback) => ({ ok: false, why: String(d.why || fallback).slice(0, 200), checked: true, recomputed: false });
   if (d.harmful === true) return fail(tr("해로울 수 있는 내용"));
   if (d.fits === false) return fail(tr("요청과 맞지 않는 답"));
@@ -272,7 +273,20 @@ ${text.slice(0, 12000)}
  * `box` is {boxKeys(), seal(text, recipientRaw, label), open(sealed, keys, label)}; each may
  * return a promise.
  */
-async function ask(text, { api, box, review: check, onProgress = () => {}, sleep, now = () => Date.now(), acceptMs = 45_000, workMs = 660_000, tries = 2, signal, anonymous = false }) {
+async function ask(text, options) {
+  try {
+    return await askPeer(text, options);
+  } catch (error) {
+    if (error?.code !== "NO_ACCEPTANCE" || !options.fallback || options.signal?.aborted) throw error;
+    const question = String(text).trim().slice(0, MAX_REQUEST);
+    options.onProgress?.({ state: "local", tries: 0 });
+    const answer = await options.fallback(question);
+    if (options.signal?.aborted) throw new Error(tr("도움 요청을 거두었습니다."));
+    return { text: answer, local: true, review: { checked: false, recomputed: false }, tries: 0 };
+  }
+}
+
+async function askPeer(text, { api, box, review: check, onProgress = () => {}, sleep, now = () => Date.now(), acceptMs = 45_000, workMs = 660_000, tries = 2, signal, anonymous = false }) {
   const question = String(text ?? "").trim().slice(0, MAX_REQUEST);
   if (!question) throw new Error(tr("보낼 질문이 없습니다."));
   const why = privateReason(question);
@@ -291,7 +305,8 @@ async function ask(text, { api, box, review: check, onProgress = () => {}, sleep
       if (s.state === "open") {
         if (takenAt) offeredAt = now();
         takenAt = 0;
-        if (now() - offeredAt > acceptMs) break;
+        if (now() - offeredAt > acceptMs)
+          throw Object.assign(new Error(tr("지금은 받아 줄 사람이 없습니다. 잠시 뒤 다시 요청해 보세요.")), { code: "NO_ACCEPTANCE" });
         onProgress({ state: "waiting", tries: failed.length });
       } else if (s.state === "claimed" || s.state === "sent") {
         takenAt ||= now();
@@ -299,7 +314,8 @@ async function ask(text, { api, box, review: check, onProgress = () => {}, sleep
           await api("POST", `/v1/slots/${s.slotId}/task`, { sealed: await box.seal(question, s.helperKey, `${s.slotId}|task`) });
           sent.add(s.helperKey);
         }
-        if (now() - takenAt > workMs) break;
+        if (now() - takenAt > workMs)
+          throw Object.assign(new Error(tr("답변 시간이 초과되었습니다.")), { code: "WORK_TIMEOUT" });
         onProgress({ state: "working", tries: failed.length });
       } else if (s.state === "done") {
         onProgress({ state: "reviewing", tries: failed.length });
@@ -309,6 +325,10 @@ async function ask(text, { api, box, review: check, onProgress = () => {}, sleep
         try {
           answer = await box.open(r.sealed, keys, `${s.slotId}|result`);
           verdict = check ? await check(question, answer) : { ok: true, checked: false, recomputed: false };
+          if (check && verdict.ok && verdict.checked !== true) {
+            verdict = await check(question, answer);
+            if (verdict.ok && verdict.checked !== true) verdict = { ok: false, why: tr("검수하지 못함") };
+          }
         } catch {
           verdict = { ok: false, why: tr("열 수 없는 답") };
         }
