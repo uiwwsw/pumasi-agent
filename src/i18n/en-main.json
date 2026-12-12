@@ -1,4 +1,10 @@
 {
+  "내 무료 모델이 답하는 중입니다.": "Your free model is answering.",
+  "수락한 사람이 없어 내 무료 모델이 답했습니다.": "No one accepted, so your free model answered.",
+  "같은 질문으로 다시 요청": "Ask for help again",
+  "45초 안에 수락한 사람이 없으면 공개한 요청만 내 무료 모델로 보내기": "If no one accepts within 45 seconds, send only the shared request to my free model",
+  "이 창에서 요청 {n}회 · 수락 {a}회 · 받은 답 {r}개": "This window · {n} requests · {a} accepted · {r} answers",
+  " · 수락까지 평균 {s}초": " · Average wait for acceptance: {s}s",
   "화면 언어": "Language",
   "바꾸면 화면을 다시 불러옵니다. 대화와 설정은 그대로입니다.": "Changing it reloads the window. Conversations and settings stay.",
   "사이드바": "Sidebar",

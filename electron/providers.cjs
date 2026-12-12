@@ -100,6 +100,7 @@ async function status(env = process.env, fetchImpl = fetch) {
       compatModels().map((m) => [m.id, router.available(m.id, env)]),
     ),
     hosts: hostStatus(env),
+    retryAt: Object.fromEntries(compatModels().map(({ id }) => [id, router.retryAt(id, env)]).filter(([, at]) => at)),
   };
 }
 function compatModels() {

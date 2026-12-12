@@ -118,6 +118,7 @@ export type ProviderStatus = Record<Provider, boolean> & {
   /** Per free model: whether any host with a key can serve it now. */
   models?: Record<string, boolean>;
   hosts?: Partial<Record<FreeHost, boolean>>;
+  retryAt?: Record<string, number>;
 };
 /** Whether this model can be called with the keys present. */
 export function modelReady(id: string, status: ProviderStatus) {
@@ -400,7 +401,7 @@ export interface AIBridge {
     /** checked: a model looked the answer over. recomputed: the app worked the value out again. */
     /** by: the helper's GitHub name, when they are signed in. */
     /** slot: which answer this was, for rating it. */
-    ask(text: string, options?: { anonymous?: boolean }): Promise<{ text: string; checked: boolean; recomputed: boolean; tries: number; slot?: string; by?: string }>;
+    ask(text: string, options?: { anonymous?: boolean; fallback?: boolean }): Promise<{ text: string; local?: boolean; checked: boolean; recomputed: boolean; tries: number; slot?: string; by?: string }>;
     /** Rate an answer this app received: 1 good, -1 not good, 0 take the rating back. */
     rate?(slot: string, value: 1 | -1 | 0): Promise<{ ok: boolean }>;
     /** A signed-in person's public card. */
@@ -410,7 +411,7 @@ export interface AIBridge {
     logout(): Promise<PumasiState>;
     onLoginCode(fn: (e: { userCode: string; uri: string }) => void): () => void;
     askCancel(): Promise<void>;
-    onAskProgress(fn: (e: { state: "waiting" | "working" | "reviewing"; tries: number }) => void): () => void;
+    onAskProgress(fn: (e: { state: "waiting" | "working" | "reviewing" | "local"; tries: number }) => void): () => void;
   };
   team?(payload: {
     lead: string;

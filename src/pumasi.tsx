@@ -298,6 +298,16 @@ export function PumasiPanel({
           </dl>
         )}
         {state?.me && (
+          <p className="small-copy">
+            {(() => {
+              const helped = state.me.helped;
+              const nextMilestone = Math.floor(helped / 10) * 10 + 10;
+              const remaining = nextMilestone - helped;
+              return t("다음 목표: {next}회 도움 · {remaining}회 남음", { next: nextMilestone, remaining });
+            })()}
+          </p>
+        )}
+        {state?.me && (
           <p className="pumasi-ratings">
             {t("내가 해 준 답이 받은 평가: 좋아요 {up} · 싫어요 {down}", {
               up: (state.me.likes ?? 0).toLocaleString(),

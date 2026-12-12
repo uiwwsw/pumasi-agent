@@ -699,6 +699,13 @@ else
         const r = await mod.ask(text, {
           api,
           anonymous: options?.anonymous === true,
+          fallback: options?.fallback === true ? async (question) => {
+            const reply = await providers.request(
+              { action: "work", model: "auto-free", text: question, context: [], maxOutputTokens: 2000 },
+              { env, allowPaid: false, signal, timeoutMs: 60_000 },
+            );
+            return reply.text;
+          } : undefined,
           signal,
           sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
           review: (request, answer) =>
@@ -717,7 +724,7 @@ else
             event.sender.isDestroyed() ||
             event.sender.send("aurora:pumasi-ask-progress", { state: e.state, tries: e.tries }),
         });
-        return { text: scrub(r.text, env), checked: r.review.checked === true, recomputed: r.review.recomputed === true, tries: r.tries, slot: r.slot, by: typeof r.by === "string" ? r.by.slice(0, 60) : undefined };
+        return { text: scrub(r.text, env), local: r.local === true, checked: r.review.checked === true, recomputed: r.review.recomputed === true, tries: r.tries, slot: r.slot, by: typeof r.by === "string" ? r.by.slice(0, 60) : undefined };
       } catch (error) {
         throw new Error(redact(error?.message ?? String(error), env));
       } finally {

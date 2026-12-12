@@ -1,4 +1,5 @@
 {
+  "답변 시간이 초과되었습니다.": "The helper timed out before answering.",
   "주소가 올바르지 않습니다.": "That address is not valid.",
   "내 컴퓨터나 내부 네트워크 주소는 읽지 않습니다.": "Addresses on your computer or network are not read.",
   "이 페이지를 읽지 못했습니다.": "This page could not be read.",

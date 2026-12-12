@@ -101,7 +101,8 @@ function createRouter({ now = Date.now } = {}) {
     const retryAfter = Number(error?.retryAfter);
     if (kind === "rate" && Number.isFinite(retryAfter) && retryAfter > 0)
       ms = Math.min(retryAfter * 1000, 15 * 60000);
-    resting.set(`${route.host}|${route.wire}`, now() + ms);
+    const key = `${route.host}|${route.wire}`;
+    resting.set(key, Math.max(resting.get(key) ?? 0, now() + ms));
     return true;
   }
 
@@ -109,7 +110,14 @@ function createRouter({ now = Date.now } = {}) {
     resting.delete(`${route.host}|${route.wire}`);
   }
 
-  return { routes, available, fail, succeed, reset: () => resting.clear() };
+  // routes sorts ready hosts first, then by earliest retry.
+  function retryAt(id, env) {
+    const first = routes(id, env)[0];
+    const until = first && resting.get(`${first.host}|${first.wire}`);
+    return until > now() ? until : undefined;
+  }
+
+  return { routes, retryAt, available, fail, succeed, reset: () => resting.clear() };
 }
 
 /** Names of the hosts with a key, for status. Never the keys. */

@@ -160,7 +160,7 @@ function relayUrl(): string {
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 function webPumasi(parts: { runCode: typeof runCode; workerStats: unknown }): NonNullable<AIBridge["pumasi"]> {
-  const askListeners = new Set<(e: { state: "waiting" | "working" | "reviewing"; tries: number }) => void>();
+  const askListeners = new Set<(e: { state: "waiting" | "working" | "reviewing" | "local"; tries: number }) => void>();
   let identity: Promise<pumasiWeb.WebIdentity> | null = null;
   let prepared = "";
   let asking: AbortController | null = null;
@@ -396,6 +396,13 @@ function webPumasi(parts: { runCode: typeof runCode; workerStats: unknown }): No
           api,
           box: { boxKeys: pumasiWeb.boxKeys, seal: pumasiWeb.seal, open: pumasiWeb.open },
           anonymous: options?.anonymous === true,
+          fallback: options?.fallback === true ? async (question: string) => {
+            const reply = await providers.request(
+              { action: "work", model: "auto-free", text: question, context: [], maxOutputTokens: 2000 },
+              { env: env(), allowPaid: false, signal, timeoutMs: 60_000 },
+            );
+            return reply.text;
+          } : undefined,
           signal,
           sleep,
           review: (request: string, answer: string) =>
@@ -410,12 +417,12 @@ function webPumasi(parts: { runCode: typeof runCode; workerStats: unknown }): No
                 return done.computed ? String(done.text).split("\n\n")[0] : null;
               },
             }),
-          onProgress: (e: { state: "waiting" | "working" | "reviewing"; tries: number }) =>
+          onProgress: (e: { state: "waiting" | "working" | "reviewing" | "local"; tries: number }) =>
             askListeners.forEach((fn) => fn({ state: e.state, tries: e.tries })),
         });
         return {
           text: redaction.redact(r.text, env(), { patterns: false }),
-          checked: r.review.checked === true,
+          local: r.local === true, checked: r.review.checked === true,
           recomputed: r.review.recomputed === true,
           tries: r.tries,
           slot: r.slot,

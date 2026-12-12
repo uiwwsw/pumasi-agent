@@ -106,3 +106,11 @@ test("an unsure rejection keeps the results instead of solving the tasks again",
   assert.match(result.text, /정답 1: 11/);
   assert.match(result.warning, /확신하지 못했지만/);
 });
+
+test("repeated assignments run once, distinct instructions remain", () => {
+  const { validPlan } = require("../electron/team.cjs");
+  const first = tasks[0];
+  const other = { ...first, id: "other", instructions: "다른 작업" };
+  const plan = validPlan({ tasks: [first, { ...first, id: "copy" }, other] });
+  assert.deepEqual(plan.tasks, [first, other]);
+});
