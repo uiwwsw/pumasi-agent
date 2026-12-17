@@ -286,13 +286,15 @@ async function ask(text, options) {
   }
 }
 
-async function askPeer(text, { api, box, review: check, onProgress = () => {}, sleep, now = () => Date.now(), acceptMs = 45_000, workMs = 660_000, tries = 2, signal, anonymous = false }) {
+async function askPeer(text, { api, box, review: check, onProgress = () => {}, sleep, now = () => Date.now(), acceptMs = 45_000, workMs = 660_000, tries = 2, signal, anonymous = false, preferredHost }) {
   const question = String(text ?? "").trim().slice(0, MAX_REQUEST);
   if (!question) throw new Error(tr("보낼 질문이 없습니다."));
   const why = privateReason(question);
   if (why) throw blocked(why);
   const keys = await box.boxKeys();
-  const job = await api("POST", "/v1/jobs", { copies: 1, tasks: [question.length], jobKey: keys.publicRaw, preview: question, ...(anonymous ? { anonymous: true } : {}) });
+  const jobBody = { copies: 1, tasks: [question.length], jobKey: keys.publicRaw, preview: question, ...(anonymous ? { anonymous: true } : {}) };
+  if (typeof preferredHost === "string" && Object.hasOwn(DONATABLE, preferredHost)) jobBody.preferredHost = preferredHost;
+  const job = await api("POST", "/v1/jobs", jobBody);
   const sent = new Set();
   const failed = [];
   let offeredAt = now();
@@ -422,11 +424,19 @@ async function help(slotId, { api, box, env, settings, request, solve, onProgres
       }
     // With `solve`, the helper's whole app works on it (several models where that helps), still
     // with the donated keys only. Without it, one model answers.
+    // If preferredHost is specified by the asker, restrict the solve/request env to only that host's key
+    let solveEnv = donated;
+    if (Object.hasOwn(DONATABLE, task.preferredHost)) {
+      const hostKey = DONATABLE[task.preferredHost];
+      if (hostKey && donated[hostKey]) {
+        solveEnv = { [hostKey]: donated[hostKey] };
+      }
+    }
     const done = solve
-      ? await solve(prompt.slice(0, 20000), { env: donated })
+      ? await solve(prompt.slice(0, 20000), { env: solveEnv })
       : await request(
           { action: "work", model: "auto-free", text: prompt.slice(0, 20000), context: [], maxOutputTokens: HELP_MAX_OUTPUT },
-          { env: donated, timeoutMs: 180_000 },
+          { env: solveEnv, timeoutMs: 180_000 },
         );
     tokens = (done.inputTokens ?? 0) + (done.outputTokens ?? 0);
     text = String(done.text ?? "");
@@ -455,17 +465,23 @@ async function help(slotId, { api, box, env, settings, request, solve, onProgres
  * is set to and still may. Asking the relay with ready=1 is also what tells askers a helper is
  * there, so it is only done when this device would really take the work.
  */
-async function autoOnce({ api, env, settings, busy = () => false, helpOne, skip = () => false }) {
+async function autoOnce({ api, env, settings, busy = () => false, helpOne, now = Date.now, skip = () => false }) {
   const s = settings.get();
   if (!s.auto || !s.joined) return { did: "off" };
   // Helping is for people signed in with GitHub; the switch waits until they are.
   if (!s.account) return { did: "sign in" };
   if (busy()) return { did: "busy" };
-  if (!Object.keys(donatedEnv(env, s.donate)).length) return { did: "no keys" };
+  const donated = donatedEnv(env, s.donate);
+  if (!Object.keys(donated).length) return { did: "no keys" };
   if (s.usedToday >= s.dailyCap) return { did: "cap" };
   const { slots } = await api("GET", "/v1/open?ready=1");
   // skip: requests this device already tried and could not send an answer for.
-  const next = slots.find((slot) => !skip(slot.slotId));
+  const available = slots.filter((slot) => !skip(slot.slotId));
+  // The relay lists oldest first. After one polling interval, age wins over preference.
+  const cutoff = now() - 20_000;
+  const next = available.find((slot) => slot.postedAt <= cutoff)
+    ?? available.find((slot) => donated[DONATABLE[slot.preferredHost]])
+    ?? available.find((slot) => !slot.preferredHost);
   if (!next) return { did: "none" };
   const r = await helpOne(next.slotId, next.preview);
   return { did: "helped", tokens: r.tokens };

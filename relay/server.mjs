@@ -150,7 +150,10 @@ export function createRelay({
     // An answer can be rated for a month; after that only the counts remain.
     q(`DELETE FROM answers WHERE created<?`).run(t - RATE_WINDOW_MS);
   }
+  // A preference expires with its job. A restart simply restores normal matching.
+  const preferences = new Map();
   function dropJob(id) {
+    preferences.delete(id);
     q(`DELETE FROM slots WHERE job=?`).run(id);
     q(`DELETE FROM jobs WHERE id=?`).run(id);
   }
@@ -348,9 +351,13 @@ export function createRelay({
         preview = body.preview;
       }
       if (q(`SELECT COUNT(*) AS n FROM jobs WHERE owner=?`).get(id).n >= 3) throw fail(429, "too many jobs");
+      const host = body.preferredHost;
+      if (host !== undefined && (!preview || !["nvidia", "google", "groq", "openrouter"].includes(host)))
+        throw fail(400, "preferredHost");
       const job = randomUUID();
       // anonymous: a signed-in asker who does not want their name on this request.
       q(`INSERT INTO jobs (id, owner, job_key, created, seen, preview, anonymous) VALUES (?, ?, ?, ?, ?, ?, ?)`).run(job, id, jobKey, now(), now(), preview, body.anonymous === true ? 1 : 0);
+      if (host) preferences.set(job, host);
       const slots = [];
       tasks.forEach((size, task) => {
         for (let copy = 0; copy < copies; copy++) {
@@ -397,13 +404,13 @@ export function createRelay({
       if (flag === "?watch=1") watching.set(id, now());
       // Never offer your own work, or a second copy of a task you already took.
       return {
-        slots: q(`SELECT slots.id, slots.size, slots.updated, jobs.preview, jobs.avoid, jobs.owner, jobs.anonymous FROM slots JOIN jobs ON jobs.id=slots.job
+        slots: q(`SELECT slots.id, slots.job, slots.size, slots.updated, jobs.preview, jobs.avoid, jobs.owner, jobs.anonymous FROM slots JOIN jobs ON jobs.id=slots.job
           WHERE slots.state='open' AND jobs.owner<>? AND jobs.seen>=?
           AND NOT EXISTS (SELECT 1 FROM slots o WHERE o.job=slots.job AND o.task=slots.task AND o.helper=?)
           ORDER BY slots.updated LIMIT 50`).all(id, now() - POSTER_GONE_MS, id)
           // Not a request from another device of the same person either.
           .filter((s) => !avoided(s).includes(id) && ledger(s.owner) !== ledger(id))
-          .map((s) => ({ slotId: s.id, size: s.size, postedAt: s.updated, preview: s.preview ?? undefined, by: s.anonymous ? undefined : nameOf(s.owner) })),
+          .map((s) => ({ slotId: s.id, size: s.size, postedAt: s.updated, preferredHost: preferences.get(s.job), preview: s.preview ?? undefined, by: s.anonymous ? undefined : nameOf(s.owner) })),
       };
     }],
     ["POST", /^\/v1\/slots\/([\w-]+)\/claim$/, (id, body, [slot]) => {
@@ -423,7 +430,7 @@ export function createRelay({
       const s = slotOf(slot);
       if (s.helper !== id) throw fail(404, "no slot");
       if (s.state !== "sent") return { state: s.state };
-      return { state: "sent", sealed: JSON.parse(s.sealed_task), jobKey: s.job_key };
+      return { state: "sent", preferredHost: preferences.get(s.job), sealed: JSON.parse(s.sealed_task), jobKey: s.job_key };
     }],
     ["POST", /^\/v1\/slots\/([\w-]+)\/result$/, (id, body, [slot]) => {
       const s = slotOf(slot);

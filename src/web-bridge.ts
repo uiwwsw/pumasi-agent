@@ -419,6 +419,8 @@ function webPumasi(parts: { runCode: typeof runCode; workerStats: unknown }): No
             }),
           onProgress: (e: { state: "waiting" | "working" | "reviewing" | "local"; tries: number }) =>
             askListeners.forEach((fn) => fn({ state: e.state, tries: e.tries })),
+          preferredHost: options?.preferredHost,
+          acceptMs: options?.waitLonger === true ? 180000 : 45000,
         });
         return {
           text: redaction.redact(r.text, env(), { patterns: false }),
