@@ -723,6 +723,8 @@ else
           onProgress: (e) =>
             event.sender.isDestroyed() ||
             event.sender.send("aurora:pumasi-ask-progress", { state: e.state, tries: e.tries }),
+          preferredHost: options?.preferredHost,
+          acceptMs: options?.waitLonger === true ? 180000 : 45000,
         });
         return { text: scrub(r.text, env), local: r.local === true, checked: r.review.checked === true, recomputed: r.review.recomputed === true, tries: r.tries, slot: r.slot, by: typeof r.by === "string" ? r.by.slice(0, 60) : undefined };
       } catch (error) {

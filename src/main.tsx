@@ -366,6 +366,8 @@ function App() {
     /** Signed in, and chose to post this one without their name. */
     anonymous?: boolean;
     fallback?: boolean;
+    preferredHost?: string;
+    waitLonger?: boolean;
     waiting: boolean;
     stage?: "waiting" | "working" | "reviewing" | "local";
     tries?: number;
@@ -1287,7 +1289,12 @@ function App() {
       setHelp((h) => (h?.waiting ? { ...h, stage: e.state, tries: e.tries } : h));
     });
     try {
-      const r = await bridge.ask(request, { anonymous: help.anonymous === true, fallback: help.fallback === true });
+      const r = await bridge.ask(request, {
+        anonymous: help.anonymous === true,
+        fallback: help.fallback === true,
+        preferredHost: help.preferredHost,
+        waitLonger: help.waitLonger === true,
+      });
       if (cancelledHelp.current) return;
       if (r.local) {
         appendAnswer({
@@ -2007,11 +2014,34 @@ function App() {
                     </>
                   )}
                   {help && !help.blocked && !help.needLogin && !help.writing && (
-                    <label className="small-copy">
-                      <input type="checkbox" checked={!!help.fallback}
-                        onChange={(e) => setHelp({ ...help, fallback: e.target.checked })} />
-                      {t("45초 안에 수락한 사람이 없으면 공개한 요청만 내 무료 모델로 보내기")}
-                    </label>
+                    <>
+                      <label className="small-copy">
+                        <input type="checkbox" checked={!!help.fallback}
+                          onChange={(e) => setHelp({ ...help, fallback: e.target.checked })} />
+                        {help.waitLonger
+                          ? t("3분 안에 수락한 사람이 없으면 공개한 요청만 내 무료 모델로 보내기")
+                          : t("45초 안에 수락한 사람이 없으면 공개한 요청만 내 무료 모델로 보내기")}
+                      </label>
+                      <label className="small-copy">
+                        <select
+                          aria-label={t("선호 무료 제공자")}
+                          value={help.preferredHost ?? ""}
+                          onChange={(e) => setHelp({ ...help, preferredHost: e.target.value || undefined })}
+                        >
+                          <option value="">{t("자동 (기본)")}</option>
+                          <option value="nvidia">{t("NVIDIA")}</option>
+                          <option value="groq">{t("Groq")}</option>
+                          <option value="google">{t("Google")}</option>
+                          <option value="openrouter">{t("OpenRouter")}</option>
+                        </select>
+                        {t("선택한 제공자 이름은 공개됩니다. 해당 키를 빌려줄 앱이 없으면 다른 제공자가 답할 수 있습니다.")}
+                      </label>
+                      <label className="small-copy">
+                        <input type="checkbox" checked={!!help.waitLonger}
+                          onChange={(e) => setHelp({ ...help, waitLonger: e.target.checked })} />
+                        {t("3분까지 기다리기 (기본 45초)")}
+                      </label>
+                    </>
                   )}
                   {helpStats.attempts > 0 && (
                     <p className="small-copy">

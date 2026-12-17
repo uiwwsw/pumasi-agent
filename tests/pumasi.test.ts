@@ -372,8 +372,8 @@ test("ask for help: one question goes out, a helper's whole app answers it, the 
     const helper = device(r.url);
     await asker.api("POST", "/v1/join", { invite: "hello" });
     await helper.api("POST", "/v1/join", { invite: "hello" });
-    helper.settings.update({ donate: { nvidia: true } });
-    const env = { NVIDIA_API_KEY: FAKE_KEY, OPENAI_API_KEY: "paid-key-should-not-be-used" };
+    helper.settings.update({ donate: { nvidia: true, groq: true } });
+    const env = { NVIDIA_API_KEY: FAKE_KEY, GROQ_API_KEY: "other", OPENAI_API_KEY: "paid-key-should-not-be-used" };
     const solved: any[] = [];
     // The helper's app solves with its own way of working, given only the donated key.
     const solve = async (text: string, o: any) => {
@@ -386,13 +386,14 @@ test("ask for help: one question goes out, a helper's whole app answers it, the 
     const helping = (async () => {
       for (let i = 0; i < 40; i++) {
         const { slots } = await helper.api("GET", "/v1/open");
+        if (slots.length) assert.equal(slots[0].preferredHost, "nvidia");
         if (slots.length) return pumasi.help(slots[0].slotId, { api: helper.api, env, settings: helper.settings, request: never, solve, sleep });
         await sleep(50);
       }
       throw new Error("no slot appeared");
     })();
     const seen: any[] = [];
-    const answer = await pumasi.ask("  17 곱하기 23은?  ", { api: asker.api, sleep: (ms: number) => sleep(Math.min(ms, 50)), onProgress: (e: any) => seen.push(e) });
+    const answer = await pumasi.ask("  17 곱하기 23은?  ", { preferredHost: "nvidia", api: asker.api, sleep: (ms: number) => sleep(Math.min(ms, 50)), onProgress: (e: any) => seen.push(e) });
     const helped = await helping;
     assert.deepEqual({ ...helped, slot: undefined }, { tokens: 100, slot: undefined });
     assert.match(helped.slot, /^[\w-]{8,64}$/);
@@ -953,4 +954,26 @@ test("only an unanswered offer can use the optional fallback", async () => {
   const result = await scriptedAsk("open", { fallback });
   assert.equal(result.local, true);
   assert.equal(result.text, "local answer");
+});
+
+test("preferredHost: invalid values are rejected", async () => {
+  const r = await startRelay();
+  try {
+    const asker = device(r.url);
+    await asker.api("POST", "/v1/join", { invite: "hello" });
+    const keys = pumasi.boxKeys();
+    await assert.rejects(
+      asker.api("POST", "/v1/jobs", { copies: 1, tasks: [10], jobKey: keys.publicRaw, preview: "test", preferredHost: "invalid" }),
+      (e: any) => e.code === "preferredHost"
+    );
+    await assert.rejects(
+      asker.api("POST", "/v1/jobs", { copies: 1, tasks: [10], jobKey: keys.publicRaw, preview: "test", preferredHost: 123 }),
+      (e: any) => e.code === "preferredHost"
+    );
+    // Valid values work
+    const job = await asker.api("POST", "/v1/jobs", { copies: 1, tasks: [10], jobKey: keys.publicRaw, preview: "test", preferredHost: "groq" });
+    assert.ok(job.jobId);
+  } finally {
+    await r.close();
+  }
 });
