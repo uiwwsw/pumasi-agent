@@ -12,7 +12,7 @@ const download = "https://yatko.app/uiwwsw/pumasi-agent";
 const release = "https://github.com/uiwwsw/pumasi-agent/releases";
 const repo = "https://github.com/uiwwsw/pumasi-agent";
 const verification =
-  '<meta name="google-site-verification" content="b7vKjUgQjabMbz1oYHEAqD3DvJJexV7WSpJPxTTTs_c"><meta name="naver-site-verification" content="5ffb0ec5bd027c7691da31041883a09b2fb98892">';
+  '<meta name="google-site-verification" content="b7vKjUgQjabMbz1oYHEAqD3DvJJexV7WSpJPxTTTs_c"><meta name="naver-site-verification" content="de305eba3a284d69e4821d4e208a7b391cbc6bed"><meta name="naver-site-verification" content="5ffb0ec5bd027c7691da31041883a09b2fb98892">';
 const translations = {
   "ko": {
     "title": "푸마시 에이전트 (Pumasi Agent) — 막히면 서로 돕고, 평소에는 무료 AI를 이어 쓰는 앱",
