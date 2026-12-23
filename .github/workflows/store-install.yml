@@ -1,0 +1,53 @@
+name: Store installer verification
+run-name: Store QA ${{ inputs.build_run }} ${{ inputs.sha256 }}
+on:
+  workflow_dispatch:
+    inputs:
+      build_run:
+        description: Successful Windows package run on main
+        type: string
+        required: true
+      sha256:
+        description: SHA256 of the unsigned submission
+        type: string
+        required: true
+permissions:
+  actions: read
+  contents: read
+jobs:
+  install:
+    if: github.repository == 'uiwwsw/pumasi-agent' && github.ref == 'refs/heads/main'
+    runs-on: windows-2025
+    timeout-minutes: 15
+    env:
+      BUILD_ID: ${{ inputs.build_run }}
+      EXPECTED: ${{ inputs.sha256 }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Check source and download Store artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          if ($env:BUILD_ID -notmatch '^[1-9][0-9]{0,19}$' -or $env:EXPECTED -cnotmatch '^[a-f0-9]{64}$') { throw 'Invalid request' }
+          $run = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$env:BUILD_ID" | ConvertFrom-Json
+          if ($LASTEXITCODE -or $run.conclusion -cne 'success' -or $run.event -cne 'workflow_dispatch' -or
+              $run.head_repository.full_name -cne $env:GITHUB_REPOSITORY -or $run.head_branch -cne 'main' -or
+              $run.path -cne '.github/workflows/windows-package.yml') { throw 'Wrong build' }
+          git merge-base --is-ancestor $run.head_sha $env:GITHUB_SHA
+          if ($LASTEXITCODE) { throw 'Unknown build revision' }
+          git diff --quiet $run.head_sha $env:GITHUB_SHA -- . ':(exclude).github/workflows/store-install.yml' ':(exclude).github/scripts/store-install.ps1'
+          if ($LASTEXITCODE) { throw 'Build source changed' }
+          gh run download $env:BUILD_ID --repo $env:GITHUB_REPOSITORY -n microsoft-store-submission -D "$env:RUNNER_TEMP\submission"
+          if ($LASTEXITCODE) { throw 'Missing Store package' }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Install and launch the Store package
+        shell: powershell
+        run: .\.github\scripts\store-install.ps1
