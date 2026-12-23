@@ -22,7 +22,7 @@
     "problem": "AI에게 물어도 안 풀리는 문제가 있다",
     "notes": [
       "요청은 공개 글이고, 답은 내 기기에서만 열리게 암호화된다.",
-      "macOS, Windows 앱과 웹에서 쓰는 개발자 미리보기다."
+      "웹에서 바로 쓰거나 GitHub Releases에서 Windows·macOS 설치 파일을 받을 수 있다."
     ],
     "applicationCategory": "DeveloperApplication",
     "motion": "help"

@@ -6,6 +6,7 @@ artifacts/
 !.env.example
 .DS_Store
 distribution/
+build/appx/
 release-assets/
 .vercel/
 
