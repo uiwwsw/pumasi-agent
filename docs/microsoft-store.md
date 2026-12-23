@@ -13,3 +13,5 @@ The desktop [privacy information](privacy.md) documents local storage, provider 
 The workflow does not read signing secrets or publish a Store submission automatically. Store builds disable the GitHub updater: Microsoft Store manages their updates. Direct-download NSIS installers retain the GitHub update channel and may show SmartScreen warnings when unsigned or without sufficient reputation.
 
 For a local Windows build, set `STORE_IDENTITY_NAME`, `STORE_PUBLISHER` and `STORE_PUBLISHER_DISPLAY_NAME` to the assigned public identity metadata, run `npm run build`, and then `node scripts/package-store.mjs`. Generated configuration and artifacts remain under ignored `distribution/`.
+
+The Store build renders the six Windows logos and tiles from `build/icon.svg` into the ignored `build/appx/` directory. The EXE icon setting alone leaves electron-builder's sample tiles in the APPX. Packaging fails if the manifest omits a logo or the packaged PNG differs from the rendered file. On Windows, check the installed app in Start and the pinned tile before submitting a replacement package.

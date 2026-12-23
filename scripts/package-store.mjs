@@ -2,6 +2,8 @@ import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { writeStoreIcons } from "./store-icons.mjs";
+import { verifyStoreIcons } from "./verify-store-icons.mjs";
 
 const require = createRequire(import.meta.url);
 if (process.platform !== "win32")
@@ -33,6 +35,8 @@ const config = {
   extraMetadata: { auroraDistribution: "store" },
 };
 const configPath = "distribution/store-builder.json";
+// The APPX target looks in build/appx, independently of win.icon.
+const icons = await writeStoreIcons("build/appx");
 mkdirSync("distribution", { recursive: true });
 writeFileSync(configPath, JSON.stringify(config, null, 2));
 const env = { ...process.env, CSC_IDENTITY_AUTO_DISCOVERY: "false" };
@@ -58,6 +62,12 @@ const result = spawnSync(
 );
 if (result.error) throw result.error;
 if (result.status !== 0) process.exit(result.status ?? 1);
+const { version } = require("../package.json");
+await verifyStoreIcons(
+  `distribution/store/Pumasi-Agent-${version}-store-x64.appx`,
+  "build/appx",
+  icons,
+);
 console.log(
   "Unsigned Store submission package built. It is not a signed public installer; submit it to Microsoft Store for certification and signing.",
 );

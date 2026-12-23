@@ -1,6 +1,6 @@
 {
   "name": "pumasi-agent-desktop",
-  "version": "0.2.10",
+  "version": "0.2.11",
   "private": true,
   "type": "module",
   "description": "Pumasi Agent: a desktop app where several free AI models work together, vote on the answer and stop as soon as the result is settled.",
@@ -45,6 +45,7 @@
     "prettier": "^3.9.10",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
+    "unzipper": "^0.12.5",
     "vite": "^8.3.4"
   },
   "license": "MIT",
