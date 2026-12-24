@@ -7,6 +7,11 @@ services:
     build: .
     container_name: pumasi-relay
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     env_file: .env
     environment:
       # Anyone may join without an invite; new ids are limited per address and per day.
