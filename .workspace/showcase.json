@@ -7,7 +7,7 @@
   "symbol": "✦",
   "color": "#c0cfa5",
   "summary": "막히면 서로 돕습니다. 평소에는 무료 AI를 이어 씁니다",
-  "description": "막힌 질문을 사용자끼리 나눠 맡아 푸는 무료 AI 앱. macOS와 Windows 앱, 웹에서 쓰는 개발자 미리보기다. 도움 요청이 실패하면 같은 질문으로 다시 요청할 수 있다.",
+  "description": "막힌 질문을 사용자끼리 나눠 맡아 푸는 무료 AI 앱. macOS·Linux·Windows 앱, 웹에서 쓰는 개발자 미리보기다. 도움 요청이 실패하면 같은 질문으로 다시 요청할 수 있다.",
   "features": [
     "막힌 질문을 푸마시로 올려 남에게 맡기기",
     "남의 요청을 내 무료 모델로 풀어 주기",
@@ -22,7 +22,7 @@
     "problem": "AI에게 물어도 안 풀리는 문제가 있다",
     "notes": [
       "요청은 공개 글이고, 답은 내 기기에서만 열리게 암호화된다.",
-      "웹에서 바로 쓰거나 GitHub Releases에서 Windows·macOS 설치 파일을 받을 수 있다."
+      "앱 받기를 누르면 Windows는 Microsoft Store로, Mac과 Linux는 GitHub Releases로 이동한다."
     ],
     "applicationCategory": "DeveloperApplication",
     "motion": "help"
@@ -34,7 +34,7 @@
     },
     {
       "platform": "package",
-      "url": "https://github.com/uiwwsw/pumasi-agent/releases/latest"
+      "url": "https://pumasi-agent.vercel.app/download"
     },
     {
       "platform": "source",

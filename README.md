@@ -9,7 +9,7 @@
 <p>
 <a href="https://github.com/uiwwsw/pumasi-agent/releases"><img alt="release" src="https://img.shields.io/github/v/release/uiwwsw/pumasi-agent?include_prereleases&style=flat-square&label=release"></a>
 <a href="https://github.com/uiwwsw/pumasi-agent/actions/workflows/check.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/uiwwsw/pumasi-agent/check.yml?branch=main&style=flat-square&label=CI"></a>
-<img alt="platform" src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows-607b64?style=flat-square">
+<img alt="platform" src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-607b64?style=flat-square">
 <img alt="Electron" src="https://img.shields.io/badge/Electron-44-47848F?style=flat-square&logo=electron&logoColor=white">
 <img alt="providers" src="https://img.shields.io/badge/providers-OpenAI%20%7C%20Anthropic%20%7C%20Gemini%20%7C%20Ollama-555?style=flat-square">
 <img alt="status" src="https://img.shields.io/badge/status-developer%20preview-orange?style=flat-square">
@@ -71,7 +71,7 @@ What the app has today: another user's app answers one whole question. Not built
 - HTML and SVG code in an answer can be shown drawn (scripts are not run); tables copy in a form a spreadsheet takes
 - Formulas are drawn as formulas, checklists as checklists
 - Code mode: for each folder you choose first whether to be asked before each change or to have changes saved without asking
-- English and Korean interface; signed and notarized for macOS, installer for Windows, automatic updates
+- English and Korean interface; signed and notarized for macOS, Microsoft Store for Windows, Linux archives
 - Update channels: Stable, Beta and Alpha (Help → Update channel)
 - The version you are running is at the bottom of Settings
 
@@ -99,11 +99,11 @@ Only what a measurement supports goes in. Taken out so far: a team mode where a 
 
 **On the web:** [pumasi-agent.vercel.app/app](https://pumasi-agent.vercel.app/app/). Chat and the three depths, with your own keys. Keys are stored in that browser only and your questions go from the browser straight to each provider, never through our server. NVIDIA blocks calls from web pages, so on the web the Nemotron models run through an OpenRouter key. On the web Pumasi mode can ask, and can help by accepting a request when it appears; code mode reads and edits files in a folder you pick, in Chrome and Edge. Helping automatically with the window closed, and running commands in code mode, need the desktop app.
 
-**Desktop (macOS, Windows):** [yatko.app/uiwwsw/pumasi-agent](https://yatko.app/uiwwsw/pumasi-agent) picks the installer for your computer from the latest release. Every version and file is on the [releases page](https://github.com/uiwwsw/pumasi-agent/releases).
+[Download Pumasi Agent](https://pumasi-agent.vercel.app/download) for Windows, macOS or Linux.
 
-Beta builds, with new features first, are on the [releases page](https://github.com/uiwwsw/pumasi-agent/releases). An installed app can switch under Help → Update channel.
+Windows uses the Microsoft Store. If the listing is unavailable, use the web app. On macOS, choose a release channel under Help. On Linux, download and extract a new tar.gz from [GitHub Releases](https://github.com/uiwwsw/pumasi-agent/releases) to update.
 
-The Windows installer is not signed with a developer certificate, so SmartScreen may warn. Setting up keys, the modes, giving and getting help, data handling and running from source: see the [guide](docs/guide.en.md).
+Setting up keys, the modes, giving and getting help, data handling and running from source: see the [guide](docs/guide.en.md).
 
 ## License
 

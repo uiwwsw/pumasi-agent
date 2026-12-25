@@ -91,7 +91,7 @@ API keys are handled only in Electron's main process and never passed to the win
 
 ## Updates
 
-Windows checks at startup and every six hours, downloads in the background and offers a restart. **Help → 업데이트 확인…** (Check for updates) checks manually. macOS automatic updates are enabled only in Developer ID signed builds. Version 0.1.1 and earlier, and older ad-hoc signed builds, must be replaced once with a new installer. A real update from one version to the next has not been verified yet.
+Install and update Windows builds through the Microsoft Store. Users of the old EXE need to install the Store app once. Signed macOS builds update automatically from GitHub Releases. On Linux, extract the new tar.gz and run pumasi-agent.
 
 ## Run from source
 

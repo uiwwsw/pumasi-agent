@@ -5,13 +5,24 @@ import { writeFileSync, readFileSync } from "node:fs";
 import { macSigning } from "./mac-signing.mjs";
 const require = createRequire(import.meta.url);
 const env = { ...process.env };
+const linux =
+  process.argv.includes("--linux") ||
+  (process.platform === "linux" &&
+    !process.argv.includes("--mac") &&
+    !process.argv.includes("--win"));
 const mac =
-  process.argv.includes("--mac") ||
-  (process.platform === "darwin" && !process.argv.includes("--win"));
-env.CSC_LINK = (mac ? env.MAC_CSC_LINK : env.WIN_CSC_LINK) || env.CSC_LINK;
-env.CSC_KEY_PASSWORD =
-  (mac ? env.MAC_CSC_KEY_PASSWORD : env.WIN_CSC_KEY_PASSWORD) ||
-  env.CSC_KEY_PASSWORD;
+  !linux &&
+  (process.argv.includes("--mac") ||
+    (process.platform === "darwin" && !process.argv.includes("--win")));
+if (!linux) {
+  env.CSC_LINK = (mac ? env.MAC_CSC_LINK : env.WIN_CSC_LINK) || env.CSC_LINK;
+  env.CSC_KEY_PASSWORD =
+    (mac ? env.MAC_CSC_KEY_PASSWORD : env.WIN_CSC_KEY_PASSWORD) ||
+    env.CSC_KEY_PASSWORD;
+} else {
+  delete env.CSC_LINK;
+  delete env.CSC_KEY_PASSWORD;
+}
 const signing = mac ? macSigning(env) : { signed: false, overrides: [] };
 const signedMac = signing.signed;
 const overrides = [...signing.overrides];
@@ -43,11 +54,15 @@ if (result.status === 0) {
     : process.argv.includes("--x64")
       ? "x64"
       : process.arch;
+  const output =
+    process.argv
+      .find((arg) => arg.startsWith("-c.directories.output="))
+      ?.slice("-c.directories.output=".length) || `distribution/${pkg.version}`;
   writeFileSync(
-    `distribution/${pkg.version}/build-info-${mac ? "mac" : "win"}-${arch}.json`,
+    `${output}/build-info-${linux ? "linux" : mac ? "mac" : "win"}-${arch}.json`,
     JSON.stringify({
       version: pkg.version,
-      platform: mac ? "mac" : "win",
+      platform: linux ? "linux" : mac ? "mac" : "win",
       arch,
       developerSigned: mac ? signedMac : !!env.CSC_LINK,
       notarized: signedMac,

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.12
+
+- Windows 설치와 업데이트는 Microsoft Store에서 제공합니다. 이전 EXE 설치자는 Store에서 한 번 다시 설치해 주세요.
+- GitHub Releases에 Linux x64·ARM64 압축 파일을 추가했습니다. macOS는 기존 서명·공증 및 자동 업데이트를 유지합니다.
+
 ## 0.2.11
 
 - Microsoft Store용 Windows 패키지의 시작 메뉴 아이콘과 타일에 푸마시 로고를 적용했습니다.
