@@ -7,32 +7,7 @@ concurrency:
   group: desktop-release-${{ github.ref }}
   cancel-in-progress: false
 jobs:
-  prepare:
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    outputs:
-      release: ${{ steps.release.outputs.release }}
-      tag: ${{ steps.release.outputs.tag }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "24"
-          cache: npm
-      - run: npm ci
-      - run: npm test
-      - run: npm run build
-      - id: release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: node scripts/prepare-release.mjs
   package:
-    needs: prepare
-    if: needs.prepare.outputs.release == 'true' || github.event_name == 'workflow_dispatch'
-
     strategy:
       fail-fast: false
       matrix:
@@ -43,9 +18,12 @@ jobs:
           - os: macos-15-intel
             platform: mac
             arch: x64
-          - os: windows-latest
-            platform: win
+          - os: ubuntu-latest
+            platform: linux
             arch: x64
+          - os: ubuntu-24.04-arm
+            platform: linux
+            arch: arm64
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -61,12 +39,17 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run test:desktop
+        if: runner.os == 'macOS'
+      - run: xvfb-run -a npm run test:desktop
+        if: runner.os == 'Linux'
+      - name: Package Linux archive
+        if: runner.os == 'Linux'
+        run: npm run package -- --linux --${{ matrix.arch }}
       - name: Package installer
+        if: runner.os == 'macOS'
         env:
           MAC_CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
           MAC_CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
-          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
-          WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
@@ -84,24 +67,22 @@ jobs:
           trap 'hdiutil detach "$MOUNT"' EXIT
           ditto "$MOUNT/Pumasi Agent.app" "$RUNNER_TEMP/aurora-installed/Pumasi Agent.app"
           node scripts/package-smoke.mjs "$RUNNER_TEMP/aurora-installed/Pumasi Agent.app/Contents/MacOS/Pumasi Agent"
-      - name: Install and launch Windows EXE
-        if: runner.os == 'Windows'
-        shell: pwsh
+      - name: Check Linux archive
+        if: runner.os == 'Linux'
+        shell: bash
         run: |
-          $version = node -p 'require("./package.json").version'
-          $installer = Get-Item "distribution/$version/Pumasi-Agent-$version-windows-x64.exe"
-          $target = Join-Path $env:RUNNER_TEMP 'AIPumasiInstalled'
-          $process = Start-Process -FilePath $installer.FullName -ArgumentList '/S', "/D=$target" -Wait -PassThru
-          if ($process.ExitCode -ne 0) { throw "Installer failed: $($process.ExitCode)" }
-          node scripts/package-smoke.mjs "$target/Pumasi Agent.exe"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          version=$(node -p 'require("./package.json").version')
+          base="Pumasi-Agent-$version-linux-${{ matrix.arch }}"
+          tar -xzf "distribution/$version/$base.tar.gz" -C "$RUNNER_TEMP"
+          node scripts/check-packaged-notice.mjs "$RUNNER_TEMP/$base/resources/app.asar"
+          xvfb-run -a node scripts/package-smoke.mjs "$RUNNER_TEMP/$base/pumasi-agent"
       - uses: actions/upload-artifact@v4
         with:
           name: installers-${{ matrix.platform }}-${{ matrix.arch }}
           path: |
             distribution/*/Pumasi-Agent-*.dmg
             distribution/*/Pumasi-Agent-*.zip
-            distribution/*/Pumasi-Agent-*.exe
+            distribution/*/Pumasi-Agent-*.tar.gz
             distribution/*/*.blockmap
             distribution/*/latest*.yml
             distribution/*/build-info-*.json
@@ -114,25 +95,3 @@ jobs:
           path: artifacts/*.png
           if-no-files-found: ignore
           retention-days: 7
-  publish:
-    needs: [prepare, package]
-    if: needs.prepare.outputs.release == 'true'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "24"
-      - run: npm ci --ignore-scripts
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: installers-*
-          merge-multiple: false
-          path: release-assets
-      - name: Publish verified installers
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
-        run: node scripts/publish-release.mjs

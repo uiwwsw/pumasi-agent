@@ -7,7 +7,7 @@ import { t } from "./i18n";
 
 const INSTALL_KEY = "aurora.nudge.install";
 const LOGIN_KEY = "aurora.nudge.login";
-const DOWNLOAD = "https://yatko.app/uiwwsw/pumasi-agent";
+const DOWNLOAD = "/download";
 const seen = (key: string) => {
   try {
     return localStorage.getItem(key) === "1";

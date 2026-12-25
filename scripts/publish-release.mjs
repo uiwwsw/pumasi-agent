@@ -20,7 +20,8 @@ const expected = [
   `Pumasi-Agent-${pkg.version}-mac-arm64.zip`,
   `Pumasi-Agent-${pkg.version}-mac-x64.dmg`,
   `Pumasi-Agent-${pkg.version}-mac-x64.zip`,
-  `Pumasi-Agent-${pkg.version}-windows-x64.exe`,
+  `Pumasi-Agent-${pkg.version}-linux-x64.tar.gz`,
+  `Pumasi-Agent-${pkg.version}-linux-arm64.tar.gz`,
 ];
 const discovered = await readdir(directory, { recursive: true });
 // Rechecking generated output must use the original runner artifacts, rather
@@ -63,7 +64,7 @@ for (const name of expected) {
 }
 // Preserve both macOS architectures; parallel runners each produce latest-mac.yml.
 const macFeeds = [];
-const windowsFeeds = [];
+
 for (const name of names) {
   const base = path.basename(name);
   if (/^build-info-.*\.json$/.test(base)) {
@@ -72,13 +73,13 @@ for (const name of names) {
       throw new Error("Build info version mismatch");
     manifest.signing[`${info.platform}-${info.arch}`] = info;
   }
-  if (base === "latest-mac.yml" || base === "latest.yml") {
+  if (base === "latest-mac.yml") {
     const feed = yaml.load(await readFile(path.join(directory, name), "utf8"));
     if (feed.version !== pkg.version || !Array.isArray(feed.files))
       throw new Error("Update metadata version mismatch");
     for (const file of feed.files) {
       const decoded = decodeURIComponent(file.url);
-      if (!expected.includes(decoded))
+      if (!expected.includes(decoded) || !decoded.includes("-mac-"))
         throw new Error(`Unexpected update file: ${decoded}`);
       const bytes = await readFile(path.join(directory, decoded));
       if (
@@ -87,20 +88,18 @@ for (const name of names) {
       )
         throw new Error(`Update checksum mismatch: ${decoded}`);
     }
-    (base === "latest-mac.yml" ? macFeeds : windowsFeeds).push(feed);
+    macFeeds.push(feed);
   }
 }
-for (const key of ["mac-arm64", "mac-x64", "win-x64"])
+for (const key of ["mac-arm64", "mac-x64", "linux-x64", "linux-arm64"])
   if (!manifest.signing[key]) throw new Error(`Missing signing report: ${key}`);
-if (macFeeds.length !== 2 || windowsFeeds.length !== 1)
-  throw new Error("Missing platform update feeds");
+if (macFeeds.length !== 2) throw new Error("Missing platform update feeds");
 const merged = { ...macFeeds[0], files: macFeeds.flatMap((f) => f.files) };
 for (const arch of ["arm64", "x64"])
   if (!merged.files.some((f) => f.url.includes(`mac-${arch}.zip`)))
     throw new Error(`Missing macOS ZIP: ${arch}`);
 await writeFile(path.join(directory, "latest-mac.yml"), yaml.dump(merged));
-await writeFile(path.join(directory, "latest.yml"), yaml.dump(windowsFeeds[0]));
-const updateAssets = ["latest-mac.yml", "latest.yml"];
+const updateAssets = ["latest-mac.yml"];
 for (const name of names.filter((n) => n.endsWith(".blockmap"))) {
   const base = path.basename(name);
   if (!expected.includes(base.replace(/\.blockmap$/, "")))
@@ -130,13 +129,28 @@ await writeFile(
 const signedMac = ["mac-arm64", "mac-x64"].every(
   (k) => manifest.signing[k].developerSigned && manifest.signing[k].notarized,
 );
-const signedWin = manifest.signing["win-x64"].developerSigned;
 if (!signedMac)
   throw new Error(
     "Public releases require both macOS architectures to be signed and notarized.",
   );
-const signingNote = `macOS: ${signedMac ? "Developer ID 서명·공증 완료" : "ad-hoc 서명, Developer ID 서명·공증 없음"}. Windows: ${signedWin ? "인증서 서명 적용" : "개발자 인증서 서명 없음"}.`;
-const notes = `Pumasi Agent ${pkg.version} 개발 프리뷰입니다. Node.js 설치 없이 사용할 수 있는 macOS·Windows 설치 파일을 제공합니다.\n\n| 운영체제 | 다운로드 |\n| --- | --- |\n| macOS · Apple Silicon | [DMG](${manifest.assets[0].url}) |\n| macOS · Intel | [DMG](${manifest.assets[2].url}) |\n| Windows · x64 | [EXE 설치 파일](${manifest.assets[4].url}) |\n\nmacOS는 DMG를 열어 Pumasi Agent를 Applications 폴더로 옮깁니다. Windows는 EXE 설치 프로그램을 실행합니다.\n\n**서명 상태:** ${signingNote} 운영체제의 보안 확인 또는 실행 제한이 나타날 수 있습니다.\n\n쓰려면 API 키가 하나 필요합니다. 무료 키로도 됩니다. Windows는 새 버전을 자동 다운로드하고 정상 종료 시 설치합니다. macOS 자동 업데이트는 Developer ID 서명 버전에서 지원합니다. 기존 0.1.1 이하 버전은 새 설치 파일로 한 번 교체해야 합니다.\n\n체크섬은 SHA256SUMS.txt, 파일 목록과 서명 상태는 release-manifest.json을 참고하세요.\n\n[README](https://github.com/${repo}#readme) · [변경 기록](https://github.com/${repo}/blob/${tag}/CHANGELOG.md)\n`;
+const notes = `Pumasi Agent ${pkg.version}
+
+| 운영체제 | 다운로드 |
+| --- | --- |
+| macOS · Apple Silicon | [DMG](${manifest.assets[0].url}) |
+| macOS · Intel | [DMG](${manifest.assets[2].url}) |
+| Linux · x64 | [tar.gz](${manifest.assets[4].url}) |
+| Linux · ARM64 | [tar.gz](${manifest.assets[5].url}) |
+| Windows | [Microsoft Store](https://apps.microsoft.com/detail/9N87V24TLQ9M) |
+
+macOS는 Developer ID 서명과 Apple 공증을 거쳤습니다. DMG를 열어 앱을 응용 프로그램 폴더로 옮기세요. 자동 업데이트를 지원합니다.
+Linux는 압축을 풀고 pumasi-agent를 실행하세요. 새 버전은 이 페이지에서 다시 받으세요.
+Windows는 Microsoft Store에서 설치하고 업데이트하세요. 기존 EXE 사용자는 Store에서 한 번 다시 설치해야 합니다.
+
+파일별 체크섬은 SHA256SUMS.txt에 있습니다.
+
+[README](https://github.com/${repo}#readme) · [변경 기록](https://github.com/${repo}/blob/${tag}/CHANGELOG.md)
+`;
 await writeFile(path.join(directory, "release-notes.md"), notes);
 if (process.argv.includes("--verify-only")) {
   console.log(
@@ -197,6 +211,33 @@ gh([
   path.join(directory, "release-manifest.json"),
   "--clobber",
 ]);
+const uploaded = JSON.parse(
+  gh(["release", "view", tag, "--repo", repo, "--json", "assets,isDraft"]),
+);
+const allowed = [
+  ...manifest.assets,
+  ...(await Promise.all(
+    ["release-manifest.json", "SHA256SUMS.txt"].map(async (name) => ({
+      name,
+      sha256: createHash("sha256")
+        .update(await readFile(path.join(directory, name)))
+        .digest("hex"),
+    })),
+  )),
+];
+if (
+  !uploaded.isDraft ||
+  uploaded.assets.length !== allowed.length ||
+  !allowed.every((file) =>
+    uploaded.assets.some(
+      (a) =>
+        a.name === file.name &&
+        a.state === "uploaded" &&
+        a.digest === "sha256:" + file.sha256,
+    ),
+  )
+)
+  throw Error("Unexpected or incomplete draft assets");
 gh(["release", "edit", tag, "--repo", repo, "--draft=false"]);
 console.log(
   `Published ${expected.length} installers: https://github.com/${repo}/releases/tag/${tag}`,

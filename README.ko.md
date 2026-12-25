@@ -11,7 +11,7 @@
 <p>
 <a href="https://github.com/uiwwsw/pumasi-agent/releases"><img alt="release" src="https://img.shields.io/github/v/release/uiwwsw/pumasi-agent?include_prereleases&style=flat-square&label=release"></a>
 <a href="https://github.com/uiwwsw/pumasi-agent/actions/workflows/check.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/uiwwsw/pumasi-agent/check.yml?branch=main&style=flat-square&label=CI"></a>
-<img alt="platform" src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows-607b64?style=flat-square">
+<img alt="platform" src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-607b64?style=flat-square">
 <img alt="Electron" src="https://img.shields.io/badge/Electron-44-47848F?style=flat-square&logo=electron&logoColor=white">
 <img alt="providers" src="https://img.shields.io/badge/providers-OpenAI%20%7C%20Anthropic%20%7C%20Gemini%20%7C%20Ollama-555?style=flat-square">
 <img alt="status" src="https://img.shields.io/badge/status-developer%20preview-orange?style=flat-square">
@@ -58,7 +58,7 @@
 - 답에 든 HTML·SVG 코드를 그려서 보기(스크립트는 실행하지 않습니다), 표를 스프레드시트에 붙여 넣게 복사하기
 - 수식은 수식으로, 체크 목록은 체크 목록으로 보여 줍니다
 - 코드 모드: 폴더마다 고칠 때마다 물을지, 묻지 않고 저장할지 먼저 고릅니다
-- 한국어·영어 화면, macOS(서명·공증)·Windows 설치 파일, 자동 업데이트
+- 한국어·영어 화면, macOS(서명·공증)·Windows·Linux 설치 파일
 - 업데이트 채널: 안정·베타·알파 (도움말 → 업데이트 채널)
 - 쓰는 버전은 설정 맨 아래에 보입니다
 
@@ -94,11 +94,11 @@
 
 **웹:** [pumasi-agent.vercel.app/app](https://pumasi-agent.vercel.app/app/)에서 바로 씁니다. 채팅과 깊이 세 가지를 내 키로 씁니다. 키는 그 브라우저에만 저장되고, 질문은 브라우저에서 각 회사로 바로 갑니다. 우리 서버는 거치지 않습니다. NVIDIA는 브라우저 호출을 막아서, 웹에서는 Nemotron 모델을 OpenRouter 키로 씁니다. 푸마시는 웹에서도 요청하고, 화면에 뜨는 요청을 수락해 도울 수 있습니다. 코드 모드는 Chrome과 Edge에서 고른 폴더의 파일을 읽고 고칩니다. 창을 닫아도 알아서 돕는 자동 돕기와, 코드 모드에서 명령을 돌려 확인하는 일은 설치 앱에서 합니다.
 
-**설치 앱 (macOS, Windows):** [yatko.app/uiwwsw/pumasi-agent](https://yatko.app/uiwwsw/pumasi-agent)에서 내 컴퓨터에 맞는 설치 파일을 최신 버전으로 받습니다. 모든 버전과 파일은 [릴리스 페이지](https://github.com/uiwwsw/pumasi-agent/releases)에 있습니다.
+[데스크톱 앱 받기](https://pumasi-agent.vercel.app/download)를 누르면 기기에 맞는 설치 파일이나 설치 페이지가 열립니다.
 
-새 기능을 먼저 받는 베타 버전은 [릴리스 페이지](https://github.com/uiwwsw/pumasi-agent/releases)에 있습니다. 설치한 앱에서는 도움말 → 업데이트 채널에서 바꿉니다.
+Windows는 Microsoft Store에서 설치합니다. 스토어에 아직 앱이 보이지 않으면 웹에서 바로 쓰세요. macOS는 도움말에서 업데이트 채널을 고를 수 있습니다. Linux는 [GitHub Releases](https://github.com/uiwwsw/pumasi-agent/releases)에서 새 tar.gz를 받아 압축을 풀면 됩니다.
 
-Windows 설치 파일은 개발자 인증서로 서명하지 않아 SmartScreen 경고가 나올 수 있습니다. 키 설정, 모드, 도움 주고받기, 데이터 처리, 소스에서 실행하는 방법은 [사용 안내](docs/guide.md)에 있습니다.
+키 설정, 모드, 도움 주고받기, 데이터 처리, 소스에서 실행하는 방법은 [사용 안내](docs/guide.md)에 있습니다.
 
 ## 라이선스
 

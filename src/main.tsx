@@ -2088,7 +2088,7 @@ function App() {
                   <p>{help?.unusable || t("푸마시는 데스크톱 앱에서만 쓸 수 있습니다.")}</p>
                   <a
                     className="primary-button"
-                    href="https://yatko.app/uiwwsw/pumasi-agent"
+                    href="/download"
                     target="_blank"
                     rel="noreferrer"
                   >

@@ -32,6 +32,10 @@ dmg:
       y: 190
       type: link
       path: /Applications
+linux:
+  target: [tar.gz]
+  executableName: pumasi-agent
+  artifactName: Pumasi-Agent-${version}-linux-${arch}.${ext}
 win:
   target: [nsis]
   icon: build/icon.png

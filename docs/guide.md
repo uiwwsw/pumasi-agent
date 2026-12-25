@@ -93,7 +93,7 @@ API 키는 Electron 메인 프로세스에서만 다루고 화면(renderer)에�
 
 ## 업데이트
 
-Windows는 시작할 때와 6시간마다 새 버전을 확인하고 백그라운드로 내려받은 뒤 재시작을 안내합니다. 도움말 → **업데이트 확인…**으로 직접 확인할 수도 있습니다. macOS 자동 업데이트는 Developer ID로 서명된 빌드에서만 켜집니다. 0.1.1 이하와 이전 ad-hoc 서명 빌드는 새 설치 파일로 한 번 바꿔야 합니다. 버전 간 실제 자동 설치는 아직 따로 검증하지 않았습니다.
+Windows는 Microsoft Store에서 설치하고 업데이트합니다. 기존 EXE 사용자는 Store 버전을 한 번 설치해 주세요. macOS 서명 버전은 GitHub Releases에서 자동 업데이트합니다. Linux는 새 tar.gz를 받아 압축을 풀고 pumasi-agent를 실행하세요.
 
 ## 소스에서 실행
 

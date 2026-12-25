@@ -29,13 +29,14 @@ function fixture(fn: (root: string, files: string[]) => void) {
   for (const [platform, arch] of [
     ["mac", "arm64"],
     ["mac", "x64"],
-    ["win", "x64"],
+    ["linux", "x64"],
+    ["linux", "arm64"],
   ]) {
     const dir = path.join(assets, `${platform}-${arch}`);
     mkdirSync(dir);
     const entries = [];
-    for (const ext of platform === "mac" ? ["dmg", "zip"] : ["exe"]) {
-      const name = `Pumasi-Agent-0.1.2-${platform === "mac" ? "mac" : "windows"}-${arch}.${ext}`;
+    for (const ext of platform === "mac" ? ["dmg", "zip"] : ["tar.gz"]) {
+      const name = `Pumasi-Agent-0.1.2-${platform}-${arch}.${ext}`;
       const bytes = Buffer.alloc(1000001, arch === "arm64" ? 1 : 2);
       writeFileSync(path.join(dir, name), bytes);
       files.push(path.join(dir, name));
@@ -44,17 +45,19 @@ function fixture(fn: (root: string, files: string[]) => void) {
         sha512: createHash("sha512").update(bytes).digest("base64"),
         size: bytes.length,
       });
-      writeFileSync(path.join(dir, name + ".blockmap"), "fixture blockmap");
+      if (platform === "mac")
+        writeFileSync(path.join(dir, name + ".blockmap"), "fixture blockmap");
     }
-    writeFileSync(
-      path.join(dir, platform === "mac" ? "latest-mac.yml" : "latest.yml"),
-      yaml.dump({
-        version: "0.1.2",
-        files: entries,
-        path: entries[0].url,
-        sha512: entries[0].sha512,
-      }),
-    );
+    if (platform === "mac")
+      writeFileSync(
+        path.join(dir, "latest-mac.yml"),
+        yaml.dump({
+          version: "0.1.2",
+          files: entries,
+          path: entries[0].url,
+          sha512: entries[0].sha512,
+        }),
+      );
     writeFileSync(
       path.join(dir, `build-info-${platform}-${arch}.json`),
       JSON.stringify({
@@ -86,8 +89,8 @@ function verify(cwd: string) {
 }
 test("release merges macOS architectures and verifies update checksums before publishing", () =>
   fixture((root) => {
-    assert.match(verify(root), /Verified 5 installers/);
-    assert.match(verify(root), /Verified 5 installers/);
+    assert.match(verify(root), /Verified 6 installers/);
+    assert.match(verify(root), /Verified 6 installers/);
     const merged = yaml.load(
       readFileSync(path.join(root, "release-assets/latest-mac.yml"), "utf8"),
     );
@@ -101,7 +104,31 @@ test("release merges macOS architectures and verifies update checksums before pu
       ),
     );
     assert.equal(manifest.signing["mac-arm64"].developerSigned, true);
-    assert.ok(manifest.assets.some((a: any) => a.name === "latest.yml"));
+    assert.deepEqual(
+      manifest.assets
+        .filter((a: any) => a.name.endsWith(".tar.gz"))
+        .map((a: any) => a.name),
+      [
+        "Pumasi-Agent-0.1.2-linux-x64.tar.gz",
+        "Pumasi-Agent-0.1.2-linux-arm64.tar.gz",
+      ],
+    );
+    assert.ok(
+      !manifest.assets.some((a: any) =>
+        /windows|\.exe|^latest\.yml$/.test(a.name),
+      ),
+    );
+    const notes = readFileSync(
+      path.join(root, "release-assets/release-notes.md"),
+      "utf8",
+    );
+    assert.ok(notes.includes("https://apps.microsoft.com/detail/9N87V24TLQ9M"));
+    assert.ok(!notes.includes(".exe"));
+  }));
+test("missing Linux archive blocks publication", () =>
+  fixture((root, files) => {
+    rmSync(files.find((f) => f.endsWith("linux-arm64.tar.gz"))!);
+    assert.throws(() => verify(root), /Missing or duplicate installer/);
   }));
 test("unsigned macOS output cannot be published", () =>
   fixture((root) => {

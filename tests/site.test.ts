@@ -187,3 +187,39 @@ test("the desktop sign-in return page only ever hands the code to this computer"
     assert.equal(r.failed, true);
   }
 });
+
+test("download routes Windows to Store and selects only published Mac and Linux assets", async () => {
+  const script = await readFile("public/download.js", "utf8");
+  const html = await readFile("public/download/index.html", "utf8");
+  const latest = "https://github.com/uiwwsw/pumasi-agent/releases/latest";
+  const store = "https://apps.microsoft.com/detail/9N87V24TLQ9M";
+  const run = async (userAgent: string, architecture?: string, available = true) => {
+    let target = "";
+    let requests = 0;
+    await new Function("navigator", "location", "document", "fetch", "return " + script.slice(script.indexOf("(async")))(
+      { userAgent, userAgentData: { getHighEntropyValues: async () => ({ architecture, bitness: "64" }) } },
+      { replace: (url: string) => { target = url; } },
+      { getElementById: (id: string) => ({ href: html.match(new RegExp('id="' + id + '" href="([^"]+)"'))![1] }) },
+      async () => {
+        requests++;
+        return { ok: available, json: async () => ({
+          tag_name: "v1.2.3",
+          assets: ["mac-arm64.dmg", "mac-x64.dmg", "linux-arm64.tar.gz", "linux-x64.tar.gz"].map(suffix => ({
+            name: "Pumasi-Agent-1.2.3-" + suffix, state: "uploaded", browser_download_url: "https://example.org/",
+          })),
+        }) };
+      },
+    );
+    if (/Windows/.test(userAgent)) assert.equal(requests, 0);
+    return target;
+  };
+  const base = "https://github.com/uiwwsw/pumasi-agent/releases/download/v1.2.3/Pumasi-Agent-1.2.3-";
+  assert.equal(await run("Windows NT 10.0"), store);
+  assert.equal(await run("Macintosh; Intel Mac OS X"), latest);
+  assert.equal(await run("Macintosh; Intel Mac OS X", "arm"), base + "mac-arm64.dmg");
+  assert.equal(await run("Macintosh", "x86"), base + "mac-x64.dmg");
+  assert.equal(await run("Linux x86_64"), base + "linux-x64.tar.gz");
+  assert.equal(await run("Linux aarch64"), base + "linux-arm64.tar.gz");
+  assert.equal(await run("Linux x86_64", undefined, false), latest);
+  assert.equal(await run("Linux; Android Mobile", "arm"), latest);
+});
